@@ -3,7 +3,7 @@ import type { GamePiece } from '../../game/GamePiece';
 import type { DriveAssist, MechanismSystem, MechContext, MechEvent, MechHud, MechInput } from '../../robot/mechanism';
 import { toRobotFrame } from '../../robot/mechanism';
 import type { RobotModel } from '../../robot/RobotModel';
-import type { Alliance, Pose2d } from '../types';
+import type { Pose2d } from '../types';
 import { clamp, wrapAngle } from '../../util/math';
 import { G } from '../../util/units';
 import * as C from './constants';

@@ -2,6 +2,32 @@ import * as THREE from 'three';
 import { inches } from '../util/units';
 import { M, bumperRing, circle, motor, plate, roundedRect, spinner, tube, tubeBetween, wheel, zCylinder, type P2 } from './parts';
 import { RobotModel, numberTexture } from './RobotModel';
+import { MOTORS } from './drivetrain/MotorModel';
+import type { SwerveConfig } from './drivetrain/SwerveDrivetrain';
+
+/** Standard swerve config for a rectangular frame (modules inset from the corners). */
+export function swerveConfig(length: number, width: number, opts: Partial<SwerveConfig> & { inset?: number } = {}): SwerveConfig {
+  const inset = opts.inset ?? inches(2.625);
+  const mx = length / 2 - inset;
+  const my = width / 2 - inset;
+  return {
+    kind: 'swerve',
+    modules: [
+      { x: mx, y: my },
+      { x: mx, y: -my },
+      { x: -mx, y: my },
+      { x: -mx, y: -my },
+    ],
+    driveMotor: MOTORS.krakenX60,
+    driveRatio: 6.75,
+    wheelRadius: inches(2),
+    driveCurrentLimit: 70,
+    steerRate: 20,
+    wheelMu: 1.1,
+    maxOmega: 2.25 * Math.PI,
+    ...opts,
+  };
+}
 
 /*
  * Robot construction kit. Every season's robots are composed from these builders so they share
