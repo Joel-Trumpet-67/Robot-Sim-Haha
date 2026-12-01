@@ -48,6 +48,16 @@ re-centers the chase cam.
 driver station, like most real swerve teams), *Robot-relative*, and *Camera-relative*.
 Press **G** to re-zero field-relative to the robot's current heading.
 
+## Deploy (GitHub Pages)
+
+```bash
+npm run deploy
+```
+
+This builds and force-pushes `dist/` to the `gh-pages` branch. One-time setup: in the repository's
+**Settings → Pages**, set **Source** to *Deploy from a branch*, then pick **gh-pages** and **/ (root)**.
+The site is then at `https://<user>.github.io/Robot-Sim-Haha/`.
+
 ## Test it
 
 ```bash

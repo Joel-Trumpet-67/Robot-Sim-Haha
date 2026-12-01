@@ -2,7 +2,7 @@
   "name": "field-oriented",
   "private": true,
   "version": "0.1.0",
-  "description": "Field Oriented — a browser-based 3D FIRST Robotics Competition driving simulator",
+  "description": "Field Oriented \u2014 a browser-based 3D FIRST Robotics Competition driving simulator",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "deploy": "npm run build && node scripts/deploy-pages.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",
