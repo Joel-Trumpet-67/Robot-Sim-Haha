@@ -62,7 +62,7 @@ const mech: RebuiltMech = {
   intakes: [
     {
       side: 1,
-      motion: linear([HL - IN(5), IN(9.6)], [HL + BUMPER_T + IN(2.2), IN(3.2)]),
+      motion: linear([HL - IN(3), IN(9.6)], [HL + IN(12.25), IN(3.2)]),
       width: W - IN(1.5),
       rollerR: IN(1),
       deployTime: 0.6,
@@ -81,7 +81,8 @@ const mech: RebuiltMech = {
       { kind: 'box', x0: ROTOR.x + IN(12.2), x1: HL - IN(0.9), z0: -HW - IN(1.4), z1: HW + IN(1.4), floor0: IN(4.4), floor1: IN(4.4), top: IN(10.4) },
       { kind: 'box', x0: -HL - IN(0.6), x1: ROTOR.x - IN(12.2), z0: -HW - IN(1.4), z1: HW + IN(1.4), floor0: IN(6.2), floor1: IN(6.2), top: IN(10.4) },
       { kind: 'box', x0: -HL - IN(0.6), x1: HL - IN(0.9), z0: -HW - IN(1.4), z1: HW + IN(1.4), floor0: IN(9.9), floor1: IN(9.9), top: IN(26.5) },
-      { kind: 'box', x0: HL - IN(0.9), x1: HL + IN(8.8), z0: -HW + IN(0.4), z1: HW - IN(0.4), floor0: IN(5.6), floor1: IN(5.6), top: IN(21) },
+      // Extension section: rides on the intake (defined stowed; deployed = + (15.25", -6.4")).
+      { kind: 'box', x0: HL - IN(16.15), x1: HL - IN(5.45), z0: -IN(11.7), z1: IN(11.7), floor0: IN(12), floor1: IN(12), top: IN(27.4), ride: { key: 'intake0', dx: IN(15.25), dy: -IN(6.4) } },
     ],
     feed: [ROTOR.x, IN(4.2), ROTOR.z],
     capacity: 85,
@@ -161,8 +162,8 @@ function buildModel(alliance: Alliance): RobotModel {
     plate: M.plastic(0x15171a, 0.5),
     roller: 0xe9e9e9,
     extra: [{ at: [-IN(2.1), IN(1.4)], r: IN(0.75), color: 0x15171a }],
-    slide: { back: IN(12), h: IN(3), racks: true, rackMat: M.anodized(0x9aa1a9), guide: HL - IN(1.5) },
-    wall: { h: IN(16.5), y0: IN(3.5), mat: wallMat, sides: IN(11), edge: 0x15171a },
+    slide: { back: IN(17), h: IN(3), racks: true, rackMat: M.anodized(0x9aa1a9), guide: HL - IN(1.5) },
+    wall: { h: IN(16.5), y0: IN(3.5), mat: wallMat, sides: IN(11.5), edge: 0x15171a },
     motorAt: [-IN(6.5), IN(2)],
   });
   netTop(R, x0 + IN(2), x1, -hz, hz, top + IN(0.4), IN(0.6), 0.045, m);

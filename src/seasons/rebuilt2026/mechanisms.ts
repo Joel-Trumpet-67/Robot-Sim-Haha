@@ -490,10 +490,10 @@ export class RebuiltMechanisms implements MechanismSystem {
     for (let i = 0; i < this.transits.length; i++) {
       const t = this.transits[i];
       const spec = cfg.intakes[this.activeIntake] ?? cfg.intakes[0];
-      t.s += spec.speed * dt;
+      t.s = Math.min(t.s + spec.speed * dt, t.path!.length);
       t.path!.at(t.s, t.c.pos);
-      if (t.s >= t.path!.length) {
-        this.hopper.add(t.c);
+      // Into the hopper (if its slots are momentarily full, the ball waits at the entry).
+      if (t.s >= t.path!.length && this.hopper.add(t.c)) {
         this.transits.splice(i, 1);
         i--;
       }

@@ -73,7 +73,10 @@ describe('REBUILT robots', () => {
           void ry;
           const path = capturePath(spec, 1, ball, FUEL_R);
           const end = path[path.length - 1];
-          expect(Math.abs(end.x), 'path ends inside the frame').toBeLessThan(def.frameLength / 2 + 0.02);
+          // The ball is pulled over the roller into the robot side (an extending hopper may sit
+          // beyond the frame), and ends above the bumpers.
+          expect(spec.side * end.x, 'path ends behind the roller').toBeLessThan(rx - spec.rollerR - FUEL_R * 0.5);
+          expect(end.y - FUEL_R, 'path ends above the bumper top').toBeGreaterThan(def.bumperTop - 0.01);
           // Continuous path: no segment longer than 25 cm.
           for (let i = 1; i < path.length; i++) expect(path[i].distanceTo(path[i - 1])).toBeLessThan(0.25);
         });

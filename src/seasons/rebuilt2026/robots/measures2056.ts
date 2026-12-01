@@ -68,7 +68,7 @@ const mech: RebuiltMech = {
   intakes: [
     {
       side: 1,
-      motion: linear([HL - IN(6), IN(5.8)], [HL + BUMPER_T + IN(2.4), IN(3.1)]),
+      motion: linear([HL - IN(2), IN(6.5)], [HL + IN(11.25), IN(3.1)]),
       width: W - IN(1.5),
       rollerR: IN(1),
       deployTime: 0.35,
@@ -84,7 +84,7 @@ const mech: RebuiltMech = {
     bins: [
       { kind: 'box', x0: -HL + IN(7.2), x1: HL - IN(0.6), z0: -HW + IN(0.6), z1: HW - IN(0.6), floor0: IN(4.6), floor1: IN(4.6), top: IN(26) },
       // Front section rides out with the intake (its front wall is on the intake).
-      { kind: 'box', x0: HL - IN(12.65), x1: HL - IN(3.65), z0: -HW + IN(0.8), z1: HW - IN(0.8), floor0: IN(8.9), floor1: IN(8.9), top: IN(21.4), ride: { key: 'intake0', dx: IN(11.65), dy: -IN(2.7) } },
+      { kind: 'box', x0: HL - IN(13.85), x1: HL - IN(4.45), z0: -HW + IN(1.2), z1: HW - IN(1.2), floor0: IN(9.4), floor1: IN(9.4), top: IN(24.6), ride: { key: 'intake0', dx: IN(13.25), dy: -IN(3.4) } },
     ],
     feed: [-HL + IN(7.5), IN(4.6), TURRET.z],
     capacity: 62,
@@ -167,7 +167,7 @@ function buildModel(alliance: Alliance): RobotModel {
     roller: 0x9aa1a9,
     extra: [{ at: [-IN(2.3), IN(1.0)], r: IN(1), color: 0x9aa1a9 }],
     bash: SILVER,
-    slide: { back: IN(12), h: IN(3), racks: true, rackMat: M.plastic(0x1b1c1f, 0.6), guide: HL - IN(1.5) },
+    slide: { back: IN(15), h: IN(3), racks: true, rackMat: M.plastic(0x1b1c1f, 0.6), guide: HL - IN(1.5) },
     wall: { h: IN(14), y0: IN(6.6), mat: M.plastic(0xf2f2f2, 0.5), sides: IN(10), sideMat: tint(0xdfe9f2, 0.22), text: ['OP ROBOTICS', '#1d4fbf'] },
   });
   m.setAlliance(alliance);

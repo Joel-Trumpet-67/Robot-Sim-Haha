@@ -121,7 +121,7 @@ function buildModel(alliance: Alliance): RobotModel {
       alu,
       29,
       IN(0.25),
-      14,
+      34,
     );
     p.position.z = z;
     R.add(p);

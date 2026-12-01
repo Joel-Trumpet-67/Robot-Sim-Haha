@@ -55,7 +55,7 @@ const SHOOTER: TurretShooter & ShooterBase = {
 
 const intake = (side: 1 | -1) => ({
   side,
-  motion: linear([HL - IN(6), IN(6.2)], [HL + BUMPER_T + IN(2.2), IN(3.1)]),
+  motion: linear([HL - IN(2.5), IN(6.2)], [HL + IN(11.5), IN(3.1)]),
   width: W - IN(1.5),
   rollerR: IN(1),
   deployTime: 0.3,
@@ -74,8 +74,8 @@ const mech: RebuiltMech = {
       { kind: 'ring', x: 0, z: 0, r0: IN(3.2), r1: IN(12.2), floor: IN(3.7), top: IN(3.7) + 2 * IN(2.955) + IN(0.4) },
       { kind: 'box', x0: -HL + IN(0.6), x1: HL - IN(0.6), z0: -HW + IN(0.6), z1: HW - IN(0.6), floor0: IN(9.6), floor1: IN(9.6), top: IN(17.1) },
       // The half-box nets ride out with each intake.
-      { kind: 'box', x0: HL - IN(10.5), x1: HL - IN(1.5), z0: -HW + IN(1.5), z1: HW - IN(1.5), floor0: IN(8.4), floor1: IN(8.4), top: IN(20), ride: { key: 'intake0', dx: IN(10.65), dy: -IN(3.1) } },
-      { kind: 'box', x0: -HL + IN(1.5), x1: -HL + IN(10.5), z0: -HW + IN(1.5), z1: HW - IN(1.5), floor0: IN(8.4), floor1: IN(8.4), top: IN(20), ride: { key: 'intake1', dx: -IN(10.65), dy: -IN(3.1) } },
+      { kind: 'box', x0: HL - IN(14.6), x1: HL - IN(4.6), z0: -HW + IN(1.8), z1: HW - IN(1.8), floor0: IN(8.7), floor1: IN(8.7), top: IN(22.4), ride: { key: 'intake0', dx: IN(14), dy: -IN(3.1) } },
+      { kind: 'box', x0: -HL + IN(4.6), x1: -HL + IN(14.6), z0: -HW + IN(1.8), z1: HW - IN(1.8), floor0: IN(8.7), floor1: IN(8.7), top: IN(22.4), ride: { key: 'intake1', dx: -IN(14), dy: -IN(3.1) } },
     ],
     feed: [0, IN(3.7), 0],
     // Capacity not published; modeled bowl, hopper and intake nets hold 38.
@@ -145,8 +145,8 @@ function buildModel(alliance: Alliance): RobotModel {
       plate: M.plastic(0x141516, 0.45),
       roller: 0x8d949c,
       extra: [{ at: [-IN(2.2), IN(0.9)], r: IN(1), color: 0x8d949c }],
-      slide: { back: IN(11.5), h: IN(3.2), racks: true, rackMat: M.plastic(0x1d1f22, 0.5), guide: HL - IN(1.5) },
-      net: { depth: IN(9.5), h: IN(16.5) },
+      slide: { back: IN(15), h: IN(3.2), racks: true, rackMat: M.plastic(0x1d1f22, 0.5), guide: HL - IN(1.5) },
+      net: { depth: IN(11), h: IN(16.5) },
     });
   m.setAlliance(alliance);
   m.finalize();

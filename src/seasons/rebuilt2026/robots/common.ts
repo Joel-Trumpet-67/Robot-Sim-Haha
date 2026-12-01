@@ -507,7 +507,7 @@ export function drumShooterModel(m: RobotModel, sh: DrumShooter & ShooterBase, l
     [du - IN(8), dy - IN(1)],
   ];
   for (const z of [pz, -pz]) {
-    const p = voronoiPlate(outline, look.plate, 5, IN(0.19), 8);
+    const p = voronoiPlate(outline, look.plate, 5, IN(0.19), 16);
     p.position.z = z;
     g.add(p);
   }
@@ -677,7 +677,7 @@ export function turretShooterModel(m: RobotModel, sh: TurretShooter & ShooterBas
   // Shooter side plates (firing plane: x along the turret yaw).
   const side: P2[] = [[-IN(3.2), IN(0.4)], [wf + IN(3.4), IN(0.4)], [wf + IN(3.6), hy + IN(1.8)], [wf + IN(0.6), hy + sh.wheelR + 2 * R + IN(1.6)], [-IN(1.6), hy + sh.wheelR + 2 * R + IN(1.2)], [-IN(3.4), hy - IN(0.8)]];
   for (const z of [W / 2 + IN(0.2), -W / 2 - IN(0.2)]) {
-    const p = voronoiPlate(side, look.plate, 11, IN(0.19), 6);
+    const p = voronoiPlate(side, look.plate, 11, IN(0.19), 12);
     p.position.z = z;
     yawG.add(p);
   }
