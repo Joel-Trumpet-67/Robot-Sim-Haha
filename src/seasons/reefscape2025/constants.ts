@@ -24,7 +24,6 @@ export const L4_TOP = inches(72);
 export const BRANCH_ANGLE = (35 * Math.PI) / 180;
 export const BRANCH_TIP_R = REEF_APOTHEM - inches(1.625);
 export const L4_R = REEF_APOTHEM - inches(1.125);
-export const REEF_CORE_TOP = inches(57); // central column top (est.)
 
 // CORAL STATIONS (corner cuts of each alliance wall) ---------------------------------------------
 export const STATION_CUT_X = 1.751; // along the side wall (est. from AprilTag poses)

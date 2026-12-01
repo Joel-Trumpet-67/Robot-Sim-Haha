@@ -344,16 +344,20 @@ export class ReefscapeMechanisms implements MechanismSystem {
       const herr = Math.abs(wrapAngle(this.assist.heading - pose.heading));
       this.action = 'NET shot: spinning up…';
       if (herr < 0.05 && Math.abs(this.elev - cfg.elevator.max) < 0.04) {
-        // Lob from the end effector into the middle of our NET basket.
+        // Lob from the end effector over our near NET rail (the BARGE top) so the ALGAE drops
+        // into the middle of the NET: a parabola through two points (rail, NET center).
         const fwd = this.standoff - 0.12;
         const ex = pose.x + Math.cos(pose.heading) * fwd;
-        const d = Math.abs(C.CENTER_X - ex);
-        const rise = C.NET_LOW + 0.35 - this.elev;
-        const ang = 0.95;
-        const c2 = Math.cos(ang) ** 2;
-        const den = 2 * c2 * (d * Math.tan(ang) - rise);
-        if (den <= 0) return fail('Too close to the BARGE: back up');
-        const v = Math.sqrt((G * d * d) / den);
+        const d2 = Math.abs(C.CENTER_X - ex);
+        const d1 = d2 - C.BARGE_DEPTH / 2;
+        if (d1 < 0.12) return fail('Too close to the BARGE: back up');
+        const h0 = this.elev;
+        const y1 = C.BARGE_TOP + C.ALGAE_R + 0.12 - h0;
+        const y2 = C.NET_LOW + C.ALGAE_R + 0.15 - h0;
+        const k = (y2 - (d2 * y1) / d1) / (d2 * (d1 - d2));
+        if (!(k > 0)) return fail('Too close to the BARGE: back up');
+        const ang = Math.atan((y1 + k * d1 * d1) / d1);
+        const v = Math.sqrt(G / (2 * k * Math.cos(ang) ** 2));
         this.release(this.algae, ctx, fwd, this.elev, v * Math.cos(ang), v * Math.sin(ang));
         this.algae = null;
         ev.push({ type: 'shot', label: 'NET' });

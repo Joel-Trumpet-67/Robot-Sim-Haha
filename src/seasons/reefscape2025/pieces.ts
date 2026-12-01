@@ -39,7 +39,7 @@ export const CORAL: GamePieceType = {
 };
 
 const algaeGeo = new THREE.SphereGeometry(ALGAE_R, 28, 18);
-const algaeMat = new THREE.MeshStandardMaterial({ color: 0x1fae7a, roughness: 0.75, metalness: 0 });
+const algaeMat = new THREE.MeshStandardMaterial({ color: 0x16a873, roughness: 0.62, metalness: 0 });
 
 export const ALGAE: GamePieceType = {
   id: 'algae',

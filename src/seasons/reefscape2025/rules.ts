@@ -84,9 +84,9 @@ export class ReefscapeRules implements SeasonRules {
           if (scoring) this.add(ctx, a, 'processor');
           break;
         }
-        // NET: inside this alliance's basket on top of the BARGE
+        // NET: dropped into this alliance's NET (below the rails, inside the BARGE)
         const inNetY = a === 'blue' ? f.y > C.CENTER_Y && f.y < C.CENTER_Y + C.NET_LENGTH + 0.1 : f.y < C.CENTER_Y && f.y > C.CENTER_Y - C.NET_LENGTH - 0.1;
-        if (inNetY && Math.abs(f.x - C.CENTER_X) < C.BARGE_DEPTH / 2 && f.h > C.NET_LOW - 0.02 && f.h < C.BARGE_TOP + 0.3) {
+        if (inNetY && Math.abs(f.x - C.CENTER_X) < C.BARGE_DEPTH / 2 && f.h > C.NET_LOW - 0.02 && f.h < C.BARGE_TOP) {
           p.deactivate();
           if (scoring) this.add(ctx, a, 'net');
           break;

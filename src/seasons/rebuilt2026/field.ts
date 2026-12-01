@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RAPIER } from '../../physics/Physics';
 import type { FieldBuilder } from '../../field/FieldBuilder';
-import { decal, markerTexture } from '../../render/decals';
+import { holeTexture, netMaterial, sign, tube } from '../../field/details';
+import { markerTexture } from '../../render/decals';
 import { inches } from '../../util/units';
 import type { Alliance } from '../types';
 import * as C from './constants';
@@ -67,7 +68,7 @@ function makeMats(b: FieldBuilder) {
     white: std(0xf0f1f3, 0.55, 0.05),
     funnel: std(0xdfe3e8, 0.42, 0.2, { side: THREE.DoubleSide }),
     interior: std(0x30343a, 0.75, 0.2, { side: THREE.DoubleSide }),
-    net: netMaterial(),
+    net: netMaterial(0x15171a, 0.0625),
   };
 }
 
@@ -100,27 +101,6 @@ function hdpeTexture() {
   hdpeTex.colorSpace = THREE.SRGBColorSpace;
   hdpeTex.anisotropy = 8;
   return hdpeTex;
-}
-
-function netMaterial() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const ctx = c.getContext('2d')!;
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  for (let i = 0; i <= 64; i += 16) {
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i, 64);
-    ctx.moveTo(0, i);
-    ctx.lineTo(64, i);
-  }
-  ctx.stroke();
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(4, 4); // shape UVs are in meters: ~6 cm mesh
-  // Translucent rather than alpha-tested: reads as netting up close and a dark veil from afar.
-  return new THREE.MeshStandardMaterial({ color: 0x15171a, alphaMap: t, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, roughness: 0.85 });
 }
 
 /** Season signage: teal panel with a dashed border, a block emblem and the game name. */
@@ -236,25 +216,6 @@ export function buildRebuiltField(b: FieldBuilder) {
 }
 
 // ---------------------------------------------------------------------------------- helpers
-
-/** Place a decal plane at a field point, facing field heading `facing`. */
-function sign(b: FieldBuilder, tex: THREE.Texture, w: number, h: number, x: number, y: number, z: number, facing: number) {
-  const d = decal(tex, w, h);
-  d.position.copy(b.frame.toWorld(x, y, z));
-  d.rotation.y = facing + Math.PI / 2;
-  b.add(d);
-  return d;
-}
-
-/** Cylinder between two points (in its parent's frame). */
-function tube(p0: THREE.Vector3, p1: THREE.Vector3, r: number, mat: THREE.Material) {
-  const d = new THREE.Vector3().subVectors(p1, p0);
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 10), mat);
-  m.position.copy(p0).addScaledVector(d, 0.5);
-  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-  m.castShadow = true;
-  return m;
-}
 
 /**
  * A convex (x, h) profile extruded across field y ∈ [y0, y1] at field x. Materials: [end caps,
@@ -401,7 +362,7 @@ function buildHub(b: FieldBuilder, a: Alliance) {
     }
   }
   // Four exits at the base toward the NEUTRAL ZONE
-  const hole = blackTexture();
+  const hole = holeTexture();
   for (const off of [-0.42, -0.14, 0.14, 0.42]) {
     const px = cx + Math.cos(back) * (s / 2 + 0.004) - Math.sin(back) * off;
     const py = cy + Math.sin(back) * (s / 2 + 0.004) + Math.cos(back) * off;
@@ -438,25 +399,6 @@ function buildHub(b: FieldBuilder, a: Alliance) {
     const p1 = g.localToWorld(V((side * topW) / 2, netH));
     b.add(tube(p0, p1, 0.014, b.mat.aluminumDark));
   }
-}
-
-let holeTex: THREE.CanvasTexture | null = null;
-function blackTexture() {
-  if (holeTex) return holeTex;
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 48;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#9aa1a9';
-  ctx.fillRect(0, 0, 64, 48);
-  const g = ctx.createLinearGradient(0, 0, 0, 48);
-  g.addColorStop(0, '#000000');
-  g.addColorStop(1, '#1b1d20');
-  ctx.fillStyle = g;
-  ctx.fillRect(4, 4, 56, 44);
-  holeTex = new THREE.CanvasTexture(c);
-  holeTex.colorSpace = THREE.SRGBColorSpace;
-  return holeTex;
 }
 
 // ------------------------------------------------------------------------------ BUMP / TRENCH
@@ -667,7 +609,7 @@ function buildOutpost(b: FieldBuilder, a: Alliance) {
     b.add(arm);
   }
   // Field face: sheet panel, the feed opening, the CORRAL slot at the base, AprilTags
-  const hole = blackTexture();
+  const hole = holeTexture();
   const [fx, fy] = P(a, 0.004, Y);
   sign(b, hole, open, inches(7), fx, fy, zLow + inches(3.5), face);
   sign(b, hole, inches(32), inches(7), fx, fy, inches(1.88 + 3.5), face);
