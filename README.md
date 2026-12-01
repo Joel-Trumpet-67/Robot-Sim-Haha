@@ -7,28 +7,24 @@ assets copied from it. It's built with Three.js, the Rapier physics engine and T
 **Play it:** https://joel-trumpet-67.github.io/Robot-Sim-Haha/
 
 ## What's in it
-- **2024 CRESCENDO**, fully playable:
-  - a full field
-  - SPEAKER, AMP (with AMPLIFICATION), STAGE climbing and TRAP, human player SOURCE feeding
-  - the real match flow: countdown, 15 s AUTO, 3 s delay, 2:15 TELEOP, ENDGAME
-  - scoring per the 2024 manual, and a results screen with ranking points
-- **5 robots, each a different engineering design:**
-  - **Kestrel** (24601, original design): all-rounder.
-  - **Vortex**, inspired by 254: turret shooter plus elevator, mechanism-heavy.
-  - **1690 Orbit-inspired**: long-range front-firing shooter, speed specialist.
-  - **4522 AXL-inspired**: elevator-mounted shooter, endgame specialist.
-  - **321 RoboLancers-inspired**: West Coast tank drive, defense specialist.
+Three complete, playable FRC seasons on one shared engine (physics, drivetrains, rendering,
+UI). Each has its own field, game pieces, scoring rules from the official manual,
+mechanisms, a 5-robot roster, and autonomous routines:
 
-  Robots marked "inspired by" are fan interpretations of those teams' Championship runs,
-  not replicas.
-- **Autonomous routines** you can pick in match setup: Leave, Preload + Leave, 2-Note,
-  4-Note Wing, Center Raid. You can also drive AUTO yourself.
-- **Driving physics:** a physically modeled swerve or tank drivetrain (motor curves,
-  traction, wheel slip), with field-, robot- or camera-relative driving.
+| Season | Highlights | Roster (fan interpretations, labeled "inspired by") |
+| --- | --- | --- |
+| **2024 CRESCENDO** | NOTES in the SPEAKER/AMP, AMPLIFY, STAGE climb + TRAP, 15 s AUTO | Kestrel (original), 254 Vortex, 1690, 4522, 321 (tank) |
+| **2025 REEFSCAPE** | CORAL on REEF L1–L4 (auto-align), ALGAE de-reef → PROCESSOR/NET, DEEP/SHALLOW CAGE | 1323, 2910, 4272, 4414, 5026 (tank) |
+| **2026 REBUILT** | FUEL into an ACTIVE HUB (shift schedule), BUMPS, TRENCHES, TOWER L1–L3, 20 s AUTO | 4414, 1323, 4065, 1538 (tank), 2910 Re•Blitz |
+
+The rest of the package:
+- **Match flow:** countdown, AUTO, delay, TELEOP, ENDGAME, a results screen with ranking points,
+  and selectable autonomous routines (or drive AUTO yourself).
+- **Driving physics:** swerve and West Coast tank drives with motor curves, traction and wheel slip.
+- **Driving modes:** field-, robot- or camera-relative.
 - **Cameras:** Driver Station, Chase, Broadcast and Orbit.
 - **Interface:** title screen, season select, robot select with a live 3D preview, and match
   setup. The HUD has a scorebug, mini-map and robot panel. Sound is synthesized.
-- **In progress:** 2025 REEFSCAPE and 2026 REBUILT (see `SEASON_STATUS.md`).
 
 ## Run it
 Requires Node.js 20+.
@@ -41,25 +37,21 @@ npm run dev
 Open http://localhost:5173 in a desktop browser. Choose PLAY, then a season, a robot, and
 your match setup.
 
-## Controls (CRESCENDO)
+## Controls
 | Action | Keyboard / mouse | Controller |
 | --- | --- | --- |
 | Translate | W A S D | Left stick |
 | Rotate | Q / E or ← / → | Right stick X |
 | Intake (hold) | Space or right mouse | LT |
-| Aim + shoot (hold): SPEAKER, or AMP when backed up to it | K, ↑ or left mouse | RT |
-| Lob pass to your wing (hold) | J or ↓ | RB |
-| Climb / release (under your STAGE chain) | L | Y |
-| Score TRAP (while hanging) | K | RT |
-| Precision (slow) | Shift | LB |
-| X-lock wheels | X | X |
+| Score / shoot (hold): auto-aligns and fires when ready | K, ↑ or left mouse | RT |
+| Secondary: pass (CRESCENDO/REBUILT), eject (REEFSCAPE) | J or ↓ | RB |
+| Switch CORAL ↔ ALGAE (REEFSCAPE) | T | B |
+| Scoring level: REEF L1–L4 / TOWER L1–L3 | 1–4 | D-pad ↑ ↓ |
+| Climb / release | L | Y |
+| Precision (slow) / X-lock | Shift / X | LB / X |
 | Drive mode / camera | F / C | D-pad ← / → |
-| Zero gyro | G | Back |
-| Reset robot | R | (pause menu) |
+| Zero gyro / reset robot | G / R | Back / (pause menu) |
 | Help / pause | H / Esc | Start |
-
-Shooting is "hold to score": the robot (or its turret) turns to the target, sets the shooter
-angle, spins up and fires. You keep translation control, so you can shoot on the move.
 
 ## Test it
 ```bash
@@ -68,9 +60,10 @@ npm run typecheck
 npm run build && npm run smoke    # headless browser end-to-end
 ```
 
-The smoke test covers the menu flow, driving, collisions, cameras, pause menu, intake and
-shooting by keyboard, every roster robot, every auto, AMP, the human player, climbing, a full
-match timeline and the results screen. It needs Playwright with Chromium
+The smoke test covers the menu flow, driving, collisions, cameras, pause menu, and intake and
+shooting by keyboard. Across all three seasons it then checks every roster robot's scoring,
+every autonomous routine, the human players, climbing, BUMP/TRENCH traversal, the HUB shift
+schedule, a full match timeline and the results screen. It needs Playwright with Chromium
 (`npm i -D playwright && npx playwright install chromium`). It is slow in software-rendered
 environments.
 

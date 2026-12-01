@@ -24,5 +24,17 @@
 - Autos: Leave, 1 CORAL L1, 1 CORAL L4, 2 CORAL L4 (17 pts), 3 CORAL L4 (24 pts).
 - Verified by `scripts/checks/reefscape-roster.js` (all pass).
 
-## 2026 REBUILT: NOT STARTED
-Manual values in docs/RESEARCH.md (hub shifts, fuel, tower levels, bumps, trenches).
+## 2026 REBUILT: COMPLETE (released)
+- Field: HUBs (hollow, open top, back net, status lights), BUMPS (15° ramps, drivable), TRENCHES
+  (22.25" clearance, so only robots under 22" pass), TOWERS (rungs 27/45/63"), DEPOTS (24 FUEL),
+  OUTPOSTS (human-player chute), ~380 neutral-zone FUEL (instanced rendering).
+- Rules: FUEL 1 pt into an ACTIVE HUB. Shift schedule: AUTO, then TRANSITION 10 s, SHIFTS 1–4
+  (25 s each; the AUTO winner is off in 1 and 3), then END GAME 30 s, with a 3 s grace. Scored
+  FUEL is re-released from the HUB exits. TOWER: AUTO L1 15, TELEOP L1/L2/L3 10/20/30.
+  RPs: ENERGIZED, SUPERCHARGED, TRAVERSAL. Outpost feed. AUTO-winner banner. HUB light pulse.
+- Mechanisms: hopper capacity, multi-ball intake, turret/fixed shooter at a fire rate with a
+  rim-clearing descending arc, pass, TOWER climb to L1–L3.
+- Roster (5): 4414 (48-FUEL turret, L3), 1323 (12/s turret, L2), 4065 (21" trench runner),
+  1538 (low tank, defense), 2910 Re•Blitz (armored all-rounder, L3).
+- Autos (20 s): Preload, Depot Run, Neutral Raid (over the BUMP), Preload + TOWER L1.
+- Verified by `scripts/checks/rebuilt-roster.js` (all pass).
