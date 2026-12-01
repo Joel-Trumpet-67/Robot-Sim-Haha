@@ -37,7 +37,7 @@ export function perimeterPolygon(): P2[] {
   ];
 }
 
-function hexPoints(cx: number, cy: number, apothem: number, rot: number): P2[] {
+export function hexPoints(cx: number, cy: number, apothem: number, rot: number): P2[] {
   const R = apothem / Math.cos(Math.PI / 6);
   return [0, 1, 2, 3, 4, 5].map((k) => {
     const a = rot + Math.PI / 6 + (k * Math.PI) / 3;

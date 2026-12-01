@@ -26,6 +26,15 @@ export const SEASONS: SeasonInfo[] = [
     objective: ['SPEAKER and AMP scoring with foam-ring NOTES', 'AMPLIFY to boost SPEAKER points', 'Climb the STAGE chains, score the TRAP'],
     load: () => import('./crescendo2024').then((m) => m.crescendo2024),
   },
+  {
+    id: 'reefscape-2025',
+    year: 2025,
+    name: 'REEFSCAPE',
+    tagline: 'Build the REEF with CORAL, clear the ALGAE, and climb the BARGE.',
+    colors: ['#7b3fe4', '#14b8a6'],
+    objective: ['Score CORAL on REEF levels L1–L4', 'ALGAE into the PROCESSOR and NET', 'Climb a DEEP or SHALLOW CAGE'],
+    load: () => import('./reefscape2025').then((m) => m.reefscape2025),
+  },
 ];
 
 const cache = new Map<string, Promise<SeasonDefinition>>();

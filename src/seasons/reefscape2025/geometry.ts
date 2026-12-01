@@ -40,7 +40,7 @@ export function slot(a: Alliance, face: number, side: number, level: number): Sl
     const col = side % 4;
     const layer = Math.floor(side / 4);
     const t = -0.3 + col * 0.2;
-    return { alliance: a, face, side, level, pos: at(C.REEF_APOTHEM + 0.09, t, C.TROUGH_H - 0.05 + layer * 0.115), axis: { x: f.tx, y: f.ty, h: 0 }, key };
+    return { alliance: a, face, side, level, pos: at(C.REEF_APOTHEM + 0.06, t, C.TROUGH_H - 0.05 + layer * 0.115), axis: { x: f.tx, y: f.ty, h: 0 }, key };
   }
   const t = side * (C.BRANCH_SPACING / 2);
   if (level === 4) return { alliance: a, face, side, level, pos: at(C.L4_R, t, C.L4_TOP - 0.12), axis: { x: 0, y: 0, h: 1 }, key };
