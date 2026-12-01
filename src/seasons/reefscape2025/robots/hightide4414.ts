@@ -77,7 +77,6 @@ export const hightide4414 = def2025({
   buildModel,
   mech: {
     intake: frontIntake(FRAME, FRAME, 0.3),
-    intakeDeploySeconds: 0.3,
     coralGround: false,
     algaeGround: true,
     algaeReef: true,
