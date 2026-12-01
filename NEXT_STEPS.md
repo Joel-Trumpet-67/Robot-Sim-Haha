@@ -1,9 +1,12 @@
 # Next steps (resume here)
 
-Current milestone: M1 research → M2 engine generalization (multi-season, multi-robot).
+Current milestone: **M3 UI redesign** (main menu → season select → robot select w/ 3D preview →
+match setup (mode, alliance, station, auto routine) → HUD → results), then M4 REEFSCAPE, M5 REBUILT.
 
-1. Research REBUILT 2026 manual (hub shifts, fuel, tower levels, field), REEFSCAPE 2025 field
-   dimensions, Championship robots 2024/2025/2026 → write `docs/RESEARCH.md`.
-2. Generalize engine: season-owned mechanism systems + robot rosters + lazy season loading.
-3. CRESCENDO roster + autonomous routines.
-4. UI redesign. 5. REEFSCAPE. 6. REBUILT. 7. Full test pass + deploy.
+Immediate next action: rewrite `src/ui/MainMenu.ts` into a multi-screen flow (season cards with
+SVG artwork from `SEASONS` metadata; robot grid from `season.robots`; auto picker from
+`season.autos` filtered by `requires`). `main.ts` must load seasons via `loadSeason()` and
+call `sim.setRobot()` when browsing robots. Keep `window.__sim` debug hook (tests use it).
+
+Testing harness: `scripts/checks/*.js` are in-page check scripts; run with a Playwright
+runner (see `scripts/smoke.mjs`), they use `window.__sim.sim`.

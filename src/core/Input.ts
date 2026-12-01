@@ -12,8 +12,10 @@ export interface DriverInput {
   brakeLock: boolean;
   /** Run the intake (hold). */
   intake: boolean;
-  /** Aim + shoot (hold): auto-aligns and fires when ready. */
+  /** Aim + shoot / score (hold): auto-aligns and fires when ready. */
   shoot: boolean;
+  /** Secondary action (hold): pass / eject / season-specific. */
+  alt: boolean;
   /** Which device produced the last meaningful input. */
   source: 'keyboard' | 'gamepad';
 }
@@ -26,7 +28,14 @@ export type InputAction =
   | 'pause'
   | 'toggleHelp'
   | 'confirm'
-  | 'climb';
+  | 'climb'
+  | 'cycleMode'
+  | 'level1'
+  | 'level2'
+  | 'level3'
+  | 'level4'
+  | 'levelUp'
+  | 'levelDown';
 
 const KEY_ACTIONS: Record<string, InputAction> = {
   KeyC: 'cycleCamera',
@@ -37,17 +46,24 @@ const KEY_ACTIONS: Record<string, InputAction> = {
   KeyH: 'toggleHelp',
   Enter: 'confirm',
   KeyL: 'climb',
+  KeyT: 'cycleMode',
+  Digit1: 'level1',
+  Digit2: 'level2',
+  Digit3: 'level3',
+  Digit4: 'level4',
 };
 
 /** Standard-mapping gamepad buttons. */
 const PAD_ACTIONS: Record<number, InputAction> = {
   0: 'confirm', // A
+  1: 'cycleMode', // B
   3: 'climb', // Y
-  15: 'cycleCamera', // D-pad right
-  1: 'cycleDriveMode', // B
   8: 'zeroGyro', // Back / View
   9: 'pause', // Start / Menu
-  12: 'resetRobot', // D-pad up
+  12: 'levelUp', // D-pad up
+  13: 'levelDown', // D-pad down
+  14: 'cycleDriveMode', // D-pad left
+  15: 'cycleCamera', // D-pad right
 };
 
 export class InputManager {
@@ -113,7 +129,7 @@ export class InputManager {
   }
 
   read(s: SimSettings): DriverInput {
-    const out: DriverInput = { x: 0, y: 0, rot: 0, precision: false, brakeLock: false, intake: false, shoot: false, source: this.lastSource };
+    const out: DriverInput = { x: 0, y: 0, rot: 0, precision: false, brakeLock: false, intake: false, shoot: false, alt: false, source: this.lastSource };
     if (!this.enabled) return out;
 
     // Keyboard: digital, normalized so diagonals aren't faster.
@@ -133,6 +149,7 @@ export class InputManager {
     out.brakeLock = this.keys.has('KeyX');
     out.intake = this.keys.has('Space') || this.mouseButtons.has(2);
     out.shoot = this.keys.has('KeyK') || this.keys.has('ArrowUp') || this.mouseButtons.has(0);
+    out.alt = this.keys.has('KeyJ') || this.keys.has('ArrowDown');
 
     // Gamepad (standard mapping): left stick translate, right stick X rotate.
     const pad = this.gamepad();
@@ -155,6 +172,7 @@ export class InputManager {
       if (pad.buttons[4]?.pressed) out.precision = true; // LB
       if ((pad.buttons[6]?.value ?? 0) > 0.4) out.intake = true; // LT
       if ((pad.buttons[7]?.value ?? 0) > 0.4) out.shoot = true; // RT
+      if (pad.buttons[5]?.pressed) out.alt = true; // RB
       if (pad.buttons[2]?.pressed) out.brakeLock = true; // X button
       out.source = this.lastSource;
     }
@@ -162,7 +180,7 @@ export class InputManager {
   }
 }
 
-const DRIVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space']);
+const DRIVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Tab']);
 
 function isTextField(t: EventTarget | null): boolean {
   return t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;

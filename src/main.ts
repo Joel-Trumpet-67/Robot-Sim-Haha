@@ -6,8 +6,7 @@ import { Simulation, type SessionMode } from './game/Simulation';
 import { initPhysics } from './physics/Physics';
 import { CameraRig, CAMERA_LABELS, CAMERA_MODES } from './render/CameraRig';
 import { Renderer } from './render/Renderer';
-import { ROBOTS, getRobot } from './robot/robots';
-import { SEASONS, getSeason } from './seasons';
+import { SEASONS, loadSeason } from './seasons';
 import { Hud, DRIVE_MODE_LABELS } from './ui/Hud';
 import { MainMenu, type MenuSelection } from './ui/MainMenu';
 import { PauseMenu } from './ui/PauseMenu';
@@ -31,8 +30,10 @@ async function boot() {
   const rig = new CameraRig(renderer.camera, canvas);
   const sound = new Sound();
 
-  let selection: MenuSelection = { seasonId: SEASONS[0].id, robotId: ROBOTS[0].id, alliance: 'blue', station: 1, mode: 'match' };
-  let sim = new Simulation(getSeason(selection.seasonId), getRobot(selection.robotId), selection.alliance, selection.station, renderer);
+  let season = await loadSeason(SEASONS[0].id);
+  let selection: MenuSelection = { seasonId: season.id, robotId: season.robots[0].id, alliance: 'blue', station: 1, mode: 'match' };
+  const robotById = (id: string) => season.robots.find((r) => r.id === id) ?? season.robots[0];
+  let sim = new Simulation(season, robotById(selection.robotId), selection.alliance, selection.station, renderer);
   let state: AppState = 'menu';
   let stats: MatchStats = { shots: 0, scored: 0, intakes: 0, topSpeed: 0 };
   let lastClock = -1;
@@ -63,18 +64,19 @@ async function boot() {
   });
 
   const rebuildIfNeeded = (s: MenuSelection) => {
-    if (s.seasonId !== sim.season.id || s.robotId !== sim.robotDef.id) {
+    if (s.seasonId !== sim.season.id) {
       sim.dispose();
-      sim = new Simulation(getSeason(s.seasonId), getRobot(s.robotId), s.alliance, s.station, renderer);
-    } else if (s.alliance !== sim.alliance || s.station !== sim.station) {
-      sim.setStation(s.alliance, s.station);
+      sim = new Simulation(season, robotById(s.robotId), s.alliance, s.station, renderer);
+    } else {
+      if (s.robotId !== sim.robotDef.id) sim.setRobot(robotById(s.robotId));
+      if (s.alliance !== sim.alliance || s.station !== sim.station) sim.setStation(s.alliance, s.station);
     }
     rig.driverEye.copy(sim.driverEyeWorld);
   };
 
   const menu = new MainMenu(
     SEASONS,
-    ROBOTS,
+    season.robots,
     selection,
     (s) => {
       selection = s;
@@ -185,6 +187,24 @@ async function boot() {
         case 'climb':
           sim.requestClimb();
           break;
+        case 'cycleMode':
+          sim.requestCycle();
+          break;
+        case 'level1':
+        case 'level2':
+        case 'level3':
+        case 'level4':
+          sim.level = Number(a.slice(5));
+          hud.toast(`Level ${sim.level}`);
+          break;
+        case 'levelUp':
+          sim.level = Math.min(4, sim.level + 1);
+          hud.toast(`Level ${sim.level}`);
+          break;
+        case 'levelDown':
+          sim.level = Math.max(1, sim.level - 1);
+          hud.toast(`Level ${sim.level}`);
+          break;
       }
     }
   }
@@ -221,11 +241,15 @@ async function boot() {
           sound.play('climb');
           break;
         case 'climb-fail':
+        case 'fail':
           sound.play('fail');
-          hud.toast('Drive under one of your STAGE chains to climb');
+          hud.toast(e.label);
           break;
         case 'climbed':
-          hud.toast('Onstage!');
+          hud.toast(e.label ?? 'Climbed!');
+          break;
+        case 'place':
+          sound.play('shot');
           break;
         case 'trap':
           stats.shots++;
@@ -267,13 +291,13 @@ async function boot() {
 
     const t = sim.robot.telemetry;
     const m = sim.match;
-    const mech = sim.robot.mech;
+    const mh = sim.robot.mech.hud();
     sound.update({
       speed: t.speed,
       maxSpeed: sim.robot.drivetrain.maxSpeed,
       omega: t.omega,
-      flywheel: mech.flywheel,
-      intake: mech.intakeRunning,
+      flywheel: lastInput.shoot ? 1 : 0,
+      intake: lastInput.intake,
       active: state === 'drive' && !sim.paused,
     });
 
@@ -288,10 +312,6 @@ async function boot() {
         sound.play('endgame');
         hud.splash('ENDGAME');
       }
-      let shooter = '—';
-      if (mech.climb !== 'stowed') shooter = mech.climb === 'hanging' ? (mech.holding ? 'HANGING · K = TRAP' : 'HANGING') : `CLIMB: ${mech.climb.toUpperCase()}`;
-      else if (mech.plan) shooter = mech.shotReady ? 'FIRE' : `AIM ${mech.plan.label} ${Math.abs((mech.aimError * 180) / Math.PI).toFixed(0)}°`;
-      else if (mech.holding) shooter = 'ready · hold K';
 
       hud.update({
         seasonLabel: `${sim.season.year} ${sim.season.name}`,
@@ -302,8 +322,8 @@ async function boot() {
         endgame: m.endgame,
         scores: { blue: sim.rules.score('blue').total, red: sim.rules.score('red').total },
         status: sim.rules.status(sim.alliance),
-        holding: !!mech.holding,
-        shooter,
+        holding: mh.held.length > 0,
+        shooter: mh.action,
         speed: t.speed,
         maxSpeed: sim.robot.drivetrain.maxSpeed,
         heading: t.heading,
@@ -315,7 +335,7 @@ async function boot() {
         inputSource: lastInput.source,
         gamepad: input.gamepadConnected(),
         wheels: sim.robot.drivetrain.wheels,
-        modules: sim.robotDef.drivetrain.modules,
+        modules: sim.robot.drivetrain.positions,
         showModules: s.showModuleOverlay,
         brakeLock: lastInput.brakeLock,
         precision: lastInput.precision,

@@ -1,4 +1,4 @@
-import type { Alliance, AllianceScore, MatchPhase, Pose2d, RobotView, RulesContext, SeasonRules, ShotTarget } from '../types';
+import type { Alliance, AllianceScore, MatchPhase, Pose2d, RobotView, RulesContext, SeasonRules } from '../types';
 import * as C from './constants';
 import { stageLegs } from './field';
 
@@ -208,14 +208,14 @@ export class CrescendoRules implements SeasonRules {
     // Endgame: ONSTAGE or PARK, evaluated when the match ends.
     if (phase === 'post') {
       for (const r of ctx.robots) {
-        if (r.climbed) this.add(ctx, r.alliance, 'onstage');
+        if (r.climbLevel === 'onstage') this.add(ctx, r.alliance, 'onstage');
         else if (this.inStageZone(r.alliance, r.pose)) this.add(ctx, r.alliance, 'park');
       }
     }
     this.phase = phase;
   }
 
-  onRobotAction(action: 'trap', robot: RobotView, ctx: RulesContext): boolean {
+  onRobotAction(action: string, robot: RobotView, ctx: RulesContext): boolean {
     if (action !== 'trap') return false;
     const st = this.s[robot.alliance];
     if (st.traps >= 3 || this.phase === 'auto') return false;
@@ -242,37 +242,13 @@ export class CrescendoRules implements SeasonRules {
     return out;
   }
 
-  planShot(a: Alliance, pose: Pose2d): ShotTarget {
-    // Near your AMP (backed up to it) → gentle AMP shot; otherwise SPEAKER.
-    const ax = ampX(a);
-    if (Math.abs(pose.x - ax) < 0.7 && pose.y > C.FIELD_WIDTH - 1.1) {
-      return { kind: 'amp', label: 'AMP', target: { x: ax, y: AMP_FACE_Y + 0.05, h: 0.8 }, speed: 3.2, tolerance: 0.12 };
-    }
-    return {
-      kind: 'speaker',
-      label: 'SPEAKER',
-      // Just above the middle of the inclined opening: works for steep subwoofer shots (entering
-      // from below) and flat long shots (sliding in under the hood's front edge).
-      target: { x: wallX(a) + into(a) * (C.SPEAKER_HOOD_DEPTH / 2), y: C.SPEAKER_Y, h: windowH(C.SPEAKER_HOOD_DEPTH / 2) + 0.025 },
-      speed: 13.5,
-      tolerance: 0.035,
-    };
-  }
-
-  canClimb(a: Alliance, pose: Pose2d): boolean {
-    // Must be under one of your STAGE's chains: within 0.35 m of a chain line, between the legs.
-    const legs = stageLegs(a);
-    for (let i = 0; i < 3; i++) {
-      const p = legs[i];
-      const q = legs[(i + 1) % 3];
-      const dx = q[0] - p[0];
-      const dy = q[1] - p[1];
-      const len2 = dx * dx + dy * dy;
-      const t = ((pose.x - p[0]) * dx + (pose.y - p[1]) * dy) / len2;
-      if (t < 0.2 || t > 0.8) continue;
-      const dist = Math.abs((pose.x - p[0]) * dy - (pose.y - p[1]) * dx) / Math.sqrt(len2);
-      if (dist < 0.35) return true;
-    }
-    return false;
+  rankingPoints(a: Alliance) {
+    const c = this.s[a].counts;
+    const notes = c.ampAuto + c.ampTeleop + c.speakerAuto + c.speakerTeleop + c.speakerAmplified;
+    const stage = c.onstage + c.trap;
+    return [
+      { label: 'MELODY', earned: notes >= 18, detail: `${notes}/18 NOTES` },
+      { label: 'ENSEMBLE', earned: c.onstage > 0 && c.onstage * 3 + c.park + c.trap * 5 >= 10, detail: `${stage} onstage/trap` },
+    ];
   }
 }

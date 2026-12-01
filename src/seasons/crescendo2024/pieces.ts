@@ -9,6 +9,7 @@ export const NOTE: GamePieceType = {
   id: 'note',
   name: 'NOTE',
   mass: NOTE_MASS,
+  color: '#ff7a1a',
   shape: { kind: 'cylinder', radius: NOTE_OUTER_R, halfHeight: NOTE_THICKNESS / 2 },
   friction: 0.7,
   restitution: 0.15,

@@ -1,7 +1,7 @@
-import { G } from '../util/units';
 import type { RobotDefinition } from '../robot/types';
-import type { Alliance, SeasonDefinition } from '../seasons/types';
-import { WheelMotor } from '../robot/drivetrain/MotorModel';
+import type { Alliance } from '../seasons/types';
+import type { SeasonInfo } from '../seasons';
+import { robotStats } from '../robot/stats';
 import { $, el, esc } from './dom';
 
 export interface MenuSelection {
@@ -12,27 +12,13 @@ export interface MenuSelection {
   mode: 'match' | 'free';
 }
 
-/** Robot performance numbers derived from the same physics model the sim uses. */
-export function robotStats(r: RobotDefinition) {
-  const d = r.drivetrain;
-  const motor = new WheelMotor(d.driveMotor, d.driveRatio, d.wheelRadius, d.driveCurrentLimit);
-  const tractionAccel = d.wheelMu * G;
-  const motorAccel = (motor.currentLimitForce * d.modules.length) / r.mass;
-  return {
-    topSpeed: motor.freeSpeed,
-    accel: Math.min(tractionAccel, motorAccel),
-    maxOmegaDeg: (d.maxOmega * 180) / Math.PI,
-    massLb: r.mass / 0.45359237,
-  };
-}
-
 export class MainMenu {
   readonly root: HTMLElement;
   private sel: MenuSelection;
 
   constructor(
-    private readonly seasons: SeasonDefinition[],
-    private readonly robots: RobotDefinition[],
+    private readonly seasons: SeasonInfo[],
+    public robots: RobotDefinition[],
     initial: MenuSelection,
     private readonly onChange: (s: MenuSelection) => void,
     private readonly onStart: (s: MenuSelection) => void,
@@ -76,7 +62,7 @@ export class MainMenu {
         </div>
       </section>
       <div></div>
-      <aside class="menu-right"><div class="label">Robot</div><div class="robot-slot"></div></aside>
+      <aside class="menu-right"><div class="label">Robot</div><div class="seg robot-seg"></div><div class="robot-slot"></div></aside>
     </div>`);
 
     $(this.root, '.start-btn').addEventListener('click', () => this.onStart(this.sel));
@@ -120,9 +106,16 @@ export class MainMenu {
     const season = this.seasons.find((x) => x.id === this.sel.seasonId) ?? this.seasons[0];
     $(this.root, '.mode-note').textContent =
       this.sel.mode === 'match'
-        ? `${season.timing.auto}s AUTO · ${season.timing.transition}s transition · ${Math.floor(season.timing.teleop / 60)}:${String(season.timing.teleop % 60).padStart(2, '0')} TELEOP, scored by the ${season.year} rules`
+        ? `Full match with AUTO, TELEOP and ENDGAME, scored by the ${season.year} rules`
         : 'No clock. Practice driving, intaking and shooting; scoring still counts.';
     $(this.root, '.start-label').textContent = this.sel.mode === 'match' ? 'Start practice match' : 'Start free drive';
+    const seg = $(this.root, '.robot-seg');
+    seg.innerHTML = '';
+    for (const r of this.robots) {
+      const b = el<HTMLButtonElement>(`<button aria-pressed="${r.id === this.sel.robotId}">${esc(r.teamNumber)}</button>`);
+      b.addEventListener('click', () => this.update({ robotId: r.id }));
+      seg.appendChild(b);
+    }
     const robot = this.robots.find((r) => r.id === this.sel.robotId) ?? this.robots[0];
     const st = robotStats(robot);
     const bar = (label: string, frac: number, val: string) =>
@@ -137,16 +130,15 @@ export class MainMenu {
         ${bar('Turn rate', st.maxOmegaDeg / 720, `${Math.round(st.maxOmegaDeg)}°/s`)}
       </div>
       <div class="spec-grid">
-        <div><span class="k">Drivetrain</span><span>Swerve · ${esc(robot.drivetrain.driveMotor.name)}</span></div>
-        <div><span class="k">Gearing</span><span>${robot.drivetrain.driveRatio}:1 · ${(robot.drivetrain.wheelRadius * 2 / 0.0254).toFixed(0)}" wheels</span></div>
+        <div><span class="k">Drivetrain</span><span>${esc(st.drivetrain)}</span></div>
+        <div><span class="k">Gearing</span><span>${esc(st.gearing)}</span></div>
         <div><span class="k">Weight</span><span>${Math.round(st.massLb)} lb w/ bumpers</span></div>
         <div><span class="k">Height</span><span>${(robot.height / 0.0254).toFixed(0)}" stowed</span></div>
       </div>
       <div class="mech">
         ${robot.mechanisms
           .map(
-            (m) => `<div class="mech-row"><span>${esc(m.name)}</span><small>${esc(m.description)}</small>
-            <span class="pill ${m.functional ? 'on' : 'off'}">${m.functional ? 'ACTIVE' : 'SOON'}</span></div>`,
+            (m) => `<div class="mech-row"><span>${esc(m.name)}</span><small>${esc(m.description)}</small></div>`,
           )
           .join('')}
       </div>

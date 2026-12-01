@@ -2,25 +2,29 @@ import * as THREE from 'three';
 import type { WheelTelemetry } from './drivetrain/Drivetrain';
 import type { Alliance } from '../seasons/types';
 
+interface Slide {
+  obj: THREE.Object3D;
+  base: THREE.Vector3;
+  axis: THREE.Vector3;
+  travel: number;
+}
+
 /**
  * Visual representation of a robot. Local frame: +X forward, +Y up, +Z to the robot's right
- * (so field-left is -Z). Origin at the center of the frame on the carpet.
+ * (field-left is -Z). Origin at the center of the frame on the carpet.
+ *
+ * Robots register named animation handles (rollers, pivots, slides, held pieces); season
+ * mechanism systems drive them by name, so any season can animate any robot it built.
  */
 export class RobotModel {
   readonly root = new THREE.Group();
-  /** Per-wheel pivot (azimuth) and spinning wheel nodes, in drivetrain module order. */
-  readonly modules: { pivot: THREE.Object3D; wheel: THREE.Object3D }[] = [];
+  /** Drive wheels: pivot (azimuth; null for fixed wheels) and spinning wheel node. */
+  readonly modules: { pivot: THREE.Object3D | null; wheel: THREE.Object3D }[] = [];
   private bumperMaterials: THREE.MeshStandardMaterial[] = [];
-  /** Optional mechanism handles (robots register what they have). */
-  readonly intakeRollers: THREE.Object3D[] = [];
-  readonly flywheels: THREE.Object3D[] = [];
-  readonly indexerRollers: THREE.Object3D[] = [];
-  shooterPivot: THREE.Object3D | null = null;
-  /** Telescoping climber stages: moved along +Y by the climber extension. */
-  readonly climberStages: { obj: THREE.Object3D; baseY: number; travel: number }[] = [];
-  /** Shown when the robot is holding a game piece. */
-  heldPiece: THREE.Object3D | null = null;
-  intakeDeploy: THREE.Object3D | null = null;
+  private readonly rollers = new Map<string, THREE.Object3D[]>();
+  private readonly pivots = new Map<string, { obj: THREE.Object3D; axis: 'x' | 'y' | 'z'; sign: number; offset: number }>();
+  private readonly slides = new Map<string, Slide[]>();
+  private readonly held = new Map<string, THREE.Object3D[]>();
 
   constructor() {
     this.root.name = 'robot';
@@ -34,71 +38,88 @@ export class RobotModel {
     for (const m of this.bumperMaterials) m.color.set(alliance === 'blue' ? 0x1d4fbf : 0xc8202a);
   }
 
+  /** Spinning parts (axle along local Z of the object). */
+  addRoller(group: string, obj: THREE.Object3D) {
+    if (!this.rollers.has(group)) this.rollers.set(group, []);
+    this.rollers.get(group)!.push(obj);
+  }
+
+  /** Rotating joint: angle applied about `axis` as sign * angle + offset. */
+  addPivot(name: string, obj: THREE.Object3D, axis: 'x' | 'y' | 'z' = 'z', sign = 1) {
+    this.pivots.set(name, { obj, axis, sign, offset: obj.rotation[axis] });
+  }
+
+  /** Linear stage: position = base + axis * travel * t (t in 0..1). Several objects per group (cascades). */
+  addSlide(group: string, obj: THREE.Object3D, travel: number, axis = new THREE.Vector3(0, 1, 0)) {
+    if (!this.slides.has(group)) this.slides.set(group, []);
+    this.slides.get(group)!.push({ obj, base: obj.position.clone(), axis: axis.clone().normalize(), travel });
+  }
+
+  /** Object shown while the robot holds a piece of `type` (several allowed, e.g. FUEL in a hopper). */
+  addHeld(type: string, obj: THREE.Object3D) {
+    if (!this.held.has(type)) this.held.set(type, []);
+    this.held.get(type)!.push(obj);
+    obj.visible = false;
+  }
+
+  hasPivot(name: string) {
+    return this.pivots.has(name);
+  }
+
+  hasSlide(group: string) {
+    return this.slides.has(group);
+  }
+
+  spin(group: string, speed: number, dt: number) {
+    const list = this.rollers.get(group);
+    if (list) for (const r of list) r.rotation.z += speed * dt;
+  }
+
+  setPivot(name: string, angle: number) {
+    const p = this.pivots.get(name);
+    if (p) p.obj.rotation[p.axis] = p.offset + p.sign * angle;
+  }
+
+  /** t in 0..1; cascade stages each travel their own share. */
+  setSlide(group: string, t: number) {
+    const list = this.slides.get(group);
+    if (!list) return;
+    for (const s of list) s.obj.position.copy(s.base).addScaledVector(s.axis, s.travel * t);
+  }
+
+  /** Show `count` of the held-piece visuals registered for `type`. */
+  showHeld(type: string, count: number) {
+    const list = this.held.get(type);
+    if (list) list.forEach((o, i) => (o.visible = i < count));
+  }
+
   updateWheels(wheels: WheelTelemetry[]) {
     wheels.forEach((w, i) => {
       const m = this.modules[i];
       if (!m) return;
-      m.pivot.rotation.y = w.angle;
+      if (m.pivot) m.pivot.rotation.y = w.angle;
       m.wheel.rotation.z = -w.spin;
     });
-  }
-
-  /** Pose the mechanisms. Angles in radians, speeds in rad/s, extension 0..1. */
-  animateMechanisms(m: { intakeSpeed: number; flywheelSpeed: number; indexerSpeed: number; pivot: number; climb: number; holding: boolean; intakeDown: number }, dt: number) {
-    for (const r of this.intakeRollers) r.rotation.z += m.intakeSpeed * dt;
-    for (const r of this.flywheels) r.rotation.z += m.flywheelSpeed * dt;
-    for (const r of this.indexerRollers) r.rotation.z += m.indexerSpeed * dt;
-    if (this.shooterPivot) this.shooterPivot.rotation.z = -m.pivot;
-    for (const c of this.climberStages) c.obj.position.y = c.baseY + c.travel * m.climb;
-    if (this.heldPiece) this.heldPiece.visible = m.holding;
-    if (this.intakeDeploy) this.intakeDeploy.rotation.z = 1.25 * (1 - m.intakeDown);
   }
 
   finalize() {
     this.root.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
-        o.castShadow = true;
+        o.castShadow = !o.userData.noShadow;
         o.receiveShadow = true;
       }
     });
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Part helpers used by robot definitions.
-
-export const mats = {
-  aluminum: () => new THREE.MeshStandardMaterial({ color: 0xc3c8ce, roughness: 0.32, metalness: 0.9 }),
-  anodized: (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.75 }),
-  plastic: (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05 }),
-  rubber: () => new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.95, metalness: 0 }),
-  polycarb: () =>
-    new THREE.MeshPhysicalMaterial({ color: 0xd8e4ee, roughness: 0.1, transparent: true, opacity: 0.35, side: THREE.DoubleSide }),
-  glow: (color: number, intensity = 1.6) =>
-    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, roughness: 0.4 }),
-};
-
-export function box(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  m.position.set(x, y, z);
-  return m;
-}
-
-/** Cylinder whose axis runs along local Z (wheel/roller orientation). */
-export function axleCylinder(radius: number, length: number, mat: THREE.Material, segments = 24): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, segments), mat);
-  m.rotation.x = Math.PI / 2;
-  return m;
-}
-
 /** Bumper number decal texture (white digits on transparent background). */
-export function numberTexture(text: string): THREE.CanvasTexture {
+export function numberTexture(text: string, color = '#ffffff'): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 128;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, c.width, c.height);
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = color;
   ctx.font = 'bold 104px "Barlow Condensed", "Arial Narrow", Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

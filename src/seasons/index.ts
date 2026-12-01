@@ -1,6 +1,37 @@
 import type { SeasonDefinition } from './types';
-import { crescendo2024 } from './crescendo2024';
 
-/** All playable seasons. Add a new season by implementing SeasonDefinition and listing it here. */
-export const SEASONS: SeasonDefinition[] = [crescendo2024];
-export const getSeason = (id: string) => SEASONS.find((s) => s.id === id) ?? SEASONS[0];
+/**
+ * Season registry. Menus read this lightweight metadata; the season module itself (field,
+ * rules, robots) is loaded on demand with a dynamic import so only the chosen season loads.
+ */
+export interface SeasonInfo {
+  id: string;
+  year: number;
+  name: string;
+  tagline: string;
+  /** Brand colors for menus/artwork (CSS). */
+  colors: [string, string];
+  /** Short description of the scoring objective. */
+  objective: string[];
+  load(): Promise<SeasonDefinition>;
+}
+
+export const SEASONS: SeasonInfo[] = [
+  {
+    id: 'crescendo-2024',
+    year: 2024,
+    name: 'CRESCENDO',
+    tagline: 'Score NOTES in the SPEAKER and AMP, then get ONSTAGE.',
+    colors: ['#ff7a1a', '#8a3ffc'],
+    objective: ['SPEAKER and AMP scoring with foam-ring NOTES', 'AMPLIFY to boost SPEAKER points', 'Climb the STAGE chains, score the TRAP'],
+    load: () => import('./crescendo2024').then((m) => m.crescendo2024),
+  },
+];
+
+const cache = new Map<string, Promise<SeasonDefinition>>();
+export function loadSeason(id: string): Promise<SeasonDefinition> {
+  const info = SEASONS.find((s) => s.id === id) ?? SEASONS[0];
+  if (!cache.has(info.id)) cache.set(info.id, info.load());
+  return cache.get(info.id)!;
+}
+export const seasonInfo = (id: string) => SEASONS.find((s) => s.id === id) ?? SEASONS[0];

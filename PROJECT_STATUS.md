@@ -1,6 +1,6 @@
 # Project status
 
-**Last known-good commit:** `ef1c1d1` (CRESCENDO single-robot gameplay; deployed to GitHub Pages).
+**Last known-good commit:** see `git log` (milestone M2: multi-season engine + CRESCENDO roster + autos).
 **Live:** https://joel-trumpet-67.github.io/Robot-Sim-Haha/
 
 ## Working systems
@@ -13,10 +13,18 @@
 - Procedural sound; HUD scorebug; pause/settings.
 - Tests: 14 unit tests; smoke test (34 checks) incl. gameplay suite.
 
+## Engine (M2)
+- Season plugin contract: `SeasonDefinition` (+ `MechanismSystem`, rules, roster, autos, `forAlliance`).
+- Robot kit `src/robot/kit.ts` (frame, bumpers, 4 swerve module styles, WCD tank, electronics,
+  intakes, shooter/turret, elevator, climber, LEDs, panels) + generic `RobotModel` handles.
+- Tank drivetrain on the shared wheel solver. Autonomous routine engine (`game/Auto.ts`).
+- Instanced piece rendering, piece pinning, stale-contact-safe deactivation.
+- Seasons lazy-loaded (`src/seasons/index.ts`).
+
 ## Known gaps / bugs
-- Only one robot and one season (being expanded; see SEASON_STATUS.md).
-- AUTO is driven manually (no autonomous routines yet).
-- HARMONY / SPOTLIT / fouls not modeled.
+- UI still the Phase-1 menu (redesign = next milestone).
+- HARMONY / SPOTLIT / fouls not modeled (single robot on field).
+- Fixed: Rapier kept stale contacts with disabled pieces (scored NOTES blocked later shots) → deactivate() now clears groups + parks the body.
 
 ## Health
 Green at `ef1c1d1`.

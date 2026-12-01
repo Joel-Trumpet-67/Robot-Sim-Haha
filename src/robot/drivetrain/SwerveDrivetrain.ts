@@ -27,6 +27,7 @@ export class SwerveDrivetrain implements Drivetrain {
   readonly maxSpeed: number;
   readonly maxOmega: number;
   readonly wheels: WheelTelemetry[];
+  readonly positions: { x: number; y: number }[];
   private readonly motor: WheelMotor;
   private previous: ModuleState[];
 
@@ -34,6 +35,7 @@ export class SwerveDrivetrain implements Drivetrain {
     this.motor = new WheelMotor(config.driveMotor, config.driveRatio, config.wheelRadius, config.driveCurrentLimit);
     this.maxSpeed = this.motor.freeSpeed;
     this.maxOmega = config.maxOmega;
+    this.positions = config.modules;
     this.wheels = config.modules.map(() => ({ angle: 0, commandedSpeed: 0, speed: 0, spin: 0, slipping: false }));
     this.previous = config.modules.map(() => ({ speed: 0, angle: 0 }));
   }

@@ -4,23 +4,23 @@ import { planarFromWorld, yawFromQuat, type FieldFrame } from '../util/coords';
 import type { Alliance, Pose2d } from '../seasons/types';
 import type { DriveRequest, Drivetrain } from './drivetrain/Drivetrain';
 import { SwerveDrivetrain } from './drivetrain/SwerveDrivetrain';
+import { TankDrivetrain } from './drivetrain/TankDrivetrain';
+import type { MechanismSystem } from './mechanism';
 import type { RobotModel } from './RobotModel';
 import type { RobotDefinition } from './types';
-import { Mechanisms } from './Mechanisms';
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 /**
  * A robot in the world: a Rapier rigid body (bumpers + superstructure colliders) driven by a
- * drivetrain model through the wheel contact solver. Rapier handles collisions; the
- * drivetrain handles traction. Pitch and roll are locked (robots don't tip in Phase 1).
+ * drivetrain model through the wheel contact solver, plus a season MechanismSystem. Rapier
+ * handles collisions; the drivetrain handles traction. Pitch and roll are locked.
  */
 export class Robot {
   readonly body: RAPIER.RigidBody;
   readonly drivetrain: Drivetrain;
   readonly model: RobotModel;
   readonly inertia: number;
-  readonly mech: Mechanisms;
   private kinematic = false;
   private groundY = 0;
   private readonly prevPos = new THREE.Vector3();
@@ -32,17 +32,16 @@ export class Robot {
 
   constructor(
     readonly def: RobotDefinition,
-    world: RAPIER.World,
+    readonly world: RAPIER.World,
     private readonly frame: FieldFrame,
     public alliance: Alliance,
-    scene: THREE.Scene,
+    private readonly scene: THREE.Scene,
+    readonly mech: MechanismSystem,
   ) {
-    this.drivetrain = new SwerveDrivetrain(def.drivetrain);
-    this.mech = new Mechanisms(def.mechanism);
+    this.drivetrain = def.drivetrain.kind === 'tank' ? new TankDrivetrain(def.drivetrain) : new SwerveDrivetrain(def.drivetrain);
     const outerL = def.frameLength + 2 * def.bumperThickness;
     const outerW = def.frameWidth + 2 * def.bumperThickness;
-    // Yaw inertia of a uniform plate the size of the frame-plus-bumpers, a good approximation
-    // for FRC robots (measured values are usually 4-7 kg m^2).
+    // Yaw inertia of a uniform plate the size of the frame-plus-bumpers (FRC robots: 4–7 kg m²).
     this.inertia = (def.mass * (outerL * outerL + outerW * outerW)) / 12;
 
     const desc = RAPIER.RigidBodyDesc.dynamic()
@@ -62,11 +61,9 @@ export class Robot {
           .setCollisionGroups(groups(GROUP.ROBOT, GROUP.FIELD | GROUP.ROBOT | GROUP.PIECE)),
         this.body,
       );
-    // Bumper band, extended down to the carpet so the chassis rests on it (wheels are modeled).
     // Rounded corners (like real bumpers) let the robot slide off posts and walls instead of jamming.
     const r = 0.07;
     collide(RAPIER.ColliderDesc.roundCuboid(outerL / 2 - r, def.bumperTop / 2 - r + 0.002, outerW / 2 - r, r).setTranslation(0, def.bumperTop / 2, 0));
-    // Superstructure inside the frame perimeter.
     const upperH = def.height - def.bumperTop;
     collide(
       RAPIER.ColliderDesc.cuboid(def.frameLength / 2 - 0.02, upperH / 2, def.frameWidth / 2 - 0.02).setTranslation(0, def.bumperTop + upperH / 2, 0),
@@ -78,6 +75,12 @@ export class Robot {
 
   get mass() {
     return this.def.mass;
+  }
+
+  /** Remove from the world and scene (robot swap). */
+  dispose() {
+    this.scene.remove(this.model.root);
+    this.world.removeRigidBody(this.body);
   }
 
   /** Place the robot at a field pose, stopped. */
@@ -113,11 +116,11 @@ export class Robot {
     this.prevPos.copy(this.currPos);
     this.prevQuat.copy(this.currQuat);
 
-    // Climbing: the robot hangs from the chain, so the body follows the climber kinematically.
-    if (this.mech.driveLocked) {
+    // Climbing: the robot hangs from the field element, so the body follows the climber.
+    if (this.mech.driveLocked || this.mech.liftHeight > 0.001) {
       this.setKinematic(true);
       const t = this.body.translation();
-      this.body.setNextKinematicTranslation({ x: t.x, y: this.groundY + this.mech.lift * this.def.mechanism.climber.liftHeight, z: t.z });
+      this.body.setNextKinematicTranslation({ x: t.x, y: this.groundY + this.mech.liftHeight, z: t.z });
       this.drivetrain.step({ vx: 0, vy: 0, omega: 0, brakeLock: false }, { vx: 0, vy: 0, omega: 0, yaw: this.telemetry.heading, mass: this.def.mass, inertia: this.inertia }, dt);
       return;
     }
@@ -130,7 +133,6 @@ export class Robot {
     const res = this.drivetrain.step(req, { vx: v.x, vy: v.y, omega: av.y, yaw, mass: this.def.mass, inertia: this.inertia }, dt);
     // Never hand Rapier a NaN (it aborts the WASM module); hold still instead.
     if (!Number.isFinite(res.vx + res.vy + res.omega)) return;
-    // planar -> world: (x, y) -> (x, -y)
     this.body.setLinvel({ x: res.vx, y: lv.y, z: -res.vy }, true);
     this.body.setAngvel({ x: 0, y: res.omega, z: 0 }, true);
   }
@@ -155,30 +157,18 @@ export class Robot {
     tl.x = f.x;
     tl.y = f.y;
     tl.heading = yawFromQuat(this.currQuat);
-    tl.vx = lv.x;
-    tl.vy = -lv.z;
-    tl.omega = this.body.angvel().y;
+    tl.vx = this.kinematic ? 0 : lv.x;
+    tl.vy = this.kinematic ? 0 : -lv.z;
+    tl.omega = this.kinematic ? 0 : this.body.angvel().y;
     tl.speed = Math.hypot(tl.vx, tl.vy);
   }
 
-  /** Interpolate the visual between the last two physics states. */
+  /** Interpolate the visual between the last two physics states and animate mechanisms. */
   syncVisual(alpha: number, dt: number) {
     this.model.root.position.lerpVectors(this.prevPos, this.currPos, alpha);
     this.model.root.quaternion.slerpQuaternions(this.prevQuat, this.currQuat, alpha);
     this.model.updateWheels(this.drivetrain.wheels);
-    const m = this.mech;
-    this.model.animateMechanisms(
-      {
-        intakeSpeed: m.intakeRunning ? 40 : 0,
-        flywheelSpeed: m.flywheel * 300,
-        indexerSpeed: m.intakeRunning || m.shotReady ? 30 : 0,
-        pivot: m.pivot,
-        climb: m.climbExt,
-        holding: !!m.holding,
-        intakeDown: m.intakeDown,
-      },
-      dt,
-    );
+    this.mech.animate(this.model, dt);
   }
 
   /** Planar pose in field coordinates. */
@@ -186,7 +176,6 @@ export class Robot {
     return { x: this.telemetry.x, y: this.telemetry.y, heading: this.telemetry.heading };
   }
 
-  /** Interpolated world position (for cameras). */
   get visualPosition(): THREE.Vector3 {
     return this.model.root.position;
   }

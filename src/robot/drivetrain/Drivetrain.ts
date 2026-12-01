@@ -31,6 +31,8 @@ export interface Drivetrain {
   /** Max useful yaw rate (rad/s). */
   readonly maxOmega: number;
   readonly wheels: WheelTelemetry[];
+  /** Wheel/module positions in the robot frame (+x forward, +y left). */
+  readonly positions: { x: number; y: number }[];
   /** Advance internal actuator state and compute the new chassis velocity. */
   step(request: DriveRequest, state: ChassisState, dt: number): SolveResult;
   /** Reset actuator state (module angles etc.). */

@@ -1,26 +1,38 @@
 import type { SwerveConfig } from './drivetrain/SwerveDrivetrain';
+import type { TankConfig } from './drivetrain/TankDrivetrain';
 import type { RobotModel } from './RobotModel';
 import type { Alliance } from '../seasons/types';
 
-/** Functional mechanism parameters (robot frame: +x forward; heights above carpet). */
-export interface MechanismConfig {
-  /** Ground pickup capture box in front of the robot. */
-  intake: { xMin: number; xMax: number; halfWidth: number; maxHeight: number };
-  /** Pivoting shooter that fires out the BACK of the robot. Angles are elevation (rad). */
-  shooter: { pivotX: number; pivotH: number; length: number; minAngle: number; maxAngle: number; exitSpeed: number; pivotRate: number; spinUpTime: number };
-  climber: { extendTime: number; liftTime: number; liftHeight: number };
+export type DrivetrainConfig = SwerveConfig | TankConfig;
+
+/** 1–10 ratings shown on robot cards (authored per robot from its capabilities). */
+export interface RobotRatings {
+  speed: number;
+  scoring: number;
+  auto: number;
+  endgame: number;
+  defense: number;
 }
 
-export interface RobotDefinition {
+/**
+ * A robot in a season roster. `mech` is season-specific mechanism configuration that only the
+ * season's MechanismSystem interprets; the engine treats it as opaque.
+ */
+export interface RobotDefinition<Mech = unknown> {
   id: string;
+  season: string;
   teamNumber: string;
   teamName: string;
   robotName: string;
-  /** Short pitch shown on the robot card. */
+  location?: string;
+  /** Strategy archetype, e.g. "High-speed L4 specialist". */
+  archetype: string;
   summary: string;
-  /** Mechanisms, in plain words. Each is marked with the phase that makes it functional. */
-  mechanisms: { name: string; description: string; functional: boolean }[];
-  drivetrain: SwerveConfig;
+  /** Attribution for robots inspired by real teams (never claimed as exact replicas). */
+  inspiredBy?: string;
+  mechanisms: { name: string; description: string }[];
+  ratings: RobotRatings;
+  drivetrain: DrivetrainConfig;
   /** Frame perimeter without bumpers (m). */
   frameLength: number;
   frameWidth: number;
@@ -33,8 +45,6 @@ export interface RobotDefinition {
   /** Total mass including bumpers and battery (kg). */
   mass: number;
   colors: { primary: number; accent: number; frame: number };
-  /** Season this robot was built for. */
-  season: string;
   buildModel(alliance: Alliance): RobotModel;
-  mechanism: MechanismConfig;
+  mech: Mech;
 }

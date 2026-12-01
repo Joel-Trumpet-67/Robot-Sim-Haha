@@ -1,6 +1,8 @@
 import type * as THREE from 'three';
 import type { FieldBuilder } from '../field/FieldBuilder';
 import type { FieldDims } from '../util/coords';
+import type { MechanismSystem } from '../robot/mechanism';
+import type { RobotDefinition } from '../robot/types';
 
 export type Alliance = 'blue' | 'red';
 
@@ -23,8 +25,14 @@ export interface GamePieceType {
   id: string;
   name: string;
   mass: number;
+  /** HUD color for this piece (CSS). */
+  color: string;
   /** Builds the visual; origin at the piece's center of mass. */
   createMesh(): THREE.Object3D;
+  /** If set, all pieces of this type are drawn with one InstancedMesh (geometry centered). */
+  instanced?: { geometry: THREE.BufferGeometry; material: THREE.Material };
+  linearDamping?: number;
+  angularDamping?: number;
   /** Physics shape description. */
   shape: { kind: 'cylinder'; radius: number; halfHeight: number } | { kind: 'ball'; radius: number } | { kind: 'cuboid'; hx: number; hy: number; hz: number };
   friction: number;
@@ -37,6 +45,11 @@ export interface PieceSpawn {
   y: number;
   /** Height of the piece's center above the carpet. */
   h: number;
+  /** Optional world-space rotation (quaternion). */
+  rotation?: { x: number; y: number; z: number; w: number };
+  /** Start fixed in place (e.g. ALGAE resting on the REEF). */
+  pinned?: boolean;
+  tag?: string;
 }
 
 /**
@@ -62,7 +75,38 @@ export interface SeasonDefinition {
   initialPieces(): PieceSpawn[];
   /** Extra pooled pieces the engine pre-allocates (for human player feeding etc.). */
   poolSize: number;
+  /** Pieces each robot starts the match holding. */
+  preload: { type: string; count: number };
   createRules(): SeasonRules;
+  /** Season robot roster. */
+  robots: RobotDefinition[];
+  /** Build the mechanism system for one of this season's robots. */
+  createMechanisms(robot: RobotDefinition): MechanismSystem;
+  /** Map a blue-alliance pose to the given alliance (mirror or 180° rotation). */
+  forAlliance(pose: Pose2d, alliance: Alliance): Pose2d;
+  /** Selectable autonomous routines (authored for blue). */
+  autos: AutoRoutine[];
+  /** HUD labels for scoring levels (index 0 = level 1), if the season uses levels. */
+  levelLabels?: string[];
+}
+
+/** One step of a scripted autonomous routine (blue-alliance field coordinates). */
+export type AutoStep =
+  | { kind: 'drive'; x: number; y: number; heading: number; intake?: boolean; maxSpeed?: number; until?: 'arrived' | 'holding'; timeout?: number }
+  | { kind: 'score'; level?: number; hold?: number; timeout?: number }
+  | { kind: 'intake'; timeout: number }
+  | { kind: 'wait'; seconds: number }
+  | { kind: 'climb' };
+
+export interface AutoRoutine {
+  id: string;
+  name: string;
+  description: string;
+  /** Starting pose (blue coordinates). */
+  start: Pose2d;
+  steps: AutoStep[];
+  /** Restrict to robots with these capabilities (checked by the season), optional. */
+  requires?: (robot: RobotDefinition) => boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -93,19 +137,28 @@ export interface ShotTarget {
 export interface RobotView {
   alliance: Alliance;
   pose: Pose2d;
-  climbed: boolean;
+  /** Endgame state reported by the mechanism (e.g. 'onstage', 'deep', 'L3'), or null. */
+  climbLevel: string | null;
+  /** Height of the bumper bottom above the carpet (m). */
+  bumperBottom: number;
 }
 
 /** What the rules see of a game piece. */
 export interface PieceView {
   readonly type: GamePieceType;
   readonly active: boolean;
+  readonly pinned: boolean;
+  readonly held: boolean;
+  tag: string | null;
   fieldPos(): FieldPoint;
   deactivate(): void;
 }
 
 export interface RulesContext {
   phase: MatchPhase;
+  /** Seconds elapsed / remaining in the current phase. */
+  phaseElapsed: number;
+  phaseRemaining: number;
   robots: RobotView[];
   pieces: PieceView[];
   /** Put a pooled piece into play (world-space position/velocity are computed by the engine). */
@@ -116,7 +169,8 @@ export interface RulesContext {
 export type GameEvent =
   | { type: 'score'; alliance: Alliance; points: number; label: string }
   | { type: 'feed'; alliance: Alliance }
-  | { type: 'amplify'; alliance: Alliance; on: boolean };
+  | { type: 'amplify'; alliance: Alliance; on: boolean }
+  | { type: 'banner'; text: string; tone?: 'blue' | 'red' | 'neutral' };
 
 export interface ScoreLine {
   label: string;
@@ -136,13 +190,11 @@ export interface SeasonRules {
   step(ctx: RulesContext, dt: number): void;
   /** Called when the match enters a new phase. */
   onPhase(phase: MatchPhase, ctx: RulesContext): void;
-  /** A robot used its mechanism for a special scoring action (e.g. TRAP). Returns true if it scored. */
-  onRobotAction(action: 'trap', robot: RobotView, ctx: RulesContext): boolean;
+  /** A robot used its mechanism for a special scoring action (e.g. TRAP). Returns true if accepted. */
+  onRobotAction(action: string, robot: RobotView, ctx: RulesContext, data?: unknown): boolean;
   score(alliance: Alliance): AllianceScore;
   /** Short live status strings for the HUD (e.g. "AMPLIFIED 7s"). */
   status(alliance: Alliance): string[];
-  /** Pick the shot for a robot at this position (context sensitive: speaker vs amp). */
-  planShot(alliance: Alliance, pose: Pose2d): ShotTarget;
-  /** Can a robot at this pose start climbing? */
-  canClimb(alliance: Alliance, pose: Pose2d): boolean;
+  /** Ranking points earned so far (for the results screen). */
+  rankingPoints?(alliance: Alliance): { label: string; earned: boolean; detail: string }[];
 }
