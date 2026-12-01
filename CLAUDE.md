@@ -11,7 +11,7 @@ and commit after every meaningful milestone (never leave large uncommitted work)
 - `npm run dev`: dev server (http://localhost:5173)
 - `npm test`: vitest unit tests (drivetrain math, rules)
 - `npm run typecheck`
-- `npm run build && npm run smoke`: headless Chromium end-to-end. Slow (~10 min) because the
+- `npm run build && npm run smoke`: headless Chromium end-to-end. Slow (~20–30 min with the 35-robot rosters) because the
   sandbox renders WebGL in software; run it in the background. In-page check scripts live in
   `scripts/checks/` (they drive `window.__sim.sim.fixedStep` directly).
 - `npm run deploy`: build + force-push `dist/` to `gh-pages` (GitHub Pages).

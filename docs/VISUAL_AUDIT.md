@@ -28,3 +28,20 @@ Official references: 2025 manual figures (arena, REEF, REEF levels, BARGE, CAGES
 | BARGE top = long colored slab | Solid gray box beam on gray lattice towers (ends + center); black mesh NET hanging in a sloped hammock; red/blue rectangular CAGES on chains |
 | PROCESSOR/CORAL STATION = white boxes | Gray sheet-metal structures: processor with rounded opening and mesh panel; coral station with slanted chute and polycarb front |
 | Elevators = flat frames | Real 2025 robots: tall elevator masts with carriages, end effectors, funnels, arms (see ROBOT_REFERENCES.md) |
+
+## Resolution (current state)
+Both fields were rebuilt to the targets above and re-checked in the same cameras as CRESCENDO
+(`scripts` compare views: wide, field-level, robot close-up).
+
+- **REBUILT:** continuous alliance-colored barrier row (TRENCH arm on its tent pylon at 22.25",
+  15° BUMP ridges with orange-peel HDPE and fastener rows, HUB on an alliance skirt); black HUB with
+  the season panel, AprilTags, lit top angles, hexagonal opening (corners toward the walls) and a
+  translucent net; TOWER wall + base plate + powder-coated ladder and support arms; DEPOT barriers;
+  OUTPOST chute, door and CORRAL slot. TOWER/DEPOT/OUTPOST/driver-station positions re-measured
+  from the manual's top view. Robots: box hoppers at TRENCH height, as the 2026 photos show.
+- **REEFSCAPE:** no center column; charcoal REEF base with AprilTags, gray L1 trough channel
+  (L1 CORAL now sits in it), alliance-lit core, violet branches with joints. BARGE: truss from the
+  62" line, gray plates and rails, NET hammocks with alliance ribs and end shields, three lattice
+  towers, CAGES on chain links. PROCESSOR and CORAL STATIONS in gray sheet metal.
+- **Robots:** all three rosters are real Championship robots modeled from photos
+  (docs/ROBOT_REFERENCES.md) with the same kit and geometry density as the CRESCENDO benchmark.

@@ -24,6 +24,9 @@
 | Autonomous = scripted steps (drive/intake/score/wait/climb) on blue coords + `forAlliance` | Same mechanisms as the driver; easy to author per season. |
 | Mechanism drive assists (`assist.heading` / `assist.target`) | Auto-align for shooting / reef scoring without taking translation away unnecessarily. |
 | Menus: DOM screens; gamepad navigation mapped from pad actions | No framework; keyboard handled by DOM focus. |
+| Rosters are real Championship robots, each with a reference record (`docs/ROBOT_REFERENCES.md`) | Owner's rule: no invented designs on real team numbers. Models reproduce what photos show; unverifiable capabilities are marked as approximations. |
+| Field elements follow the official manual figures; visual geometry may differ from the (unchanged) gameplay colliders only by a few cm | Keeps the tested rules/shot planners stable while the fields read like the real ones (REBUILT barrier row, REEFSCAPE barge). NET shots were changed to lob over the real rail. |
+| Season helper builders (`def2024/25/26`, box hoppers, truss arms, hood shooters) over per-robot copies | Each robot stays a hand-designed file, but shared parts keep 35 models consistent and compact. |
 
 ## Dependencies
 three 0.187, @dimforge/rapier3d-compat 0.19.3, vite 7, typescript 5.9, vitest 4. `.npmrc` sets

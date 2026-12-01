@@ -38,7 +38,7 @@ const watchdog = setTimeout(() => {
   console.error('FAIL  smoke test timed out');
   server.kill();
   process.exit(1);
-}, 2400000);
+}, 4500000); // 35 robots across three seasons: allow 75 min in software WebGL
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {
