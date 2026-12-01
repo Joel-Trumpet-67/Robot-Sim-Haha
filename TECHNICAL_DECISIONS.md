@@ -17,6 +17,13 @@
 | Textures = procedural canvas (`render/textures.ts`) | No asset files; small download. |
 | Seasons lazy-loaded with dynamic `import()` | Only the selected season's code/geometry loads. |
 | GitHub Pages deploy from `gh-pages` branch, Vite `base: './'` | Works under the repo subpath. |
+| Season = plugin (`SeasonDefinition` + `MechanismSystem` + rules + roster + autos) | Seasons stay isolated; the engine never imports a season. |
+| Robot kit (`robot/kit.ts`) composed per robot | Shared modeling style and density; distinct designs come from layout and mechanisms. |
+| Shooter aim: relaxed fixed-point iteration over pivot angle | The exit point depends on the pivot; plain iteration oscillated at short range (AMP). |
+| Deactivated pieces: collision groups cleared + parked far below | Rapier kept stale contact pairs with disabled bodies (invisible obstacles). |
+| Autonomous = scripted steps (drive/intake/score/wait/climb) on blue coords + `forAlliance` | Same mechanisms as the driver; easy to author per season. |
+| Mechanism drive assists (`assist.heading` / `assist.target`) | Auto-align for shooting / reef scoring without taking translation away unnecessarily. |
+| Menus: DOM screens; gamepad navigation mapped from pad actions | No framework; keyboard handled by DOM focus. |
 
 ## Dependencies
 three 0.187, @dimforge/rapier3d-compat 0.19.3, vite 7, typescript 5.9, vitest 4. `.npmrc` sets

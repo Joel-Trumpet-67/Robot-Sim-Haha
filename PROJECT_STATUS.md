@@ -1,30 +1,28 @@
 # Project status
 
-**Last known-good commit:** see `git log` (milestone M2: multi-season engine + CRESCENDO roster + autos).
-**Live:** https://joel-trumpet-67.github.io/Robot-Sim-Haha/
+**Live:** https://joel-trumpet-67.github.io/Robot-Sim-Haha/ (CRESCENDO release)
+**Health:** green. Typecheck clean, 14 unit tests, and the smoke test passes (menu flow, driving,
+gameplay, full roster, all autos, full match, results).
 
 ## Working systems
-- Swerve drivetrain physics (motor curve, traction circle, kinetic slip, X-lock), field/robot/camera-relative driving, gyro zero, precision mode; keyboard + gamepad + mouse.
-- Cameras: Driver Station, Chase, Broadcast, Orbit.
-- CRESCENDO field (perimeter, SPEAKER with inclined opening, AMP, STAGE trusses + chains, SOURCE), 11 NOTES.
-- Kestrel robot: intake, auto-aim shooter (SPEAKER/AMP), climber, TRAP.
-- Rules: LEAVE, SPEAKER/AMP (auto/teleop/amplified), amplification, PARK, ONSTAGE, TRAP, human-player SOURCE feed.
-- Match: countdown, 15 s AUTO, 3 s transition, 2:15 TELEOP, endgame, results screen.
-- Procedural sound; HUD scorebug; pause/settings.
-- Tests: 14 unit tests; smoke test (34 checks) incl. gameplay suite.
-
-## Engine (M2)
-- Season plugin contract: `SeasonDefinition` (+ `MechanismSystem`, rules, roster, autos, `forAlliance`).
-- Robot kit `src/robot/kit.ts` (frame, bumpers, 4 swerve module styles, WCD tank, electronics,
-  intakes, shooter/turret, elevator, climber, LEDs, panels) + generic `RobotModel` handles.
-- Tank drivetrain on the shared wheel solver. Autonomous routine engine (`game/Auto.ts`).
-- Instanced piece rendering, piece pinning, stale-contact-safe deactivation.
-- Seasons lazy-loaded (`src/seasons/index.ts`).
+- **Engine:** multi-season plugin contract (`src/seasons/types.ts`: SeasonDefinition, SeasonRules,
+  MechanismSystem via `src/robot/mechanism.ts`), lazy-loaded seasons (`src/seasons/index.ts`).
+- **Drivetrains:** swerve and West Coast tank on the shared wheel-contact solver (motor envelope,
+  friction circle, kinetic slip pass). Field/robot/camera-relative driving, X-lock, gyro zero.
+- **Robot kit:** `src/robot/kit.ts` + `parts.ts` (frame, bumpers, 4 swerve module styles, tank,
+  electronics, intakes, shooter/turret, elevator, climber, LEDs, panels). Generic animation
+  handles in `RobotModel`.
+- **Autonomous:** routine engine (`src/game/Auto.ts`): drive-to-pose, intake, score, wait, climb.
+- **Pieces:** pooled, instanced rendering, pinning. Deactivation parks bodies, because Rapier kept
+  stale contacts with disabled bodies.
+- **UI:** title, season select (SVG art), robot select with 3D preview, match setup (mode,
+  alliance, station, camera, auto), HUD (scorebug, robot panel, minimap, auto banner), pause and
+  settings, results with ranking points. Keyboard, mouse and gamepad navigation.
+- **CRESCENDO:** complete (see SEASON_STATUS.md).
 
 ## Known gaps / bugs
-- UI still the Phase-1 menu (redesign = next milestone).
-- HARMONY / SPOTLIT / fouls not modeled (single robot on field).
-- Fixed: Rapier kept stale contacts with disabled pieces (scored NOTES blocked later shots) → deactivate() now clears groups + parks the body.
-
-## Health
-Green at `ef1c1d1`.
+- Single robot on the field: no AI partners or opponents, so the red score stays 0 and
+  HARMONY / SPOTLIT / fouls aren't modeled.
+- REEFSCAPE and REBUILT are not playable yet (REEFSCAPE partially written, not registered).
+- Robots can't tip; climbing is a kinematic lift.
+- Frame rate was only verified in software rendering (on a real GPU, lower Shadows if needed).

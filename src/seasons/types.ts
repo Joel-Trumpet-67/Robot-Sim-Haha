@@ -145,6 +145,8 @@ export interface RobotView {
   climbLevel: string | null;
   /** Height of the bumper bottom above the carpet (m). */
   bumperBottom: number;
+  /** Labels of the pieces the robot holds (from its mechanism HUD). */
+  held: string[];
 }
 
 /** What the rules see of a game piece. */

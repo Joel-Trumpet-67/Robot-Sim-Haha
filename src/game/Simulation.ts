@@ -148,7 +148,13 @@ export class Simulation {
   }
 
   private robotView(): RobotView {
-    return { alliance: this.alliance, pose: this.robot.pose, climbLevel: this.robot.mech.climbLevel, bumperBottom: this.robot.def.bumperBottom + this.robot.mech.liftHeight };
+    return {
+      alliance: this.alliance,
+      pose: this.robot.pose,
+      climbLevel: this.robot.mech.climbLevel,
+      bumperBottom: this.robot.def.bumperBottom + this.robot.mech.liftHeight,
+      held: this.robot.mech.hud().held.map((h) => h.label),
+    };
   }
 
   /** Put a pooled piece into play. Field-frame position/velocity (h = vertical). */

@@ -53,12 +53,17 @@ try {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${shots}/01-menu.png` });
 
-  // Station 1 has a clear lane down the field (stations 2/3 have a STAGE leg in the way).
-  await page.evaluate(() => document.querySelector('[data-station="0"]').click());
-  await page.evaluate(() => document.querySelector('[data-mode="free"]').click());
-  check(await page.evaluate(() => window.__sim.sim.station === 0), 'menu selects driver station 1');
-  await page.keyboard.press('Enter');
+  // Menu flow: title → season → robot → setup (free drive, station 1 = clear lane).
+  await page.click('[data-go="season"]');
+  await page.click('[data-season="crescendo-2024"]');
+  await page.waitForSelector('.scr-robot', { timeout: 60000 });
+  await page.click('[data-go="setup"]');
+  await page.click('[data-set="mode"][data-val="free"]');
+  await page.click('[data-set="station"][data-val="0"]');
+  await page.click('[data-set="camera"][data-val="driver"]');
+  await page.click('[data-start]');
   await page.waitForFunction(() => window.__sim.state === 'drive');
+  check(await page.evaluate(() => window.__sim.sim.station === 0), 'match setup selects driver station 1');
   await page.waitForTimeout(800);
   // Wait on SIMULATION time: headless software rendering is slow, and the sim deliberately
   // caps how much time it catches up per frame.
@@ -154,8 +159,16 @@ try {
   check(sp1 > sp0, `holding K aims, fires and scores (${sp0} → ${sp1} pts)`);
   await page.screenshot({ path: `${shots}/06-scored.png` });
 
+  // Every roster robot + autonomous routine.
+  const roster = await page.evaluate(readFileSync(new URL('./checks/crescendo-roster.js', import.meta.url), 'utf8'));
+  for (const [ok, msg] of roster) check(ok, msg);
+  await page.evaluate(() => {
+    window.__sim.sim.autoRoutine = null;
+    window.__sim.sim.setRobot(window.__sim.sim.season.robots[0]);
+  });
+
   // Headless gameplay suite (intake, speaker/amp, human player, climb, full match timeline).
-  const gameplay = await page.evaluate(readFileSync(new URL('./gameplay-check.js', import.meta.url), 'utf8'));
+  const gameplay = await page.evaluate(readFileSync(new URL('./checks/crescendo-gameplay.js', import.meta.url), 'utf8'));
   for (const [ok, msg] of gameplay) check(ok, msg);
   await page.waitForFunction(() => window.__sim.results, null, { timeout: 30000 });
   check(true, 'results screen appears after the match');
