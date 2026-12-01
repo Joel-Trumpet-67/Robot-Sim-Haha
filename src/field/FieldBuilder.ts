@@ -1,0 +1,226 @@
+import * as THREE from 'three';
+import { RAPIER, GROUP, groups } from '../physics/Physics';
+import { FieldFrame, type FieldDims } from '../util/coords';
+import { createFieldMaterials, type FieldMaterials } from './Materials';
+
+type P2 = [number, number];
+
+export interface BoxOptions {
+  /** Add a static collider for this box. Default true. */
+  collide?: boolean;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+  /** Collider-only (invisible) box. */
+  invisible?: boolean;
+}
+
+export interface WallSpec {
+  height: number;
+  /** Visual style: perimeter guardrail (polycarbonate) or a solid alliance wall. */
+  style: 'guardrail' | 'alliance' | 'solid';
+}
+
+/**
+ * Season-agnostic toolkit for building FRC fields. Everything takes FIELD coordinates
+ * (meters, WPILib convention) and creates both the Three.js visual and the Rapier collider.
+ */
+export class FieldBuilder {
+  readonly frame: FieldFrame;
+  readonly mat: FieldMaterials;
+  readonly group = new THREE.Group();
+  private readonly tmp = new THREE.Vector3();
+
+  constructor(
+    readonly dims: FieldDims,
+    readonly world: RAPIER.World,
+    readonly scene: THREE.Scene,
+    readonly renderer: THREE.WebGLRenderer,
+  ) {
+    this.frame = new FieldFrame(dims);
+    this.mat = createFieldMaterials();
+    this.group.name = 'field';
+    scene.add(this.group);
+  }
+
+  private fieldCollider(desc: RAPIER.ColliderDesc, friction = 0.6, restitution = 0.2) {
+    desc.setFriction(friction).setRestitution(restitution).setCollisionGroups(groups(GROUP.FIELD, 0xffff));
+    return this.world.createCollider(desc);
+  }
+
+  /** The carpet (visual) plus an infinite-ish ground collider. */
+  carpet(drawMarkings: (ctx: CanvasRenderingContext2D, pxPerM: number) => void): THREE.Mesh {
+    const { length: L, width: W } = this.dims;
+    const margin = 0.6;
+    const pxPerM = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round((L + 2 * margin) * pxPerM);
+    canvas.height = Math.round((W + 2 * margin) * pxPerM);
+    const ctx = canvas.getContext('2d')!;
+    // Carpet base with subtle fiber noise so it doesn't look like flat plastic.
+    ctx.fillStyle = '#4a4f55';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const n = (Math.random() - 0.5) * 14;
+      img.data[i] += n;
+      img.data[i + 1] += n;
+      img.data[i + 2] += n;
+    }
+    ctx.putImageData(img, 0, 0);
+    // Field coordinates -> canvas: x right, y up (canvas y flipped).
+    ctx.save();
+    ctx.translate(margin * pxPerM, canvas.height - margin * pxPerM);
+    ctx.scale(pxPerM, -pxPerM);
+    drawMarkings(ctx, pxPerM);
+    ctx.restore();
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    const geo = new THREE.PlaneGeometry(L + 2 * margin, W + 2 * margin);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0 }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.receiveShadow = true;
+    mesh.name = 'carpet';
+    this.group.add(mesh);
+
+    // Ground collider: thick slab whose top is y=0.
+    const ground = RAPIER.ColliderDesc.cuboid(L, 0.5, W).setTranslation(0, -0.5, 0);
+    this.fieldCollider(ground, 0.8, 0.1);
+    return mesh;
+  }
+
+  /**
+   * Oriented box. (fx, fy) is the footprint center, z0/z1 the bottom/top heights,
+   * sx along `heading`, sy perpendicular to it.
+   */
+  box(fx: number, fy: number, z0: number, z1: number, sx: number, sy: number, heading: number, material: THREE.Material, opts: BoxOptions = {}): THREE.Mesh | null {
+    const h = z1 - z0;
+    const c = this.frame.toWorld(fx, fy, z0 + h / 2, this.tmp);
+    let mesh: THREE.Mesh | null = null;
+    if (!opts.invisible) {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, h, sy), material);
+      mesh.position.copy(c);
+      mesh.rotation.y = heading;
+      mesh.castShadow = opts.castShadow ?? true;
+      mesh.receiveShadow = opts.receiveShadow ?? true;
+      this.group.add(mesh);
+    }
+    if (opts.collide ?? true) {
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading);
+      const desc = RAPIER.ColliderDesc.cuboid(sx / 2, h / 2, sy / 2).setTranslation(c.x, c.y, c.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w });
+      this.fieldCollider(desc);
+    }
+    return mesh;
+  }
+
+  /** Box spanning between two field points (useful for rails and beams). */
+  beam(a: P2, b: P2, z0: number, z1: number, thickness: number, material: THREE.Material, opts: BoxOptions = {}) {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    return this.box((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z0, z1, len, thickness, Math.atan2(dy, dx), material, opts);
+  }
+
+  /** Vertical prism over a CONVEX polygon (field coords, CCW), with a convex-hull collider. */
+  prism(poly: P2[], z0: number, z1: number, material: THREE.Material, opts: BoxOptions = {}): THREE.Mesh {
+    const shape = new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, y)));
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: z1 - z0, bevelEnabled: false });
+    // Shape lives in field XY, extruded along +Z: map (x, y, z) -> world (x - L/2, z0 + z, -(y - W/2))
+    const m = new THREE.Matrix4().set(1, 0, 0, -this.dims.length / 2, 0, 0, 1, z0, 0, -1, 0, this.dims.width / 2, 0, 0, 0, 1);
+    geo.applyMatrix4(m);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.castShadow = opts.castShadow ?? true;
+    mesh.receiveShadow = opts.receiveShadow ?? true;
+    this.group.add(mesh);
+    if (opts.collide ?? true) {
+      const pts: number[] = [];
+      for (const [x, y] of poly) {
+        for (const z of [z0, z1]) {
+          const w = this.frame.toWorld(x, y, z, this.tmp);
+          pts.push(w.x, w.y, w.z);
+        }
+      }
+      const desc = RAPIER.ColliderDesc.convexHull(new Float32Array(pts));
+      if (desc) this.fieldCollider(desc);
+    }
+    return mesh;
+  }
+
+  /** Vertical cylinder (post, leg). */
+  cylinder(fx: number, fy: number, z0: number, z1: number, radius: number, material: THREE.Material, opts: BoxOptions = {}) {
+    const h = z1 - z0;
+    const c = this.frame.toWorld(fx, fy, z0 + h / 2, this.tmp);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, h, 20), material);
+    mesh.position.copy(c);
+    mesh.castShadow = opts.castShadow ?? true;
+    mesh.receiveShadow = opts.receiveShadow ?? true;
+    this.group.add(mesh);
+    if (opts.collide ?? true) {
+      this.fieldCollider(RAPIER.ColliderDesc.cylinder(h / 2, radius).setTranslation(c.x, c.y, c.z));
+    }
+    return mesh;
+  }
+
+  /**
+   * Perimeter walls along a closed CCW polygon. Walls are placed OUTSIDE the polygon so the
+   * polygon is exactly the playable area.
+   */
+  perimeter(poly: P2[], specFor: (segmentIndex: number) => WallSpec) {
+    const T = 0.12;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy);
+      // Outward normal of a CCW polygon edge is (dy, -dx).
+      const nx = dy / len;
+      const ny = -dx / len;
+      const heading = Math.atan2(dy, dx);
+      const cx = (a[0] + b[0]) / 2 + (nx * T) / 2;
+      const cy = (a[1] + b[1]) / 2 + (ny * T) / 2;
+      const spec = specFor(i);
+      // Collider: full height, slightly longer to seal corners.
+      this.box(cx, cy, 0, spec.height, len + T * 2, T, heading, this.mat.steel, { invisible: true });
+      this.wallVisual(a, b, nx, ny, T, spec);
+    }
+  }
+
+  private wallVisual(a: P2, b: P2, nx: number, ny: number, T: number, spec: WallSpec) {
+    const vis = { collide: false } as const;
+    const off = (p: P2, d: number): P2 => [p[0] + nx * d, p[1] + ny * d];
+    const kick = 0.06; // aluminum kickplate / base rail height
+    // Base rail
+    this.beam(off(a, T / 2), off(b, T / 2), 0, kick, T, this.mat.aluminumDark, vis);
+    if (spec.style === 'guardrail' || spec.style === 'alliance') {
+      const panelTop = spec.style === 'alliance' ? Math.min(spec.height, 0.95) : spec.height - 0.04;
+      if (spec.style === 'alliance') {
+        // Solid lower wall (diamond plate) then polycarbonate above.
+        this.beam(off(a, T / 2), off(b, T / 2), kick, panelTop, T * 0.6, this.mat.diamondPlate, vis);
+        this.beam(off(a, T / 2), off(b, T / 2), panelTop, spec.height, 0.012, this.mat.polycarb, { collide: false, castShadow: false });
+      } else {
+        this.beam(off(a, T / 2), off(b, T / 2), kick, panelTop, 0.012, this.mat.polycarb, { collide: false, castShadow: false });
+      }
+      // Top rail
+      this.beam(off(a, T / 2), off(b, T / 2), spec.height - 0.04, spec.height, 0.05, this.mat.aluminum, vis);
+      // Posts every ~1.2 m
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const n = Math.max(1, Math.round(len / 1.2));
+      for (let k = 0; k <= n; k++) {
+        const t = k / n;
+        const p: P2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        const q = off(p, T / 2);
+        this.box(q[0], q[1], 0, spec.height, 0.045, 0.045, Math.atan2(b[1] - a[1], b[0] - a[0]), this.mat.aluminum, vis);
+      }
+    } else {
+      this.beam(off(a, T / 2), off(b, T / 2), kick, spec.height, T, this.mat.whitePanel, vis);
+    }
+  }
+
+  add(obj: THREE.Object3D) {
+    this.group.add(obj);
+    return obj;
+  }
+}
