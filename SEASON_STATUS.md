@@ -10,12 +10,19 @@
 - Autos: Leave, Preload+Leave, 2-Note, 4-Note Wing (22 pts), Center Raid (17 pts). Verified
   for every eligible robot by `scripts/checks/crescendo-roster.js`.
 
-## 2025 REEFSCAPE: IN PROGRESS (not registered, so not in the build)
-Done (`src/seasons/reefscape2025/`): `constants.ts`, `geometry.ts` (reef faces, branch slots,
-scoring poses, algae, stations, processor, cages, barge zone), `pieces.ts` (CORAL lathed tube,
-ALGAE), `field.ts` (reefs with merged branch pipes, barge with nets + cages, processors,
-coral stations, markings), `rules.ts` (full scoring + RPs + human-player coral feed).
-TODO: `mechanisms.ts`, `robots/` (5), `index.ts`, register in `src/seasons/index.ts`, checks.
+## 2025 REEFSCAPE: COMPLETE (released)
+- Field: REEFs (12 branches × L2–L4 + L1 trough, merged pipe mesh), BARGE (trusses, NET baskets,
+  3 CAGES per alliance: deep/shallow), PROCESSORS in the side walls, CORAL STATION chutes,
+  markings, staged CORAL+ALGAE on marks, 6 pinned ALGAE per REEF.
+- Rules: LEAVE 3, CORAL L1–L4 auto/teleop values, PROCESSOR 6, NET 4, PARK 2, SHALLOW 6, DEEP 12,
+  human-player CORAL feed, AUTO/CORAL/BARGE RP progress.
+- Mechanisms: CORAL/ALGAE modes (T), level 1–4, auto-align to the nearest branch (swerve: hold
+  heading while translating; tank: drive to point, then turn), ALGAE blocking + de-reefing,
+  PROCESSOR roll-in, NET lob, deep/shallow climb.
+- Roster (5): 1323 (L4 cycler), 2910 (elevator + arm all-rounder), 4272 (station-fed consistent),
+  4414 (ALGAE launcher), 5026 (WCD tank, L1/L2 + defense). All inspired-by, labeled.
+- Autos: Leave, 1 CORAL L1, 1 CORAL L4, 2 CORAL L4 (17 pts), 3 CORAL L4 (24 pts).
+- Verified by `scripts/checks/reefscape-roster.js` (all pass).
 
 ## 2026 REBUILT: NOT STARTED
 Manual values in docs/RESEARCH.md (hub shifts, fuel, tower levels, bumps, trenches).

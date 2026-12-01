@@ -348,7 +348,12 @@ export class Simulation {
       spawn: (type, at, v) => this.spawnPiece(type, at, v, 0.3),
       action: (name, data) => this.rules.onRobotAction(name, this.robotView(), this.rctx, data),
     };
-    for (const e of mech.update(dt, mechIn, ctx)) this.events.push({ ...e, alliance: this.alliance });
+    const autoDriving = !!this.auto && this.match.phase === 'auto';
+    for (const e of mech.update(dt, mechIn, ctx)) {
+      // Scripted autos probe actions; don't flash failure toasts at the driver.
+      if (autoDriving && (e.type === 'fail' || e.type === 'climb-fail')) continue;
+      this.events.push({ ...e, alliance: this.alliance });
+    }
 
     for (const p of this.pieces) p.preStep(dt);
     this.world.step();
