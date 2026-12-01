@@ -36,14 +36,22 @@ export const TOWER_H = inches(78.25);
 export const UPRIGHT_H = inches(72.1);
 export const UPRIGHT_SPACING = inches(32.25);
 export const RUNG_H = [inches(27), inches(45), inches(63)];
-export const TOWER_Y = CENTER_Y - 1.05; // (est.) between DS2 and DS3
-export const RUNG_X = 0.78; // (est.) rung line distance from the wall
+/** Measured from the manual's top view (figure 5-6): just off center toward the OUTPOST. */
+export const TOWER_Y = CENTER_Y - 0.27;
+/** UPRIGHT/RUNG line: front of the 45"-deep TOWER (UPRIGHTS are 3.5" deep). */
+export const RUNG_X = inches(45 - 1.75);
+
+/**
+ * ALLIANCE WALL layout (figure 5-6, blue frame from the y = W guardrail): DS1, DS2, TOWER, DS3,
+ * OUTPOST. DRIVER STATION centers (y).
+ */
+export const DRIVER_STATIONS_Y = [CENTER_Y + 3.07, CENTER_Y + 1.26, CENTER_Y - 1.77];
 
 // DEPOT and OUTPOST
 export const DEPOT_W = inches(42);
 export const DEPOT_D = inches(27);
-export const DEPOT_Y = CENTER_Y + 1.6; // (est.)
-export const OUTPOST_Y = 0.55; // (est.) corner, along the alliance wall
+export const DEPOT_Y = CENTER_Y + 1.9; // (figure 5-6)
+export const OUTPOST_Y = 0.7; // (figure 5-6) corner, along the alliance wall
 export const OUTPOST_FEED_H = inches(28.1);
 
 // FUEL

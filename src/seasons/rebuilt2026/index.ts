@@ -78,8 +78,8 @@ export const rebuilt2026: SeasonDefinition = {
   timing: { auto: 20, transition: 3, teleop: 140, endgame: 30 },
   pieceTypes: { fuel: FUEL },
   driverStations: {
-    blue: [CY + 2.1, CY, CY - 2.1].map((y) => ({ x: -1.0, y })),
-    red: [CY - 2.1, CY, CY + 2.1].map((y) => ({ x: L + 1.0, y })),
+    blue: C.DRIVER_STATIONS_Y.map((y) => ({ x: -1.0, y })),
+    red: C.DRIVER_STATIONS_Y.map((y) => ({ x: L + 1.0, y: W - y })),
   },
   allianceForward: { blue: 0, red: Math.PI },
   startPoses: {
@@ -127,7 +127,10 @@ export const rebuilt2026: SeasonDefinition = {
     const sp = 0.165;
     const nx = Math.floor(C.NEUTRAL_FUEL_DX / sp) + 1;
     const ny = Math.floor(C.NEUTRAL_FUEL_DY / sp) + 1;
-    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) pieces.push({ type: 'fuel', x: C.CENTER_X - ((nx - 1) * sp) / 2 + i * sp, y: CY - ((ny - 1) * sp) / 2 + j * sp, h });
+    // Dispersed per the manual: a roughly uniform block (2" gaps), not a perfect grid.
+    let seed = 7;
+    const jitter = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 0.02;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) pieces.push({ type: 'fuel', x: C.CENTER_X - ((nx - 1) * sp) / 2 + i * sp + jitter(), y: CY - ((ny - 1) * sp) / 2 + j * sp + jitter(), h });
     for (const red of [false, true]) {
       for (let i = 0; i < 4; i++) {
         for (let j = 0; j < 6; j++) {

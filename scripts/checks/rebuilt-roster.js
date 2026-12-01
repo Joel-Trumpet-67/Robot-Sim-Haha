@@ -40,7 +40,7 @@
     check(fits ? S.robot.pose.x > 5.4 : S.robot.pose.x < 4.3, `${def.teamNumber}: TRENCH ${fits ? 'passes under' : 'blocks it'} (height ${(def.height / 0.0254).toFixed(1)}", x=${S.robot.pose.x.toFixed(2)})`);
     if (m.climb) {
       const so = def.frameLength / 2 + def.bumperThickness + 0.02;
-      S.robot.reset({ x: 0.78 + so, y: CY - 1.05, heading: Math.PI });
+      S.robot.reset({ x: 0.0254 * 43.25 + so, y: CY - 0.27, heading: Math.PI });
       S.level = 3;
       S.requestClimb();
       run(6);
