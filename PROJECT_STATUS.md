@@ -1,8 +1,8 @@
 # Project status
 
 **Live:** https://joel-trumpet-67.github.io/Robot-Sim-Haha/
-**Health:** green. Typecheck clean, 14 unit tests, and a 184-check three-season smoke test (menu flow,
-driving, all rosters and autos, rules, full match, results).
+**Health:** green. Typecheck clean, 14 unit tests, and a 397-check three-season smoke test (menu flow,
+driving, all 35 roster robots and their autos, rules, full match, results). Deployed to GitHub Pages.
 
 ## Seasons
 CRESCENDO 2024, REEFSCAPE 2025 and REBUILT 2026 are all playable and complete for single-robot play

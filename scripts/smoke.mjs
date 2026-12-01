@@ -21,7 +21,15 @@ const PORT = 4179;
 const shots = process.env.SHOTS ?? 'screenshots';
 mkdirSync(shots, { recursive: true });
 
-const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'pipe' });
+// Own process group so the whole npx -> vite tree can be stopped (killing npx alone leaves vite running).
+const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'pipe', detached: true });
+const stopServer = () => {
+  try {
+    process.kill(-server.pid, 'SIGTERM');
+  } catch {
+    server.kill();
+  }
+};
 await new Promise((res, rej) => {
   server.stdout.on('data', (d) => d.toString().includes('Local') && res());
   server.on('exit', (c) => rej(new Error(`preview exited ${c}`)));
@@ -36,7 +44,7 @@ const check = (cond, msg) => {
 
 const watchdog = setTimeout(() => {
   console.error('FAIL  smoke test timed out');
-  server.kill();
+  stopServer();
   process.exit(1);
 }, 4500000); // 35 robots across three seasons: allow 75 min in software WebGL
 
@@ -194,7 +202,7 @@ try {
   check(errors.length === 0, `no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 } finally {
   await browser.close();
-  server.kill();
+  stopServer();
   clearTimeout(watchdog);
 }
 if (failures.length) {
@@ -202,3 +210,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log('\nAll smoke checks passed.');
+process.exit(0);
