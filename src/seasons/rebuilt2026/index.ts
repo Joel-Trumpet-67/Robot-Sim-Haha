@@ -5,7 +5,16 @@ import { buildRebuiltField, bumpLanes } from './field';
 import { RebuiltMechanisms, type RebuiltMech } from './mechanisms';
 import { FUEL } from './pieces';
 import { RebuiltRules } from './rules';
+import { chunk7769 } from './robots/chunk7769';
+import { icarus5000 } from './robots/icarus5000';
+import { kepler1690 } from './robots/kepler1690';
+import { limestone1678 } from './robots/limestone1678';
+import { madtown1323 } from './robots/madtown1323';
+import { measures2056 } from './robots/measures2056';
+import { overload254 } from './robots/overload254';
 import { reblitz2910 } from './robots/reblitz2910';
+import { ripcurrent4414 } from './robots/ripcurrent4414';
+import { roman6329 } from './robots/roman6329';
 
 const L = C.FIELD_LENGTH;
 const W = C.FIELD_WIDTH;
@@ -96,8 +105,8 @@ export const rebuilt2026: SeasonDefinition = {
   preload: { type: 'fuel', count: 8 },
   createRules: () => new RebuiltRules(),
   // The ten 2026 robots of the owner's reference pack (docs/ROBOT_REFERENCES.md).
-  robots: [reblitz2910],
-  createMechanisms: (r) => new RebuiltMechanisms(r.mech as RebuiltMech, r.frameLength / 2 + r.bumperThickness + 0.02),
+  robots: [ripcurrent4414, overload254, chunk7769, madtown1323, measures2056, kepler1690, limestone1678, reblitz2910, roman6329, icarus5000],
+  createMechanisms: (r) => new RebuiltMechanisms(r.mech as RebuiltMech, r.frameLength / 2 + r.bumperThickness + 0.02, r.height),
   forAlliance: (p, a) => (a === 'blue' ? p : rotPose(p)),
   autos,
   levelLabels: ['L1', 'L2', 'L3'],

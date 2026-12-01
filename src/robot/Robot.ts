@@ -22,6 +22,8 @@ export class Robot {
   readonly model: RobotModel;
   readonly inertia: number;
   private kinematic = false;
+  private readonly upper: RAPIER.Collider;
+  private upperH = 0;
   private groundY = 0;
   private readonly prevPos = new THREE.Vector3();
   private readonly prevQuat = new THREE.Quaternion();
@@ -65,7 +67,8 @@ export class Robot {
     const r = 0.07;
     collide(RAPIER.ColliderDesc.roundCuboid(outerL / 2 - r, def.bumperTop / 2 - r + 0.002, outerW / 2 - r, r).setTranslation(0, def.bumperTop / 2, 0));
     const upperH = def.height - def.bumperTop;
-    collide(
+    this.upperH = upperH;
+    this.upper = collide(
       RAPIER.ColliderDesc.cuboid(def.frameLength / 2 - 0.02, upperH / 2, def.frameWidth / 2 - 0.02).setTranslation(0, def.bumperTop + upperH / 2, 0),
     );
 
@@ -111,10 +114,20 @@ export class Robot {
     }
   }
 
+  /** Grow/shrink the superstructure collider when the mechanism reports extra height (heaped nets). */
+  private fitHeight() {
+    const h = this.def.height + (this.mech.extraHeight ?? 0) - this.def.bumperTop;
+    if (Math.abs(h - this.upperH) < 0.004) return;
+    this.upperH = h;
+    this.upper.setHalfExtents({ x: this.def.frameLength / 2 - 0.02, y: h / 2, z: this.def.frameWidth / 2 - 0.02 });
+    this.upper.setTranslationWrtParent({ x: 0, y: this.def.bumperTop + h / 2, z: 0 });
+  }
+
   /** Fixed-step update, called before world.step(). */
   step(req: DriveRequest, dt: number) {
     this.prevPos.copy(this.currPos);
     this.prevQuat.copy(this.currQuat);
+    this.fitHeight();
 
     // Climbing: the robot hangs from the field element, so the body follows the climber.
     if (this.mech.driveLocked || this.mech.liftHeight > 0.001) {

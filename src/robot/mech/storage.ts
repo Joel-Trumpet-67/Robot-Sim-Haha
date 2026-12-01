@@ -85,25 +85,28 @@ export class Hopper {
   ) {
     // Body-centred stacking: odd layers sit in the hollows of the layer below (offset s/2, s/2),
     // so layers are only s/√2 apart — close to how loose foam balls settle in a hopper.
-    const s = 2 * r * (spec.pack ?? 0.97);
+    // Minimum center spacing: foam FUEL squeezes a little (pack < 1).
+    const s = 2 * r * (spec.pack ?? 0.95);
     spec.bins.forEach((b, bi) => {
       if (b.kind === 'box') {
-        const fit = (lo: number, hi: number, off: number) => {
-          const span = hi - lo - 2 * r - off;
-          if (span < -1e-6) return [] as number[];
-          const n = Math.floor(span / s + 1e-6) + 1;
-          const slack = span - (n - 1) * s;
-          return Array.from({ length: n }, (_, i) => lo + r + off + slack / 2 + i * s);
+        // Spread n balls evenly across each span (as many as fit at the minimum spacing), and
+        // nest odd layers in the hollows: the layer pitch follows from the actual spacing.
+        const spread = (lo: number, hi: number) => {
+          const span = hi - lo - 2 * r;
+          if (span < -1e-6) return { pts: [] as number[], gap: 0 };
+          const n = Math.floor(Math.max(0, span) / s + 1e-6) + 1;
+          const gap = n > 1 ? span / (n - 1) : 0;
+          return { pts: Array.from({ length: n }, (_, i) => (n > 1 ? lo + r + i * gap : (lo + hi) / 2)), gap };
         };
-        // Odd layers nest in the hollows of the layer below where the bin is wide enough; the
-        // layer pitch follows from the offset actually used (s/√2 for a full hollow).
-        const ox = b.x1 - b.x0 >= 2 * r + s ? s / 2 : 0;
-        const oz = b.z1 - b.z0 >= 2 * r + s ? s / 2 : 0;
-        const dy = Math.sqrt(Math.max(0, s * s - ox * ox - oz * oz));
-        for (let layer = 0; layer < 16; layer++) {
-          const odd = layer % 2 === 1;
-          const xs = fit(b.x0, b.x1, odd ? ox : 0);
-          const zs = fit(b.z0, b.z1, odd ? oz : 0);
+        const X = spread(b.x0, b.x1);
+        const Z = spread(b.z0, b.z1);
+        const hx = X.pts.length > 1 ? X.gap / 2 : 0;
+        const hz = Z.pts.length > 1 ? Z.gap / 2 : 0;
+        const dy = Math.sqrt(Math.max(s * s * 0.25, s * s - hx * hx - hz * hz));
+        const odd = (pts: number[], h: number) => (h > 0 ? pts.slice(0, -1).map((v) => v + h) : pts);
+        for (let layer = 0; layer < 18; layer++) {
+          const xs = layer % 2 ? odd(X.pts, hx) : X.pts;
+          const zs = layer % 2 ? odd(Z.pts, hz) : Z.pts;
           let any = false;
           for (const x of xs) {
             const f = b.floor0 + ((b.floor1 - b.floor0) * (x - b.x0)) / (b.x1 - b.x0 || 1);

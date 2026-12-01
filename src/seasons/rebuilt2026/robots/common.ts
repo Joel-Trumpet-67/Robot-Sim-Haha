@@ -201,23 +201,29 @@ export function boxEdges(parent: THREE.Object3D, x0: number, x1: number, y0: num
   for (const x of [x0, x1]) for (const z of [z0, z1]) rail(parent, V(x, y0, z), V(x, y1, z), color, w, w);
 }
 
-/** Black netting stretched over a rectangle at height y (slight sag), UVs in meters. */
-export function netTop(parent: THREE.Object3D, x0: number, x1: number, z0: number, z1: number, y: number, sag = IN(0.8), cell = 0.05) {
-  const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 8, 8);
+/**
+ * Black netting stretched over a rectangle at height y (slight sag), UVs in meters. With `m`, the
+ * net domes up over FUEL heaped above it (driver 'heap' = top of the highest stored FUEL).
+ */
+export function netTop(parent: THREE.Object3D, x0: number, x1: number, z0: number, z1: number, y: number, sag = IN(0.8), cell = 0.05, m?: RobotModel) {
+  const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 10, 10);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const uv = geo.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const u = (pos.getX(i) / (x1 - x0)) * 2;
     const v = (pos.getY(i) / (z1 - z0)) * 2;
-    pos.setZ(i, -sag * (1 - u * u) * (1 - v * v));
+    // Unit dome; scale.z sets its height (negative = sagging).
+    pos.setZ(i, Math.max(0, 1 - u * u) ** 0.6 * Math.max(0, 1 - v * v) ** 0.6);
     uv.setXY(i, uv.getX(i) * (x1 - x0), uv.getY(i) * (z1 - z0));
   }
   geo.computeVertexNormals();
   const n = new THREE.Mesh(geo, netMaterial(0x111214, cell, 0.92));
   n.rotation.x = -Math.PI / 2;
   n.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+  n.scale.z = -sag || 1e-3;
   n.userData.noShadow = true;
   parent.add(n);
+  if (m) m.addDriver('heap', (top) => (n.scale.z = top > y - IN(1) ? Math.max(IN(0.5), top - y + IN(0.8)) : -sag || 1e-3));
   return n;
 }
 
@@ -284,7 +290,7 @@ export interface IntakeLook {
   /** Slide: side arm length behind the roller and height, racks on the arms. */
   slide?: { back: number; h: number; racks?: boolean; rackMat?: THREE.Material; guide?: number };
   /** Hopper wall riding on a slide intake (front wall + side walls back to the frame). */
-  wall?: { h: number; mat: THREE.Material; sides?: number; text?: [string, string]; edge?: number };
+  wall?: { h: number; y0?: number; mat: THREE.Material; sides?: number; sideMat?: THREE.Material; text?: [string, string]; edge?: number };
   /** Net half-box riding on the intake (depth back, height). */
   net?: { depth: number; h: number };
   /** Motor on one side (moving frame). */
@@ -373,13 +379,14 @@ export function intakeModel(m: RobotModel, spec: IntakeSpec, index: number, look
       const fx = rx - spec.rollerR - IN(1.2);
       const wallGroup = new THREE.Group();
       car.add(wallGroup);
-      wallZY(wallGroup, -W / 2, W / 2, ry + IN(1.5), ry + wl.h, fx, wl.mat);
-      if (wl.sides) for (const z of [W / 2 + IN(0.1), -W / 2 - IN(0.1)]) wallXY(wallGroup, fx - wl.sides, fx, ry + IN(1.5), ry + wl.h, z, wl.mat);
+      const y0 = ry + (wl.y0 ?? IN(1.5));
+      wallZY(wallGroup, -W / 2, W / 2, y0, ry + wl.h, fx, wl.mat);
+      if (wl.sides) for (const z of [W / 2 + IN(0.1), -W / 2 - IN(0.1)]) wallXY(wallGroup, fx - wl.sides, fx, ry + IN(1.5), ry + wl.h, z, wl.sideMat ?? wl.mat);
       if (wl.edge !== undefined) {
         rail(wallGroup, new THREE.Vector3(fx, ry + wl.h, -W / 2), new THREE.Vector3(fx, ry + wl.h, W / 2), wl.edge, IN(0.75), IN(0.75));
         for (const z of [W / 2, -W / 2]) rail(wallGroup, new THREE.Vector3(fx, ry + IN(1.5), z), new THREE.Vector3(fx, ry + wl.h, z), wl.edge, IN(0.75), IN(0.75));
       }
-      if (wl.text) textOn(wallGroup, wl.text[0], W * 0.82, (wl.h - IN(2)) * 0.5, fx + IN(0.12), ry + IN(1.5) + (wl.h - IN(1.5)) / 2, 0, Math.PI / 2, wl.text[1]);
+      if (wl.text) textOn(wallGroup, wl.text[0], W * 0.82, (ry + wl.h - y0) * 0.5, fx + IN(0.12), (y0 + ry + wl.h) / 2, 0, Math.PI / 2, wl.text[1]);
     }
     if (look.net) {
       const fx = rx - spec.rollerR - IN(0.8);
@@ -469,8 +476,12 @@ export interface DrumLook {
   feeders?: { at: P2; r: number; color: number; wheels?: number; wheelColor?: number }[];
   /** Backing board from (u0,y0) to (u1,y1) relative to the drum. */
   board?: { a: P2; b: P2; mat: THREE.Material };
-  /** Two-position hood (7769): hood plates rise between stow and fire without rollers. */
+  /** Colored trim along the hood side plates (moves with the hood). */
+  hoodTrim?: THREE.Material;
+  /** Static hood surface (no hood rollers, e.g. 7769). */
   staticSurface?: boolean;
+  /** Static hood that drops to this angle for the trench and rises to the fixed angle to shoot. */
+  hoodDown?: number;
 }
 
 /** Drum ("dumper") shooter in the firing plane; driver 'hood' = 0..1 of the hood range. */
@@ -531,6 +542,12 @@ export function drumShooterModel(m: RobotModel, sh: DrumShooter & ShooterBase, l
     sp.position.z = z;
     hood.add(sp);
   }
+  if (look.hoodTrim)
+    for (const z of [W / 2 + IN(0.3), -W / 2 - IN(0.3)]) {
+      const tr = plate(arcBand(rin + IN(1.1), rin + IN(1.7), Math.PI / 2 - 0.05, Math.PI / 2 + span, 12), [], IN(0.25), look.hoodTrim, 0);
+      tr.position.z = z;
+      hood.add(tr);
+    }
   const nr = look.staticSurface ? 0 : look.hoodRollers ?? 0;
   for (let k = 0; k < nr; k++) {
     const a = Math.PI / 2 + ((k + 0.6) * span) / (nr + 0.4);
@@ -542,7 +559,11 @@ export function drumShooterModel(m: RobotModel, sh: DrumShooter & ShooterBase, l
   const h = sh.hood;
   const toAngle = (f: number) => ('fixed' in h ? h.fixed : h.min + (h.max - h.min) * f);
   m.addDriver('hood', (f) => (hood.rotation.z = toAngle(f)));
-  hood.rotation.z = 'fixed' in h ? h.fixed : toAngle(0);
+  hood.rotation.z = 'fixed' in h ? (look.hoodDown ?? h.fixed) : toAngle(0);
+  if ('fixed' in h && look.hoodDown !== undefined) {
+    const down = look.hoodDown;
+    m.addDriver('hoodUp', (v) => (hood.rotation.z = down + (h.fixed - down) * v));
+  }
   for (const fd of look.feeders ?? []) {
     const fr = roller(fd.r, W, fd.color, fd.wheels, fd.wheelColor);
     fr.position.set(du + fd.at[0], dy + fd.at[1], 0);

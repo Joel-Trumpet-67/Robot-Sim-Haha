@@ -88,6 +88,8 @@ export interface MechanismSystem {
   readonly speedScale: number;
   /** Endgame state for the rules (e.g. 'onstage', 'deep', 'L3'), or null. */
   readonly climbLevel: string | null;
+  /** Extra height above the robot's stowed height right now (e.g. FUEL heaped in a net), meters. */
+  readonly extraHeight?: number;
   update(dt: number, input: MechInput, ctx: MechContext): MechEvent[];
   /** Pose the model (and any pieces carried inside it) for rendering; `alpha` interpolates physics steps. */
   animate(model: RobotModel, dt: number, alpha?: number): void;

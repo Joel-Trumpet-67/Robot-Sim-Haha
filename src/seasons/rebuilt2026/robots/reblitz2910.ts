@@ -88,7 +88,7 @@ const mech: RebuiltMech = {
     // Binder target: hold at least 50; the modeled hopper volume packs 45.
     capacity: 45,
     flow: 2.2,
-    pack: 0.95,
+    pack: 0.93,
   },
   feeder: { lanes: 4, laneSpacing: IN(6.05), bps: 32 },
   shooter: SHOOTER,

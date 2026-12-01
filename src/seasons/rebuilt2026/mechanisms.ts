@@ -104,6 +104,8 @@ export class RebuiltMechanisms implements MechanismSystem {
   /** Flywheel surface speed as ball exit speed (m/s). */
   readonly flywheel: Axis;
   readonly expandAxis: Axis;
+  /** Static (non-adjustable) hoods that raise into a shooting position (0 down … 1 up). */
+  readonly hoodUp = new Axis(0, 1, 4, 30, 0);
   /** FUEL riding the intake rollers into the robot. */
   readonly transits: Transit[] = [];
   /** Diagnostics for tests: distance from ball center to roller axis at each capture, longest per-step move of a carried ball. */
@@ -131,6 +133,8 @@ export class RebuiltMechanisms implements MechanismSystem {
   constructor(
     readonly cfg: RebuiltMech,
     private readonly standoff: number,
+    /** Robot stowed height: FUEL heaped above it (in a net) makes the robot taller. */
+    private readonly height = Infinity,
   ) {
     this.hopper = new Hopper(cfg.hopper, C.FUEL_R);
     const gap = 2 * C.FUEL_R + 0.01;
@@ -156,6 +160,15 @@ export class RebuiltMechanisms implements MechanismSystem {
   }
   get climbLevel() {
     return this.hanging > 0 ? `L${this.hanging}` : null;
+  }
+  /** Top of the highest FUEL in the hopper (robot frame), 0 when empty. */
+  get heapTop() {
+    let top = 0;
+    for (const c of this.hopper.items) top = Math.max(top, c.pos.y + C.FUEL_R);
+    return top;
+  }
+  get extraHeight() {
+    return Math.max(0, this.heapTop + 0.01 - this.height);
   }
   /** FUEL inside the robot (intake path + hopper + feeder). */
   get stored() {
@@ -195,6 +208,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     const h = this.cfg.shooter.hood;
     if (this.hood && !('fixed' in h)) this.hood.reset(h.stow ?? h.min);
     this.flywheel.reset(0);
+    this.hoodUp.reset(0);
     this.expandAxis.reset(this.cfg.expand ? 0 : 1);
     this.rotorAngle = this.rotorSpeed = 0;
     this.climbing = false;
@@ -502,7 +516,7 @@ export class RebuiltMechanisms implements MechanismSystem {
           this.flywheel.set(aim.speed);
           const tol = this.passing ? 0.08 : Math.max(0.02, Math.atan2(C.HUB_OPEN_R * 0.45, dist));
           const hoodOk = !this.hood || this.hood.near(0.012);
-          const fixedOk = 'fixed' in sh.hood ? Math.abs(aim.elev - sh.hood.fixed) < 1e-6 : true;
+          const fixedOk = 'fixed' in sh.hood ? Math.abs(aim.elev - sh.hood.fixed) < 1e-6 && this.hoodUp.pos > 0.98 : true;
           ready = Math.abs(yawErr) < tol && hoodOk && Math.abs(this.flywheel.pos - aim.speed) < aim.speed * 0.025 && fixedOk;
           if ('fixed' in sh.hood && !fixedOk) this.action = 'Fixed hood: stop to shoot';
           else this.action = ready ? (this.passing ? 'Passing FUEL…' : `Shooting · ${this.stored} left`) : this.passing ? 'Lining up the pass…' : 'Aiming at the HUB…';
@@ -514,6 +528,8 @@ export class RebuiltMechanisms implements MechanismSystem {
       const h = sh.hood;
       if (this.hood && !('fixed' in h)) this.hood.set(h.stow ?? h.min);
     }
+    this.hoodUp.set(wantShoot ? 1 : 0);
+    this.hoodUp.step(dt);
     this.turret?.step(dt);
     this.hood?.step(dt);
     this.flywheel.step(dt);
@@ -566,7 +582,9 @@ export class RebuiltMechanisms implements MechanismSystem {
     if (this.turret) model.drive('turret', this.turret.pos);
     const h = sh.hood;
     if (!('fixed' in h)) model.drive('hood', (this.hoodAngle - h.min) / (h.max - h.min));
+    else model.drive('hoodUp', this.hoodUp.pos);
     model.drive('rotor', this.rotorAngle);
+    model.drive('heap', this.heapTop);
     model.spin('intake', this.intaking ? 42 : 0, dt);
     model.spin('floor', this.feeding || this.intaking ? 26 : this.stored ? 3 : 0, dt);
     model.spin('feeder', this.feeding ? 34 : 0, dt);
