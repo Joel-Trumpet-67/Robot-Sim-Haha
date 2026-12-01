@@ -1,0 +1,376 @@
+import * as THREE from 'three';
+import type { GamePiece } from '../../game/GamePiece';
+import type { DriveAssist, MechanismSystem, MechContext, MechEvent, MechHud, MechInput } from '../../robot/mechanism';
+import { toRobotFrame } from '../../robot/mechanism';
+import type { RobotModel } from '../../robot/RobotModel';
+import type { Alliance, Pose2d } from '../types';
+import { clamp, wrapAngle } from '../../util/math';
+import { G } from '../../util/units';
+import * as C from './constants';
+import { bargeSide, cages, faceFrame, nearestFace, processor, scoringPose, slot } from './geometry';
+
+/** Per-robot REEFSCAPE capabilities (robot frame: +x forward). */
+export interface ReefMech {
+  /** Front capture box for CORAL/ALGAE. */
+  intake: { xMin: number; xMax: number; halfWidth: number };
+  coralGround: boolean;
+  algaeGround: boolean;
+  algaeReef: boolean;
+  /** CORAL levels this robot can score (1–4). */
+  levels: number[];
+  processor: boolean;
+  net: boolean;
+  /** End-effector height range and travel speed. */
+  elevator: { stow: number; max: number; speed: number };
+  climb: 'deep' | 'shallow' | null;
+  climbTime: number;
+  /** Seconds to seat a CORAL once aligned. */
+  placeTime: number;
+}
+
+/** End-effector height needed per CORAL level and per REEF ALGAE level. */
+const LEVEL_H: Record<number, number> = { 1: 0.55, 2: 0.86, 3: 1.26, 4: 1.86 };
+const ALGAE_H: Record<number, number> = { 2: 0.98, 3: 1.38 };
+const Y_UP = new THREE.Vector3(0, 1, 0);
+
+type ClimbState = 'none' | 'extending' | 'lifting' | 'hanging' | 'lowering';
+
+export class ReefscapeMechanisms implements MechanismSystem {
+  coral: GamePiece | null = null;
+  algae: GamePiece | null = null;
+  mode: 'coral' | 'algae' = 'coral';
+  elev: number;
+  private elevTarget: number;
+  readonly assist: DriveAssist = { heading: null, target: null };
+  climbState: ClimbState = 'none';
+  private climbExt = 0;
+  private lift = 0;
+  private cageDeep = true;
+  private intakeRunning = false;
+  private placeT = 0;
+  private failCd = 0;
+  private level = 4;
+  private action = '';
+
+  constructor(
+    readonly cfg: ReefMech,
+    /** Robot center to bumper face distance (+ a small gap) when touching a structure. */
+    private readonly standoff: number,
+  ) {
+    this.elev = this.elevTarget = cfg.elevator.stow;
+  }
+
+  get driveLocked() {
+    return this.climbState !== 'none';
+  }
+  get liftHeight() {
+    return this.lift * (this.cageDeep ? 0.32 : 0.26);
+  }
+  get speedScale() {
+    const e = this.cfg.elevator;
+    return 1 - 0.55 * clamp((this.elev - e.stow) / (e.max - e.stow), 0, 1);
+  }
+  get climbLevel() {
+    return this.climbState === 'hanging' ? (this.cageDeep ? 'deep' : 'shallow') : null;
+  }
+
+  reset() {
+    for (const p of [this.coral, this.algae]) if (p) p.held = false;
+    this.coral = this.algae = null;
+    this.mode = 'coral';
+    this.elev = this.elevTarget = this.cfg.elevator.stow;
+    this.climbState = 'none';
+    this.climbExt = this.lift = 0;
+    this.assist.heading = this.assist.target = null;
+    this.placeT = 0;
+  }
+
+  preload(piece: GamePiece) {
+    if (this.coral || piece.type.id !== 'coral') return false;
+    piece.deactivate();
+    piece.held = true;
+    this.coral = piece;
+    return true;
+  }
+
+  private hold(p: GamePiece) {
+    p.deactivate();
+    p.held = true;
+    if (p.type.id === 'coral') this.coral = p;
+    else this.algae = p;
+  }
+
+  /** Align with a pose: drive assist + returns true when within tolerance. */
+  private align(pose: Pose2d, target: Pose2d, tol = 0.045) {
+    this.assist.target = { x: target.x, y: target.y };
+    this.assist.heading = target.heading;
+    return Math.hypot(target.x - pose.x, target.y - pose.y) < tol && Math.abs(wrapAngle(target.heading - pose.heading)) < 0.06;
+  }
+
+  private release(p: GamePiece, ctx: MechContext, fwd: number, h: number, vFwd: number, vUp: number) {
+    const pose = ctx.pose;
+    const c = Math.cos(pose.heading);
+    const s = Math.sin(pose.heading);
+    p.held = false;
+    p.launch(ctx.frame.toWorld(pose.x + c * fwd, pose.y + s * fwd, h), new THREE.Vector3(c * vFwd + ctx.velocity.x, vUp, -(s * vFwd + ctx.velocity.y)), 0.3);
+  }
+
+  update(dt: number, input: MechInput, ctx: MechContext): MechEvent[] {
+    const ev: MechEvent[] = [];
+    const cfg = this.cfg;
+    const a = ctx.alliance;
+    const pose = ctx.pose;
+    const en = ctx.enabled;
+    this.level = input.level;
+    this.failCd = Math.max(0, this.failCd - dt);
+    const fail = (label: string) => {
+      this.action = label;
+      if (this.failCd <= 0) {
+        ev.push({ type: 'fail', label });
+        this.failCd = 1.5;
+      }
+    };
+    this.assist.heading = this.assist.target = null;
+    this.elevTarget = cfg.elevator.stow;
+    this.action = '';
+
+    if (input.cycle) {
+      this.mode = this.mode === 'coral' ? 'algae' : 'coral';
+      ev.push({ type: 'mode', label: `${this.mode.toUpperCase()} mode` });
+    }
+
+    // ---- Climb (BARGE CAGES) ---------------------------------------------------------------
+    if (input.climb && en) {
+      if (this.climbState === 'none') {
+        if (!cfg.climb) fail('This robot does not climb, so PARK in the BARGE ZONE');
+        else {
+          const want = cfg.climb === 'deep';
+          const cage = cages(a).filter((c) => c.deep === want).find((c) => Math.hypot(c.x - pose.x, c.y - pose.y) < 0.75);
+          if (cage) {
+            this.cageDeep = cage.deep;
+            this.climbState = 'extending';
+            ev.push({ type: 'climb-start' });
+          } else fail(`Drive under one of your ${want ? 'DEEP' : 'SHALLOW'} CAGES to climb`);
+        }
+      } else if (this.climbState === 'hanging') this.climbState = 'lowering';
+    }
+    if (this.climbState !== 'none') {
+      if (this.climbState === 'extending') {
+        this.climbExt = Math.min(1, this.climbExt + dt / 0.5);
+        if (this.climbExt >= 1) this.climbState = 'lifting';
+      } else if (this.climbState === 'lifting') {
+        this.lift = Math.min(1, this.lift + dt / cfg.climbTime);
+        if (this.lift >= 1) {
+          this.climbState = 'hanging';
+          ev.push({ type: 'climbed', label: this.cageDeep ? 'DEEP CAGE!' : 'SHALLOW CAGE!' });
+        }
+      } else if (this.climbState === 'lowering') {
+        this.lift = Math.max(0, this.lift - dt / cfg.climbTime);
+        this.climbExt = this.lift;
+        if (this.lift <= 0) this.climbState = 'none';
+      }
+      this.action = this.climbState === 'hanging' ? 'Hanging · L to release' : 'Climbing…';
+      this.stepElevator(dt);
+      return ev;
+    }
+
+    // ---- Intake -------------------------------------------------------------------------
+    this.intakeRunning = en && input.intake;
+    if (this.intakeRunning) {
+      const ic = cfg.intake;
+      if (this.mode === 'coral' && !this.coral) {
+        this.action = 'Intaking CORAL…';
+        for (const p of ctx.pieces) {
+          if (!p.active || p.pinned || p.type.id !== 'coral') continue;
+          const f = p.fieldPos();
+          const r = toRobotFrame(pose, f.x, f.y);
+          const ground = f.h < 0.3;
+          if ((ground && !cfg.coralGround) || f.h > 1.4) continue;
+          if (r.x >= ic.xMin && r.x <= ic.xMax + 0.1 && Math.abs(r.y) <= ic.halfWidth + 0.05) {
+            this.hold(p);
+            ev.push({ type: 'intake', label: 'CORAL' });
+            break;
+          }
+        }
+      } else if (this.mode === 'algae' && !this.algae) {
+        this.action = 'Intaking ALGAE…';
+        let got = false;
+        if (cfg.algaeGround) {
+          for (const p of ctx.pieces) {
+            if (!p.active || p.pinned || p.type.id !== 'algae') continue;
+            const f = p.fieldPos();
+            const r = toRobotFrame(pose, f.x, f.y);
+            if (f.h < 0.6 && r.x >= ic.xMin && r.x <= ic.xMax + 0.25 && Math.abs(r.y) <= ic.halfWidth + 0.1) {
+              this.hold(p);
+              ev.push({ type: 'intake', label: 'ALGAE' });
+              got = true;
+              break;
+            }
+          }
+        }
+        if (!got && cfg.algaeReef) {
+          const nf = nearestFace(a, pose.x, pose.y);
+          if (nf.dist < 2.4) {
+            const piece = ctx.pieces.find((p) => p.pinned && p.active && p.tag?.startsWith(`ralgae:${a}:${nf.face}:`));
+            if (piece) {
+              const lvl = Number(piece.tag!.split(':')[3]);
+              this.elevTarget = ALGAE_H[lvl];
+              this.action = 'Removing ALGAE from the REEF…';
+              if (this.align(pose, scoringPose(a, nf.face, 0, this.standoff)) && Math.abs(this.elev - this.elevTarget) < 0.03) {
+                piece.release();
+                this.hold(piece);
+                ev.push({ type: 'intake', label: 'ALGAE' });
+              }
+            } else this.action = 'No ALGAE on this REEF face';
+          }
+        }
+      }
+    }
+
+    // ---- Score ---------------------------------------------------------------------------
+    if (input.score && en) this.score(ev, ctx, input.level, fail, dt);
+    else this.placeT = 0;
+
+    // ---- Eject (alt) ---------------------------------------------------------------------
+    if (input.alt && en) {
+      const p = this.mode === 'coral' ? this.coral : this.algae;
+      if (p) {
+        this.release(p, ctx, this.standoff, p.type.id === 'coral' ? 0.35 : 0.3, 1.4, 0.3);
+        if (p === this.coral) this.coral = null;
+        else this.algae = null;
+        ev.push({ type: 'eject', label: 'Eject' });
+      }
+    }
+
+    if (!this.action) {
+      if (this.mode === 'coral') this.action = this.coral ? `K: score CORAL L${input.level} on your REEF` : 'Space: intake CORAL (station' + (cfg.coralGround ? ' or ground)' : ')');
+      else this.action = this.algae ? `K: ${cfg.net ? 'NET or ' : ''}PROCESSOR` : 'Space: take ALGAE from the REEF' + (cfg.algaeGround ? ' or ground' : '');
+    }
+    this.stepElevator(dt);
+    return ev;
+  }
+
+  private stepElevator(dt: number) {
+    const e = this.cfg.elevator;
+    this.elev += clamp(this.elevTarget - this.elev, -e.speed * dt, e.speed * dt);
+  }
+
+  private score(ev: MechEvent[], ctx: MechContext, level: number, fail: (s: string) => void, dt: number) {
+    const cfg = this.cfg;
+    const a = ctx.alliance;
+    const pose = ctx.pose;
+    if (this.mode === 'coral') {
+      if (!this.coral) return fail('No CORAL: intake one first (Space)');
+      const nf = nearestFace(a, pose.x, pose.y);
+      if (nf.dist > 2.6) return fail('Drive to your REEF to score CORAL');
+      if (!cfg.levels.includes(level)) return fail(`This robot can't reach L${level}`);
+      const face = nf.face;
+      const blocking = ctx.pieces.some((p) => p.pinned && p.active && p.tag === `ralgae:${a}:${face}:${level}`);
+      if (blocking) return fail(`ALGAE is blocking L${level} here: remove it (ALGAE mode, Space)`);
+      let target: ReturnType<typeof slot> | null = null;
+      let side = 0;
+      if (level === 1) {
+        for (let i = 0; i < 8 && !target; i++) {
+          const s = slot(a, face, i, 1);
+          if (ctx.action('canPlace', { key: s.key, level })) target = s;
+        }
+      } else {
+        const f = faceFrame(a, face);
+        const t = (pose.x - f.c.x) * f.tx + (pose.y - f.c.y) * f.ty;
+        for (const sd of t >= 0 ? [1, -1] : [-1, 1]) {
+          const s = slot(a, face, sd, level);
+          if (ctx.action('canPlace', { key: s.key, level })) {
+            target = s;
+            side = sd;
+            break;
+          }
+        }
+      }
+      if (!target) return fail(`L${level} is full on this face`);
+      this.elevTarget = LEVEL_H[level];
+      const aligned = this.align(pose, scoringPose(a, face, side, this.standoff));
+      const ready = aligned && Math.abs(this.elev - this.elevTarget) < 0.03;
+      this.action = ready ? `Scoring L${level}…` : `Aligning L${level}${Math.abs(this.elev - this.elevTarget) > 0.05 ? ' · elevator ↑' : ''}`;
+      if (!ready) {
+        this.placeT = 0;
+        return;
+      }
+      this.placeT += dt;
+      if (this.placeT < cfg.placeTime) return;
+      const pos = ctx.frame.toWorld(target.pos.x, target.pos.y, target.pos.h);
+      const axis = new THREE.Vector3(target.axis.x, target.axis.h, -target.axis.y).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(Y_UP, axis);
+      const piece = this.coral;
+      if (ctx.action('place', { key: target.key, level })) {
+        piece.held = false;
+        piece.pin(pos, q, `coral:${target.key}`);
+        this.coral = null;
+        ev.push({ type: 'place', label: `L${level}` });
+      }
+      this.placeT = 0;
+      return;
+    }
+    // ALGAE
+    if (!this.algae) return fail('No ALGAE: take one from the REEF (ALGAE mode, Space)');
+    const pr = processor(a);
+    const dProc = Math.hypot(pose.x - pr.x, pose.y - pr.y);
+    const s = bargeSide(a);
+    const netHalf = a === 'blue' ? pose.y > C.CENTER_Y : pose.y < C.CENTER_Y;
+    const fromBarge = (pose.x - C.CENTER_X) * s; // distance on our side
+    if (cfg.processor && dProc < 2.2) {
+      const heading = pr.ny > 0 ? -Math.PI / 2 : Math.PI / 2;
+      const target = { x: pr.x, y: pr.y + pr.ny * (this.standoff + 0.05), heading };
+      this.action = 'Lining up with the PROCESSOR…';
+      if (this.align(ctx.pose, target, 0.06)) {
+        this.release(this.algae, ctx, this.standoff - 0.15, C.ALGAE_R + 0.03, 2.6, 0);
+        this.algae = null;
+        ev.push({ type: 'shot', label: 'PROCESSOR' });
+      }
+      return;
+    }
+    if (cfg.net && netHalf && fromBarge > 0.4 && fromBarge < 3.0) {
+      this.assist.heading = s > 0 ? Math.PI : 0;
+      this.elevTarget = cfg.elevator.max;
+      const herr = Math.abs(wrapAngle(this.assist.heading - pose.heading));
+      this.action = 'NET shot: spinning up…';
+      if (herr < 0.05 && Math.abs(this.elev - cfg.elevator.max) < 0.04) {
+        // Lob from the end effector into the middle of our NET basket.
+        const fwd = this.standoff - 0.12;
+        const ex = pose.x + Math.cos(pose.heading) * fwd;
+        const d = Math.abs(C.CENTER_X - ex);
+        const rise = C.NET_LOW + 0.35 - this.elev;
+        const ang = 0.95;
+        const c2 = Math.cos(ang) ** 2;
+        const den = 2 * c2 * (d * Math.tan(ang) - rise);
+        if (den <= 0) return fail('Too close to the BARGE: back up');
+        const v = Math.sqrt((G * d * d) / den);
+        this.release(this.algae, ctx, fwd, this.elev, v * Math.cos(ang), v * Math.sin(ang));
+        this.algae = null;
+        ev.push({ type: 'shot', label: 'NET' });
+      }
+      return;
+    }
+    fail(cfg.net ? 'Score ALGAE in your PROCESSOR or from your side of the BARGE (NET)' : 'Score ALGAE in your PROCESSOR');
+  }
+
+  animate(model: RobotModel, dt: number) {
+    const e = this.cfg.elevator;
+    const t = clamp((this.elev - e.stow) / (e.max - e.stow), 0, 1);
+    model.setSlide('elevator', t);
+    model.setPivot('arm', t);
+    model.setPivot('intake', this.intakeRunning ? 0 : 1);
+    model.spin('intake', this.intakeRunning ? 40 : 0, dt);
+    model.spin('effector', this.intakeRunning || this.placeT > 0 ? 30 : 0, dt);
+    model.setSlide('climber', this.climbExt);
+    model.showHeld('coral', this.coral ? 1 : 0);
+    model.showHeld('algae', this.algae ? 1 : 0);
+  }
+
+  hud(): MechHud {
+    const held = [];
+    if (this.coral) held.push({ label: 'CORAL', color: '#f3efe2' });
+    if (this.algae) held.push({ label: 'ALGAE', color: '#2fd18f' });
+    return { held, mode: this.mode.toUpperCase(), action: this.action, level: this.level };
+  }
+}
+
