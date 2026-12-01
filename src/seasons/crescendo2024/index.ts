@@ -5,7 +5,13 @@ import { buildCrescendoField, stageLegs } from './field';
 import { CrescendoMechanisms, type CrescendoMech } from './mechanisms';
 import { NOTE } from './pieces';
 import { CrescendoRules } from './rules';
-import { kestrel } from './robots/kestrel';
+import { beachbots294 } from './robots/beachbots294';
+import { bit9432 } from './robots/bit9432';
+import { gearheads1189 } from './robots/gearheads1189';
+import { highrollers987 } from './robots/highrollers987';
+import { madtown1323 } from './robots/madtown1323';
+import { mechadv6328 } from './robots/mechadv6328';
+import { opr2056 } from './robots/opr2056';
 import { orbit1690 } from './robots/orbit1690';
 import { robolancers321 } from './robots/robolancers321';
 import { scream4522 } from './robots/scream4522';
@@ -120,7 +126,8 @@ export const crescendo2024: SeasonDefinition = {
   poolSize: 8,
   preload: { type: 'note', count: 1 },
   createRules: () => new CrescendoRules(),
-  robots: [kestrel, vortex254, orbit1690, scream4522, robolancers321],
+  // Championship 2024: Daly winners, Einstein finalists, then other Einstein robots.
+  robots: [orbit1690, scream4522, bit9432, robolancers321, vortex254, madtown1323, beachbots294, gearheads1189, mechadv6328, opr2056, highrollers987],
   createMechanisms: (r) => new CrescendoMechanisms(r.mech as CrescendoMech),
   // CRESCENDO is mirror-symmetric across the center line.
   forAlliance: (p, a) => (a === 'blue' ? p : { x: C.mirrorX(p.x), y: p.y, heading: Math.PI - p.heading }),

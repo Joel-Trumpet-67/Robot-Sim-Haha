@@ -430,6 +430,21 @@ export interface ShooterSpec {
   turret?: boolean;
   /** Attach to this parent instead of the root (e.g. an elevator carriage). */
   parent?: THREE.Object3D;
+  /** Custom side-plate outline/holes in the pitch frame (x along the barrel, y up). */
+  outline?: P2[];
+  holes?: P2[][];
+  /** Custom roller axle positions (pitch frame) instead of the default rows. */
+  rollers?: [number, number][];
+  wheelR?: number;
+  wheelWidth?: number;
+  wheelsPerRow?: number;
+  /** Polycarbonate hood over the wheels (default true). */
+  hood?: boolean;
+  /** Side-plate material override (e.g. raw aluminum). */
+  plateMat?: THREE.Material;
+  /** Turret ring radius and how far below the pivot it sits (defaults: 0.55·width, 3"). */
+  turretR?: number;
+  turretDrop?: number;
 }
 
 /** Pivoting flywheel shooter (registers pivot 'shooter' and rollers 'flywheel'). */
@@ -439,21 +454,23 @@ export function shooter(m: RobotModel, s: ShooterSpec) {
   yawG.rotation.y = s.yaw;
   (s.parent ?? m.root).add(yawG);
   if (s.turret) {
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(s.width * 0.55, s.width * 0.6, inches(1.2), 32), M.anodized(0x2b2e33));
-    ring.position.y = -inches(3);
+    const tr = s.turretR ?? s.width * 0.55;
+    const drop = s.turretDrop ?? inches(3);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(tr, tr * 1.08, inches(1.2), 40), M.anodized(0x2b2e33));
+    ring.position.y = -drop;
     yawG.add(ring);
-    const gear = new THREE.Mesh(new THREE.CylinderGeometry(s.width * 0.6, s.width * 0.6, inches(0.4), 48), M.alu());
-    gear.position.y = -inches(3.7);
+    const gear = new THREE.Mesh(new THREE.CylinderGeometry(tr * 1.08, tr * 1.08, inches(0.4), 60), M.alu());
+    gear.position.y = -drop - inches(0.7);
     yawG.add(gear);
     const tm = motor(inches(1.0), inches(2));
-    tm.position.set(-s.width * 0.45, -inches(4.5), s.width * 0.45);
+    tm.position.set(-tr * 0.8, -drop - inches(1.5), tr * 0.8);
     yawG.add(tm);
     m.addPivot('turret', yawG, 'y', 1);
   }
   const pg = new THREE.Group();
   yawG.add(pg);
   const L = s.length;
-  const outline: P2[] = [
+  const outline: P2[] = s.outline ?? [
     [-inches(1.5), -inches(2.2)],
     [-inches(1.5), inches(2.6)],
     [L - inches(2), inches(4.4)],
@@ -461,22 +478,24 @@ export function shooter(m: RobotModel, s: ShooterSpec) {
     [L + inches(0.6), -inches(1.2)],
     [L - inches(2), -inches(2.6)],
   ];
-  const holes = [circle(L * 0.23, 0, inches(1.0)), circle(L * 0.51, inches(0.6), inches(1.15)), circle(L * 0.79, inches(0.9), inches(0.8)), circle(0, 0, inches(0.4), 10)];
+  const holes = s.holes ?? [circle(L * 0.23, 0, inches(1.0)), circle(L * 0.51, inches(0.6), inches(1.15)), circle(L * 0.79, inches(0.9), inches(0.8)), circle(0, 0, inches(0.4), 10)];
   for (const z of [s.width / 2, -s.width / 2]) {
-    const p = plate(outline, holes, inches(0.25), M.anodized(s.plateColor));
+    const p = plate(outline, holes, inches(0.25), s.plateMat ?? M.anodized(s.plateColor));
     p.position.z = z;
     pg.add(p);
   }
   const fwLen = s.width - inches(0.6);
   const rows = s.rows ?? 2;
-  const pts: [number, number][] = rows >= 3 ? [[L - inches(2.5), inches(2.9)], [L - inches(2.5), -inches(0.4)], [L * 0.36, inches(0.8)]] : [[L - inches(2.5), inches(2.6)], [L * 0.42, inches(0.4)]];
+  const pts: [number, number][] = s.rollers ?? (rows >= 3 ? [[L - inches(2.5), inches(2.9)], [L - inches(2.5), -inches(0.4)], [L * 0.36, inches(0.8)]] : [[L - inches(2.5), inches(2.6)], [L * 0.42, inches(0.4)]]);
+  const wr = s.wheelR ?? inches(2);
+  const ww = s.wheelWidth ?? inches(1.5);
   for (const [x, y] of pts) {
     const g = new THREE.Group();
     g.add(zCylinder(inches(0.5), fwLen, M.alu(), 10));
-    const n = 4;
+    const n = s.wheelsPerRow ?? 4;
     for (let i = 0; i < n; i++) {
-      const fw = zCylinder(inches(2), inches(1.5), M.plastic(i % 2 ? s.wheelColors[0] : s.wheelColors[1], 0.6), 22);
-      fw.position.z = -fwLen / 2 + inches(2) + (i * (fwLen - inches(4))) / (n - 1);
+      const fw = zCylinder(wr, ww, M.plastic(i % 2 ? s.wheelColors[0] : s.wheelColors[1], 0.6), 22);
+      fw.position.z = n === 1 ? 0 : -fwLen / 2 + ww / 2 + inches(0.5) + (i * (fwLen - ww - inches(1))) / (n - 1);
       g.add(fw);
     }
     g.position.set(x, y, 0);
@@ -486,14 +505,16 @@ export function shooter(m: RobotModel, s: ShooterSpec) {
   for (const z of [s.width / 2 + inches(1.4), -s.width / 2 - inches(1.4)]) {
     const fm = motor(inches(1.2), inches(2.2));
     fm.rotation.x = z > 0 ? Math.PI / 2 : -Math.PI / 2;
-    fm.position.set(L - inches(2.5), inches(1.2), z);
+    fm.position.set(pts[0][0], pts[0][1] - inches(1.2), z);
     pg.add(fm);
   }
-  const hood = plate(roundedRect(0, 0, L * 0.9, s.width + inches(0.2), inches(0.4)), [], inches(0.12), M.polycarb(), 0);
-  hood.rotation.x = -Math.PI / 2;
-  hood.rotation.z = -0.12;
-  hood.position.set(L * 0.5, inches(4.6), 0);
-  pg.add(hood);
+  if (s.hood ?? true) {
+    const hood = plate(roundedRect(0, 0, L * 0.9, s.width + inches(0.2), inches(0.4)), [], inches(0.12), M.polycarb(), 0);
+    hood.rotation.x = -Math.PI / 2;
+    hood.rotation.z = -0.12;
+    hood.position.set(L * 0.5, inches(4.6), 0);
+    pg.add(hood);
+  }
   m.addPivot('shooter', pg, 'z', 1);
   return { yawGroup: yawG, pitchGroup: pg };
 }

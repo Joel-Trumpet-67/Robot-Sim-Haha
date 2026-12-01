@@ -1,92 +1,112 @@
+import * as THREE from 'three';
 import { inches, LB } from '../../../util/units';
 import { RobotModel } from '../../../robot/RobotModel';
-import { M, circle, plate } from '../../../robot/parts';
-import { bumpers, climberTubes, electronics, frame, groundIntake, led, panel, shooter, swerveModules, towers } from '../../../robot/kit';
-import type { RobotDefinition } from '../../../robot/types';
+import { circle, M } from '../../../robot/parts';
+import { bumpers, climberTubes, electronics, frame, groundIntake, shooter, swerveModules } from '../../../robot/kit';
+import { ledBar, sectorGear, strut } from '../../../robot/graphics';
 import type { Alliance } from '../../types';
-import type { CrescendoMech } from '../mechanisms';
-import { BUMPER_BOTTOM, BUMPER_T, BUMPER_TOP, heldNote, swerveConfig } from './common';
+import { BUMPER_T, BUMPER_TOP, BUMPER_BOTTOM, def2024, heldNote, modeledOn, swerveConfig, underIntake } from './common';
 
 /*
- * Inspired by Team 1690 Orbit's 2024 Championship-winning run. Our interpretation: a fast,
- * long-range scorer whose high pivot shooter fires forward over an under-bumper intake.
- * Fan-made, not a replica.
+ * Team 1690 Orbit, 2024 (Championship winner, Daly captain). From match photos: low black
+ * chassis, under-bumper intake with green compliant wheels, a long arm on a big sector-gear pivot
+ * at the front carrying the shooter rollers at its upper end, green LED strips, climber hooks.
  */
-const LEN = inches(28);
-const WID = inches(24);
-const PIVOT = { x: -inches(8), y: inches(14) };
-const COLORS = { primary: 0x14b8d4, accent: 0xf4f6f8, frame: 0x1b1d21 };
+const LEN = inches(26.5);
+const WID = inches(26.5);
+const PIVOT = { x: inches(6), y: inches(9) };
+const ARM = inches(20);
+const DARK = 0x2a2d32;
+const GREEN = 0x37c84a;
+const COLORS = { primary: 0x1d6fe0, accent: GREEN, frame: 0x1b1d21 };
 const drivetrain = swerveConfig(LEN, WID, { driveRatio: 6.12, maxOmega: 2.5 * Math.PI });
 
 function buildModel(alliance: Alliance): RobotModel {
   const m = new RobotModel();
-  const deck = frame(m, { length: LEN, width: WID, color: COLORS.frame, cross: [-inches(2)], crossLight: [inches(7)] });
-  bumpers(m, { length: LEN, width: WID, thickness: BUMPER_T, bottom: BUMPER_BOTTOM, top: BUMPER_TOP, number: '1690', split: true });
-  swerveModules(m, drivetrain.modules, { style: 'mk4n', wheelR: drivetrain.wheelRadius, hub: 0xe8e8e8, housing: 0x1b1d21, motorBody: 0x101114 });
-  electronics(m, { deck, battery: [inches(1), inches(5.5)], pdh: [-inches(4), -inches(6)], rio: [inches(9), -inches(6)], radio: [inches(9), inches(6)], wire: 0x14b8d4 });
-  groundIntake(m, { x: LEN / 2, deck, width: WID - inches(1), style: 'under', plateColor: COLORS.primary, rollerColors: [0x14b8d4, 0x1e1e1e, 0x1e1e1e] });
-  // Feed ramp from intake up to the shooter (pocketed side plates)
-  for (const z of [inches(6.4), -inches(6.4)]) {
-    const ramp = plate(
-      [
-        [inches(10), deck],
-        [inches(10), deck + inches(3)],
-        [PIVOT.x + inches(2), PIVOT.y - inches(1)],
-        [PIVOT.x - inches(1), PIVOT.y - inches(3)],
-        [PIVOT.x, deck],
-      ],
-      [circle(inches(1), deck + inches(3.5), inches(1.4)), circle(-inches(4), deck + inches(6), inches(1))],
-      inches(0.19),
-      M.anodized(COLORS.frame),
-    );
-    ramp.position.z = z;
-    m.root.add(ramp);
+  const deck = frame(m, { length: LEN, width: WID, color: COLORS.frame, cross: [inches(3), -inches(7)], pan: 0x15171b });
+  bumpers(m, { length: LEN, width: WID, thickness: BUMPER_T, bottom: BUMPER_BOTTOM, top: BUMPER_TOP, number: '1690', numbers: ['left', 'right', 'front', 'back'] });
+  swerveModules(m, drivetrain.modules, { style: 'mk4i', wheelR: drivetrain.wheelRadius, hub: 0x1d6fe0, housing: 0x15171b });
+  electronics(m, { deck, battery: [-inches(9), inches(6), 0], pdh: [-inches(3), -inches(8)], rio: [-inches(9), -inches(8)], radio: [inches(1), inches(8)], wire: GREEN });
+  groundIntake(m, { x: LEN / 2, deck, width: WID - inches(1), style: 'under', plateColor: DARK, rollerColors: [GREEN, GREEN, 0x1e1e1e] });
+  // Arm towers with the pivot axle near the front
+  for (const z of [inches(7.6), -inches(7.6)]) {
+    strut(m.root, [PIVOT.x + inches(4), deck], [PIVOT.x, PIVOT.y], z, DARK, inches(1), inches(1));
+    strut(m.root, [PIVOT.x - inches(5), deck], [PIVOT.x, PIVOT.y], z, DARK, inches(1), inches(1));
   }
-  heldNote(m, inches(1), deck + inches(5.5), 0.45);
-  towers(m, PIVOT.x, PIVOT.y, deck, inches(15), COLORS.primary);
-  shooter(m, { pivotX: PIVOT.x, pivotH: PIVOT.y, length: inches(13), width: inches(12.5), yaw: 0, plateColor: COLORS.accent, wheelColors: [0x14b8d4, 0x1e1e1e], rows: 2 });
-  climberTubes(m, { x: inches(5), deck, zs: [WID / 2 - inches(2), -WID / 2 + inches(2)], height: inches(16), travel: inches(17), color: COLORS.frame });
-  panel(m, m.root, inches(10), inches(4), -inches(9), deck + inches(4), WID / 2 - inches(0.8), 0, COLORS.primary);
-  panel(m, m.root, inches(10), inches(4), -inches(9), deck + inches(4), -WID / 2 + inches(0.8), 0, COLORS.primary);
-  for (const z of [WID / 2 + inches(0.05), -WID / 2 - inches(0.05)]) led(m, 0, BUMPER_TOP + inches(0.4), z, LEN - inches(10), COLORS.primary);
+  heldNote(m, inches(1), deck + inches(3), 0);
+  const { pitchGroup } = shooter(m, {
+    pivotX: PIVOT.x,
+    pivotH: PIVOT.y,
+    length: ARM,
+    width: inches(13),
+    yaw: Math.PI,
+    plateColor: DARK,
+    wheelColors: [0x16181b, 0x2a2d32],
+    hood: false,
+    wheelR: inches(1.6),
+    wheelsPerRow: 3,
+    rollers: [
+      [ARM - inches(1.6), inches(2.2)],
+      [ARM - inches(1.6), -inches(1.2)],
+      [ARM - inches(5.2), inches(0.6)],
+    ],
+    outline: [
+      [-inches(2), -inches(2)],
+      [-inches(2), inches(2)],
+      [ARM - inches(6), inches(3.4)],
+      [ARM + inches(0.6), inches(4)],
+      [ARM + inches(0.6), -inches(3)],
+      [ARM - inches(6), -inches(3)],
+    ],
+    holes: [circle(inches(4), 0, inches(1.1)), circle(inches(8), inches(0.2), inches(1.2)), circle(inches(12), inches(0.2), inches(1.2)), circle(0, 0, inches(0.45), 10)],
+  });
+  // Large pocketed sector gear on the arm pivot
+  for (const z of [inches(7.2), -inches(7.2)]) {
+    const g = sectorGear(inches(6.5), Math.PI * 0.55, Math.PI * 1.45, 0x5b6068);
+    g.position.z = z;
+    pitchGroup.add(g);
+  }
+  climberTubes(m, { x: -inches(6), deck, zs: [WID / 2 - inches(2), -WID / 2 + inches(2)], height: inches(17), travel: inches(18), color: COLORS.frame });
+  for (const z of [WID / 2 - inches(0.5), -WID / 2 + inches(0.5)])
+    ledBar(m.root, new THREE.Vector3(LEN / 2 - inches(1), deck, z), new THREE.Vector3(LEN / 2 - inches(1), deck + inches(11), z), GREEN);
+  // Amber status light at the front-left corner
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(inches(0.7), 12, 8), M.glow(0xff8a1a, 1.6));
+  lamp.position.set(LEN / 2 - inches(1.5), deck + inches(1.5), -WID / 2 + inches(1.5));
+  m.root.add(lamp);
   m.setAlliance(alliance);
   m.finalize();
   return m;
 }
 
-export const orbit1690: RobotDefinition<CrescendoMech> = {
+export const orbit1690 = def2024({
   id: 'orbit-1690',
-  season: 'crescendo-2024',
   teamNumber: '1690',
   teamName: 'Orbit',
-  robotName: 'Long-Range Scorer',
+  robotName: '2024 robot',
   location: 'Binyamina, Israel',
-  archetype: 'High-speed scoring specialist',
-  summary: 'The fastest robot in the roster with the longest shot. Its front-firing shooter scores from the wing line and feeds across the field.',
-  inspiredBy: "Inspired by Team 1690 Orbit's 2024 Championship-winning run. Fan-made interpretation, not a replica.",
+  archetype: 'Arm shooter',
+  summary: 'A long arm on a big sector-gear pivot lifts the shooter rollers high; a green-wheeled under-bumper intake feeds it. Built to win the Championship.',
+  inspiredBy: modeledOn('1690'),
   mechanisms: [
-    { name: 'Swerve drive', description: 'L3 gearing, 28" × 24" frame' },
-    { name: 'Under-bumper intake', description: 'Feeds a ramp straight into the shooter' },
-    { name: 'High pivot shooter', description: 'Fires forward, 8 m range, fast pivot' },
-    { name: 'Climber', description: 'Twin telescoping hooks' },
+    { name: 'Swerve drive', description: 'Inverted modules' },
+    { name: 'Under-bumper intake', description: 'Green compliant wheels' },
+    { name: 'Arm shooter', description: 'Sector-gear arm puts the rollers high for SPEAKER and AMP' },
+    { name: 'Climber', description: 'Telescoping hooks' },
   ],
-  ratings: { speed: 10, scoring: 9, auto: 8, endgame: 6, defense: 6 },
+  ratings: { speed: 9, scoring: 9, auto: 9, endgame: 7, defense: 6 },
   drivetrain,
   frameLength: LEN,
   frameWidth: WID,
-  bumperThickness: BUMPER_T,
-  bumperBottom: BUMPER_BOTTOM,
-  bumperTop: BUMPER_TOP,
-  height: inches(27),
+  height: inches(26),
   mass: 122 * LB + 15 * LB,
   colors: COLORS,
   buildModel,
   mech: {
-    intake: { xMin: LEN / 2 + BUMPER_T - 0.07, xMax: LEN / 2 + BUMPER_T + 0.24, halfWidth: WID / 2 - inches(1.5), maxHeight: 0.12 },
-    shooter: { mount: 'pivot', yaw: 0, pivotX: PIVOT.x, pivotH: PIVOT.y, length: inches(13), minAngle: 0.15, maxAngle: 1.25, exitSpeed: 16, pivotRate: 5, spinUpTime: 0.4, range: 8 },
+    intake: underIntake(LEN, WID),
+    shooter: { mount: 'pivot', yaw: Math.PI, pivotX: PIVOT.x, pivotH: PIVOT.y, length: ARM, minAngle: 0.25, maxAngle: 1.3, exitSpeed: 15.5, pivotRate: 5, spinUpTime: 0.4, range: 8 },
     amp: true,
     trap: false,
     pass: true,
     climber: { extendTime: 0.9, liftTime: 1.3, liftHeight: 0.4 },
   },
-};
+});
