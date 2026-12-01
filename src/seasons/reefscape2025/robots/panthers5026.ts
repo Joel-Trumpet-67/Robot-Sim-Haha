@@ -1,92 +1,97 @@
-import { inches } from '../../../util/units';
-import { MOTORS } from '../../../robot/drivetrain/MotorModel';
-import type { TankConfig } from '../../../robot/drivetrain/TankDrivetrain';
+import * as THREE from 'three';
+import { inches, LB } from '../../../util/units';
 import { RobotModel } from '../../../robot/RobotModel';
-import { bumpers, climberTubes, electronics, elevator, frame, groundIntake, led, tankDrive } from '../../../robot/kit';
-import type { RobotDefinition } from '../../../robot/types';
+import { M } from '../../../robot/parts';
+import { bumpers, climberTubes, electronics, elevator, frame, groundIntake, swerveConfig, swerveModules } from '../../../robot/kit';
+import { sidePanels } from '../../../robot/graphics';
 import type { Alliance } from '../../types';
-import type { ReefMech } from '../mechanisms';
-import { BUMPER_BOTTOM, BUMPER_TOP, coralEffector, heldAlgae } from './common';
+import { algaeWheels, BUMPER_BOTTOM, BUMPER_T, BUMPER_TOP, coralEffector, def2025, frontIntake, modeledOn } from './common';
 
 /*
- * Inspired by Team 5026 Iron Panthers, part of the 2025 Championship-winning alliance. Our
- * interpretation: simple but effective: a West Coast tank with a short elevator for L1/L2,
- * ground CORAL + ALGAE, PROCESSOR scoring, a shallow climb, and enough mass to play defense.
- * Fan-made, not a replica.
+ * Team 5026 Iron Panthers, 2025 (Championship winner, Newton). From the TBA match photo:
+ * silver drilled structure, a black side panel with the team's red-and-white emblem, and red
+ * anodized end-effector plates on the lift. Capabilities beyond what the photo shows are
+ * approximated (see the reference record).
  */
-const LEN = inches(28);
-const WID = inches(26);
-const BUMPER_T = inches(3.5);
-const COLORS = { primary: 0xd4a017, accent: 0x111111, frame: 0x2b2b2b };
-const drivetrain: TankConfig = {
-  kind: 'tank',
-  trackWidth: WID - inches(4.5),
-  wheelbase: LEN - inches(5),
-  dropCenter: 0.004,
-  driveMotor: MOTORS.krakenX60,
-  motorsPerSide: 2,
-  driveRatio: 6.5,
-  wheelRadius: inches(2),
-  driveCurrentLimit: 80,
-  wheelMu: 1.2,
-  maxOmega: 1.7 * Math.PI,
-};
+const FRAME = inches(27);
+const RED = 0xc8202a;
+const SILVER = 0xc4c9cf;
+const COLORS = { primary: RED, accent: 0x16181b, frame: SILVER };
+const drivetrain = swerveConfig(FRAME, FRAME);
 
 function buildModel(alliance: Alliance): RobotModel {
   const m = new RobotModel();
-  const deck = frame(m, { length: LEN, width: WID, color: COLORS.frame, cross: [inches(5), -inches(5)], pan: 0x5a5f66 });
-  bumpers(m, { length: LEN, width: WID, thickness: BUMPER_T, bottom: BUMPER_BOTTOM, top: BUMPER_TOP, number: '5026', numberColor: '#ffd36b', split: true, numbers: ['left', 'right', 'back', 'front'] });
-  tankDrive(m, { trackWidth: drivetrain.trackWidth, wheelbase: drivetrain.wheelbase, wheelR: drivetrain.wheelRadius, dropCenter: drivetrain.dropCenter, hub: COLORS.primary });
-  electronics(m, { deck, battery: [0, 0, Math.PI / 2], pdh: [-inches(9), inches(6)], rio: [-inches(9), -inches(6)], radio: [inches(8), -inches(7)], wire: COLORS.primary });
-  groundIntake(m, { x: LEN / 2, deck, width: WID - inches(1), style: 'over', plateColor: COLORS.primary, rollerColors: [COLORS.primary, 0x1e1e1e, 0x1e1e1e], reach: inches(12) });
-  heldAlgae(m, m.root, inches(10), deck + inches(8));
-  const carriage = elevator(m, { x: -inches(4), deck, height: 0.5, width: inches(14), stages: 1, travel: 0.42, color: COLORS.frame, stageColor: COLORS.primary });
-  coralEffector(m, carriage, { x: inches(3), y: inches(4), width: inches(12), plate: COLORS.primary, roller: 0x1e1e1e, tilt: -0.2 });
-  climberTubes(m, { x: -inches(10), deck, zs: [WID / 2 - inches(2.6), -WID / 2 + inches(2.6)], height: inches(14), travel: inches(12), color: COLORS.primary });
-  for (const z of [WID / 2 + inches(0.05), -WID / 2 - inches(0.05)]) led(m, 0, BUMPER_TOP + inches(0.4), z, LEN - inches(8), COLORS.primary);
+  const deck = frame(m, { length: FRAME, width: FRAME, color: SILVER, cross: [inches(4), -inches(6)], pan: 0x15171b });
+  bumpers(m, { length: FRAME, width: FRAME, thickness: BUMPER_T, bottom: BUMPER_BOTTOM, top: BUMPER_TOP, number: '5026', numbers: ['left', 'right', 'front', 'back'] });
+  swerveModules(m, drivetrain.modules, { style: 'mk4i', wheelR: drivetrain.wheelRadius, hub: RED, housing: 0x1b1d21 });
+  electronics(m, { deck, battery: [-inches(9), 0, Math.PI / 2], pdh: [inches(8), inches(7)], rio: [inches(8), -inches(7)], radio: [inches(1), inches(8)], wire: RED });
+  groundIntake(m, { x: FRAME / 2, deck, width: FRAME - inches(1), style: 'under', plateColor: RED, rollerColors: [0x1e1e1e, RED, 0x1e1e1e] });
+  // Tall black side panel with the round emblem
+  sidePanels(
+    m.root,
+    [
+      [-FRAME / 2 + inches(1), deck],
+      [inches(2), deck],
+      [inches(2), deck + inches(12)],
+      [-inches(4), deck + inches(20)],
+      [-FRAME / 2 + inches(1), deck + inches(20)],
+    ],
+    FRAME / 2 - inches(1),
+    M.plastic(0x101114, 0.45),
+    { text: 'IRON PANTHERS', textBox: [-inches(6), deck + inches(6), inches(11), inches(1.8)] },
+  );
+  for (const side of [1, -1]) {
+    const emblem = new THREE.Mesh(new THREE.CircleGeometry(inches(3.2), 28), M.plastic(RED, 0.5));
+    emblem.position.set(-inches(6), deck + inches(13), side * (FRAME / 2 - inches(0.8)));
+    if (side < 0) emblem.rotation.y = Math.PI;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(inches(2), inches(2.6), 28), M.plastic(0xf2f2f2, 0.5));
+    ring.position.copy(emblem.position).add(new THREE.Vector3(0, 0, side * 0.002));
+    if (side < 0) ring.rotation.y = Math.PI;
+    m.root.add(emblem, ring);
+  }
+  const carriage = elevator(m, { x: inches(2), deck, height: 0.74, width: inches(14), stages: 2, travel: 1.05, color: SILVER, stageColor: 0xb4bac1 });
+  coralEffector(m, carriage, { x: inches(2), y: inches(5), width: inches(11), plate: RED, roller: 0x1e1e1e, tilt: -0.3 });
+  algaeWheels(m, carriage, { x: inches(1), y: -inches(1), width: inches(10), color: RED, ballX: inches(7), ballY: -inches(3) });
+  climberTubes(m, { x: -inches(10), deck, zs: [FRAME / 2 - inches(2.6), -FRAME / 2 + inches(2.6)], height: inches(16), travel: inches(12), color: RED });
   m.setAlliance(alliance);
   m.finalize();
   return m;
 }
 
-export const panthers5026: RobotDefinition<ReefMech> = {
+export const panthers5026 = def2025({
   id: 'panthers-5026',
-  season: 'reefscape-2025',
   teamNumber: '5026',
   teamName: 'Iron Panthers',
-  robotName: 'Trough Tank',
+  robotName: '2025 robot',
   location: 'Burlingame, CA',
-  archetype: 'Simple but effective',
-  summary: 'A rugged West Coast tank that feeds the trough and L2, works the PROCESSOR, and pushes hard on defense.',
-  inspiredBy: "Inspired by Team 5026 Iron Panthers on the 2025 Championship-winning alliance. Fan-made interpretation, not a replica.",
+  archetype: 'Elevator all-rounder',
+  summary: 'Silver lift with red end-effector plates for CORAL and ALGAE, a ground intake and a shallow climb. Championship winner.',
+  inspiredBy: modeledOn('5026'),
   mechanisms: [
-    { name: '6-wheel tank drive', description: '4 Krakens, defense-ready' },
-    { name: 'Ground intake', description: 'CORAL and ALGAE off the carpet' },
-    { name: 'Single-stage elevator', description: 'L1 trough and L2' },
-    { name: 'Shallow climber', description: 'Twin hooks' },
+    { name: 'Swerve drive', description: 'Inverted modules' },
+    { name: 'Ground CORAL intake', description: 'Under the bumper' },
+    { name: 'Elevator', description: 'L1–L4, REEF ALGAE' },
+    { name: 'Shallow climber', description: 'Telescoping tubes' },
   ],
-  ratings: { speed: 6, scoring: 6, auto: 6, endgame: 6, defense: 8 },
+  ratings: { speed: 8, scoring: 8, auto: 8, endgame: 7, defense: 7 },
   drivetrain,
-  frameLength: LEN,
-  frameWidth: WID,
-  bumperThickness: BUMPER_T,
-  bumperBottom: BUMPER_BOTTOM,
-  bumperTop: BUMPER_TOP,
-  height: inches(30),
-  mass: 64,
+  frameLength: FRAME,
+  frameWidth: FRAME,
+  height: inches(36),
+  mass: 120 * LB + 15 * LB,
   colors: COLORS,
   buildModel,
   mech: {
-    intake: { xMin: LEN / 2 + BUMPER_T - 0.06, xMax: LEN / 2 + BUMPER_T + 0.26, halfWidth: WID / 2 - inches(1.5) },
+    intake: frontIntake(FRAME, FRAME, 0.26),
     coralGround: true,
-    algaeGround: true,
-    algaeReef: false,
-    levels: [1, 2],
+    algaeGround: false,
+    algaeReef: true,
+    levels: [1, 2, 3, 4],
     processor: true,
     net: false,
-    elevator: { stow: 0.45, max: 1.0, speed: 1.6 },
+    elevator: { stow: 0.5, max: 1.92, speed: 2.6 },
     climb: 'shallow',
     climbTime: 1.8,
-    placeTime: 0.2,
+    placeTime: 0.15,
   },
-};
+});

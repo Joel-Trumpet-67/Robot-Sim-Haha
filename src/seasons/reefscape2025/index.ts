@@ -6,11 +6,18 @@ import { reefAlgae } from './geometry';
 import { ReefscapeMechanisms, type ReefMech } from './mechanisms';
 import { ALGAE, CORAL } from './pieces';
 import { ReefscapeRules } from './rules';
+import { alphadogs4946 } from './robots/alphadogs4946';
+import { fabricators5166 } from './robots/fabricators5166';
 import { hightide4414 } from './robots/hightide4414';
 import { jack2910 } from './robots/jack2910';
 import { madtown1323 } from './robots/madtown1323';
 import { maverick4272 } from './robots/maverick4272';
+import { nashoba1768 } from './robots/nashoba1768';
+import { opr2056 } from './robots/opr2056';
+import { orbit1690 } from './robots/orbit1690';
 import { panthers5026 } from './robots/panthers5026';
+import { robonauts118 } from './robots/robonauts118';
+import { venom8044 } from './robots/venom8044';
 
 const L = C.FIELD_LENGTH;
 const W = C.FIELD_WIDTH;
@@ -119,7 +126,8 @@ export const reefscape2025: SeasonDefinition = {
   poolSize: 24,
   preload: { type: 'coral', count: 1 },
   createRules: () => new ReefscapeRules(),
-  robots: [madtown1323, jack2910, maverick4272, hightide4414, panthers5026],
+  // Championship 2025: Newton winners, Johnson finalists, then other division captains.
+  robots: [madtown1323, jack2910, maverick4272, panthers5026, orbit1690, hightide4414, fabricators5166, opr2056, robonauts118, nashoba1768, alphadogs4946, venom8044],
   createMechanisms: (r) => new ReefscapeMechanisms(r.mech as ReefMech, r.frameLength / 2 + r.bumperThickness + 0.02, r.drivetrain.kind === 'swerve'),
   // REEFSCAPE is rotationally symmetric about the field center.
   forAlliance: (p, a) => (a === 'blue' ? p : rotPose(p)),
