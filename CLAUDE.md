@@ -1,0 +1,46 @@
+# CLAUDE.md: Field Oriented (FRC driving simulator)
+
+Browser-based 3D FIRST Robotics Competition simulator. TypeScript + Three.js (rendering) +
+Rapier (physics, WASM) + Vite. Single-player only (no multiplayer, by owner's decision).
+
+**Before doing anything, read `NEXT_STEPS.md`** (exact resume point), then `PROJECT_STATUS.md`.
+Keep `PROJECT_STATUS.md`, `NEXT_STEPS.md`, `SEASON_STATUS.md`, `TECHNICAL_DECISIONS.md` current,
+and commit after every meaningful milestone (never leave large uncommitted work).
+
+## Commands
+- `npm run dev`: dev server (http://localhost:5173)
+- `npm test`: vitest unit tests (drivetrain math, rules)
+- `npm run typecheck`
+- `npm run build && npm run smoke`: headless Chromium end-to-end (all seasons). Slow (~5–10 min)
+  because the sandbox renders WebGL in software; run it in the background.
+- `npm run deploy`: build + force-push `dist/` to `gh-pages` (GitHub Pages).
+- Develop on branch `claude/stoic-mayer-08tr2c`.
+
+## Architecture (see TECHNICAL_DECISIONS.md for the why)
+- `src/core`: fixed-step loop, input (keyboard/gamepad/mouse), persisted settings
+- `src/physics`: Rapier init, 120 Hz world, collision groups
+- `src/render`: renderer/lights/arena, camera rig, procedural textures
+- `src/field`: season-agnostic field kit (FieldBuilder: carpet+tape, perimeter, boxes, prisms, trusses)
+- `src/robot`: Robot (Rapier body + drivetrain + model), drivetrain physics (motor model,
+  swerve kinematics, wheel-contact solver), part library (`parts.ts`), robot kit
+- `src/seasons/<season>`: everything game-specific: constants, field, pieces, rules,
+  mechanisms, robot roster. The engine never imports a specific season (only the registry).
+- `src/game`: Simulation (world, robot, pieces, match, rules), Match clock, GamePiece pool
+- `src/ui`: menus, HUD, results, settings (DOM + CSS, no framework)
+
+## Conventions
+- SI units everywhere (m, kg, s, rad). Use `inches()` from `util/units` for manual values.
+- Field coordinates = WPILib convention (blue wall at x=0, +y left from blue DS, CCW heading).
+  World = Three/Rapier Y-up, field centered: `FieldFrame.toWorld(x, y, h)`.
+- Robot model local frame: +X forward, +Y up, +Z right (field-left = -Z).
+- Season data/rules live only in that season's folder; cite the game manual section in comments.
+- Never hand Rapier NaN (it aborts the WASM module).
+
+## Robot visual quality rules (owner's top priority)
+- Keep the established modeling style: procedural parts from `src/robot/parts.ts` (drilled
+  2x1 tube, pocketed plates, rounded fabric bumpers, lathed tires, motors, rollers).
+- Same geometry density as Kestrel (CRESCENDO). Do NOT simplify into primitive boxes, do NOT
+  go hyper-real/CAD-like. Incremental improvement only.
+- Each robot must be a distinct engineering design (frame, drivetrain, intake, scorer,
+  climber, colors, number), not the same model recolored.
+- Robots "inspired by" real teams must say so; never claim an exact reproduction.

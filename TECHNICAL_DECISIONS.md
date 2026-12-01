@@ -1,0 +1,35 @@
+# Technical decisions
+
+| Decision | Why |
+| --- | --- |
+| Three.js + Rapier (`@dimforge/rapier3d-compat`, WASM embedded) + Vite + TS | Mature, free, runs in any desktop browser; compat build avoids WASM loader config. |
+| No UI framework (DOM templates + CSS) | Tiny surface, no extra dependency; UI is overlays only. |
+| Fixed 120 Hz physics, interpolated rendering (`core/FixedStep`) | Deterministic, frame-rate independent driving. |
+| Drivetrain = wheel-contact impulse solver (`robot/drivetrain/WheelContactSolver.ts`) | Motor envelope (12 V + current limit) and friction circle per wheel; second pass applies kinetic friction along the slip vector for sliding tires (lets robots rotate while pinned). Robot colliders have zero contact friction; traction comes only from the solver. |
+| Robot pitch/roll locked | Stability; tipping is out of scope. |
+| Robot colliders: rounded bumper cuboid + superstructure box; no CCD on robots | CCD made robots stick on contact; at 120 Hz robots move < 4 cm/step. |
+| Climbing = body switched to kinematic and lifted | Simple, robust; no joint simulation needed. |
+| Game pieces pooled (`GamePiece.active/held`) | No allocation during play; scored pieces return to pool for human-player feeding. |
+| Launched pieces "ghost" through robots for 0.3 s | Exit point is inside the robot's collider. |
+| Scoring via geometric volume checks in season rules | Cheaper and more controllable than sensor colliders. |
+| Shooter aim = season `planShot()` target + ballistic low-arc solve + heading controller with bearing-rate feedforward | Accessible "hold to shoot", still physical flight. |
+| Sound = procedural WebAudio | No asset files or licensing. |
+| Textures = procedural canvas (`render/textures.ts`) | No asset files; small download. |
+| Seasons lazy-loaded with dynamic `import()` | Only the selected season's code/geometry loads. |
+| GitHub Pages deploy from `gh-pages` branch, Vite `base: './'` | Works under the repo subpath. |
+
+## Dependencies
+three 0.187, @dimforge/rapier3d-compat 0.19.3, vite 7, typescript 5.9, vitest 4. `.npmrc` sets
+`legacy-peer-deps` (vitest optional peer resolution bug in npm 10).
+
+## Asset sources
+All geometry, textures and sounds are procedural (generated in code). No third-party models.
+
+## Modeling conventions
+See CLAUDE.md "Robot visual quality rules". Parts: `src/robot/parts.ts`. Shared materials are
+cached by key (`M.*`). Merge static repeated geometry (e.g. trusses) into one mesh.
+
+## Physics conventions
+- Masses: robot ≈ 140 lb with bumpers & battery (63.5 kg). Yaw inertia = uniform plate.
+- Wheel μ ≈ 1.1 (static), kinetic = 0.85 μ.
+- Field colliders: friction 0.6, restitution 0.2 by default; foam-catching surfaces use restitution 0.
