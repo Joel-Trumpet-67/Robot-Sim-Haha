@@ -23,7 +23,7 @@ const autos: AutoRoutine[] = [
     id: 'preload',
     name: 'Preload',
     description: 'Empty the 8 preloaded FUEL into the HUB.',
-    start: { x: 3.4, y: CY + 1.3, heading: 0 },
+    start: { x: 2.9, y: CY + 1.3, heading: 0 },
     steps: [{ kind: 'score', hold: 4 }],
   },
   {

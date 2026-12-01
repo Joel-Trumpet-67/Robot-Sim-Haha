@@ -34,7 +34,7 @@ export interface RebuiltMech {
 }
 
 const LIFT = [0, 0.16, 0.66, 1.13];
-const ANGLES = [1.05, 1.18, 0.92, 1.3];
+const ANGLES = [1.15, 1.05, 1.25, 0.95, 1.35];
 
 function speedForAngle(d: number, rise: number, ang: number) {
   const c2 = Math.cos(ang) ** 2;
@@ -214,11 +214,16 @@ export class RebuiltMechanisms implements MechanismSystem {
     const rise = target.h - sh.h;
     let v = 0;
     let ang = 0.8;
+    // Pick an arc that clears the HUB's near rim and is descending over the opening.
+    const wallDist = Math.max(0.15, d - C.HUB_SIZE * 0.62);
+    const clearH = C.HUB_OPEN_H + C.FUEL_R + 0.05;
     for (const cand of pass ? [0.8] : ANGLES) {
       const s = speedForAngle(d, rise, cand);
-      // Prefer a shot that is already descending at the target (drops into the opening).
-      const apex = s ? (s * s * Math.sin(2 * cand)) / (2 * G) : 0;
-      if (s && s <= sh.maxSpeed && (pass || apex < d)) {
+      if (!s || s > sh.maxSpeed) continue;
+      const apex = (s * s * Math.sin(2 * cand)) / (2 * G);
+      const t = wallDist / (s * Math.cos(cand));
+      const hAtWall = sh.h + s * Math.sin(cand) * t - 0.5 * G * t * t;
+      if (pass || (apex < d && hAtWall > clearH)) {
         v = s;
         ang = cand;
         break;

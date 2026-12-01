@@ -38,7 +38,7 @@ const watchdog = setTimeout(() => {
   console.error('FAIL  smoke test timed out');
   server.kill();
   process.exit(1);
-}, 1500000);
+}, 2400000);
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {
@@ -172,6 +172,12 @@ try {
   for (const [ok, msg] of gameplay) check(ok, msg);
   await page.waitForFunction(() => window.__sim.results, null, { timeout: 30000 });
   check(true, 'results screen appears after the match');
+
+  // Other seasons: load each, run its roster/autos/rules checks.
+  for (const file of ['reefscape-roster.js', 'rebuilt-roster.js']) {
+    const res = await page.evaluate(readFileSync(new URL(`./checks/${file}`, import.meta.url), 'utf8'));
+    for (const [ok, msg] of res) check(ok, `${file.split('-')[0]}: ${msg}`);
+  }
   await page.screenshot({ path: `${shots}/07-results.png` });
 
   const fps = await page.evaluate(
