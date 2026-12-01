@@ -69,7 +69,7 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
 - **Version:** 2026 competition robot. **Sources:** [interactive tech binder](https://2026.team4414.com/) (CAD renders: robot, intake, dye rotor, shooter, turret; notes), [reveal](https://www.youtube.com/watch?v=9VpVZiApRFw), [BtB](https://www.youtube.com/watch?v=XM7l9Z1HiDs), [TBA](https://www.thebluealliance.com/team/4414/2026).
 - **Confirmed:** 25" x 32" swerve on custom WCP X2-based modules, chamfered rear corners; structural bumpers double as hopper walls; intake/extending hopper "deploys at the beginning of the match between ~1.3" wide bumper gaps and stays down via steel latches", racks visible in CAD; 2 x X60 + X44 bottom bar, left/right decoupled; "dye rotor" bowl that constantly spins slowly the opposite way to agitate, Dolphin Fin ramp; single turret (55.7:1) with 3" copper flywheel(s), dual GT2 belts on the hood + hood roller, Limelight on the turret; extending hopper holds 85+ under the trench, 100+ with the net over the bump.
 - **Modeled:** extending hopper on racks latched out at enable; dye rotor (ring of FUEL that orbits) feeding the center column; turret on teal lattice beams; copper flywheel; hood; camera; capacity 85 (heaped net above that blocks the trench).
-- **Assumed:** turret travel ±200° (not published); rotor speeds; BPS 14; shooter exact geometry. No climber (none documented).
+- **Assumed:** turret travel ±200° (not published); rotor speeds; BPS 14; shooter exact geometry; the extension's reach (~12" past the frame, scaled from the CAD render). No climber (none documented).
 
 ### 2. 254 The Cheesy Poofs — Overload (Curie champion)
 - **Sources:** [team254.com/frc/2026](https://www.team254.com/frc/2026/) (spec list + official image), [reveal thread](https://www.chiefdelphi.com/t/team-254-presents-overload/516252), BtB transcript via the dashboard.
@@ -93,7 +93,7 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
 - **Version:** competition robot (not V1 "Desperate Times"). **Sources:** [technical binder + drawing packages](https://www.chiefdelphi.com/t/team-2056-op-robotics-2026-technical-binder-release/525183) ([binder PDF](https://2056.ca/wp-content/uploads/2026/10/OPR26-B-2056-Technical-Binder.pdf)), BtB, binder photos.
 - **Confirmed:** MK5n R1, 25.5" x 29.5"; linear-extending two-roller intake (2" silicone rollers, polycarbonate side arms, 2x1 bash bar); active roller floor (1.5" rollers), 2025 barge net; dual-belt singulator + kicker; turret on an 8" ID bearing, ±185° with an energy chain; 4" Fairlane flywheel (2 x X60), dual 2" stealth kicker; hood 73.5°→39.5° continuously variable on its own motor; intake retract (held) to empty the hopper while shooting.
 - **Modeled:** all of the above; intake carries the white front wall; capacity 62.
-- **Assumed:** turret position on the deck, BPS 12. Binder mentions climber plates but ~0 tower EPA: no climber.
+- **Assumed:** turret position on the deck, BPS 12, intake reach (~11" past the frame, from the binder photos). Binder mentions climber plates but ~0 tower EPA: no climber.
 
 ### 6. 1690 Orbit — KEPLER (Galileo champion)
 - **Sources:** [reveal](https://www.chiefdelphi.com/t/orbit-1690-2026-robot-reveal-kepler/515277), [CAD release](https://www.chiefdelphi.com/t/frc-orbit-1690-2026-robot-cad-release/520673), BtB transcript via the dashboard, reveal/BtB images.
@@ -123,4 +123,4 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
 - **Sources:** [tech binder site](https://logandelaar1.github.io/Tech-Binder/), [Open Alliance thread](https://www.chiefdelphi.com/t/frc-5000-hammerheads-2026-build-thread-open-alliance/507502) ([Icarus 2.0 photo](https://www.chiefdelphi.com/uploads/default/original/4X/9/9/0/990f3c39fdfc36f44c1a0f829fb5b8ed86958621.jpeg)), Fusion CAD + GitHub code.
 - **Confirmed:** MK5n R1; dual compact side intakes with rack-and-pinion deployment (SRPP racks), dead-axle 2" rollers, SRPP hopper walls and sewn half-box fuel nets; coaxial dye rotor in a low bowl (1.3" off the floor) with hook + feed; low "inverted pancake" turret (~3" tall, 18" ring gear, 45:1), hood 6.4°→48°; black top plate, black lattice, red bumpers.
 - **Modeled:** all of the above; the intake on the side of travel deploys; capacity 38 (not published).
-- **Assumed:** turret travel ±200°, launch-angle range, BPS 9. No climber.
+- **Assumed:** turret travel ±200°, launch-angle range, BPS 9, intake reach (~11" past the frame, from the photo). No climber.
