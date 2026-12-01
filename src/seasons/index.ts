@@ -35,6 +35,15 @@ export const SEASONS: SeasonInfo[] = [
     objective: ['Score CORAL on REEF levels L1–L4', 'ALGAE into the PROCESSOR and NET', 'Climb a DEEP or SHALLOW CAGE'],
     load: () => import('./reefscape2025').then((m) => m.reefscape2025),
   },
+  {
+    id: 'rebuilt-2026',
+    year: 2026,
+    name: 'REBUILT',
+    tagline: 'Feed FUEL into your HUB while it is ACTIVE, then climb the TOWER.',
+    colors: ['#ffd21a', '#5b6472'],
+    objective: ['Shoot FUEL into your HUB while it is ACTIVE', 'HUBS alternate by SHIFT after AUTO', 'Climb the TOWER to LEVEL 1–3'],
+    load: () => import('./rebuilt2026').then((m) => m.rebuilt2026),
+  },
 ];
 
 const cache = new Map<string, Promise<SeasonDefinition>>();
