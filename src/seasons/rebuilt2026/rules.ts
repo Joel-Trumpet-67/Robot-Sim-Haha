@@ -1,4 +1,4 @@
-import type { Alliance, AllianceScore, MatchPhase, RobotView, RulesContext, SeasonRules } from '../types';
+import type { Alliance, AllianceScore, MatchPhase, RulesContext, SeasonRules } from '../types';
 import * as C from './constants';
 import { hubLights } from './field';
 
