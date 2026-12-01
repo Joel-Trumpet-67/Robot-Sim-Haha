@@ -5,18 +5,7 @@ import { buildRebuiltField, bumpLanes } from './field';
 import { RebuiltMechanisms, type RebuiltMech } from './mechanisms';
 import { FUEL } from './pieces';
 import { RebuiltRules } from './rules';
-import { bearmetal2046 } from './robots/bearmetal2046';
-import { hightide4414 } from './robots/hightide4414';
-import { holycows1538 } from './robots/holycows1538';
-import { kepler1690 } from './robots/kepler1690';
-import { limestone1678 } from './robots/limestone1678';
-import { madtown1323 } from './robots/madtown1323';
-import { nerds4065 } from './robots/nerds4065';
-import { opr2056 } from './robots/opr2056';
-import { poofs254 } from './robots/poofs254';
 import { reblitz2910 } from './robots/reblitz2910';
-import { techhounds868 } from './robots/techhounds868';
-import { valor6800 } from './robots/valor6800';
 
 const L = C.FIELD_LENGTH;
 const W = C.FIELD_WIDTH;
@@ -106,8 +95,8 @@ export const rebuilt2026: SeasonDefinition = {
   poolSize: 48,
   preload: { type: 'fuel', count: 8 },
   createRules: () => new RebuiltRules(),
-  // Championship 2026: Daly winners, Newton finalists, then other Einstein robots.
-  robots: [hightide4414, madtown1323, nerds4065, holycows1538, reblitz2910, bearmetal2046, techhounds868, poofs254, valor6800, kepler1690, limestone1678, opr2056],
+  // The ten 2026 robots of the owner's reference pack (docs/ROBOT_REFERENCES.md).
+  robots: [reblitz2910],
   createMechanisms: (r) => new RebuiltMechanisms(r.mech as RebuiltMech, r.frameLength / 2 + r.bumperThickness + 0.02),
   forAlliance: (p, a) => (a === 'blue' ? p : rotPose(p)),
   autos,

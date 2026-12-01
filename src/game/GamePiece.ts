@@ -76,6 +76,11 @@ export class GamePiece {
   held = false;
   /** Fixed in place on a scoring structure (e.g. CORAL on a BRANCH). */
   pinned = false;
+  /**
+   * Inside a robot's mechanism (intake path, hopper, feeder): physics is off and the robot moves
+   * the piece continuously through its mechanism, drawing it at `carryPos` every frame.
+   */
+  carried = false;
   /** Free-form tag for season rules (e.g. which branch a CORAL is on). */
   tag: string | null = null;
   private ghost = 0;
@@ -85,6 +90,7 @@ export class GamePiece {
   private readonly prevQuat = new THREE.Quaternion();
   private readonly currPos = new THREE.Vector3();
   private readonly currQuat = new THREE.Quaternion();
+  private readonly carryPos = new THREE.Vector3();
   private static readonly tmpM = new THREE.Matrix4();
   private static readonly tmpP = new THREE.Vector3();
   private static readonly tmpQ = new THREE.Quaternion();
@@ -149,6 +155,7 @@ export class GamePiece {
   deactivate() {
     this.unpin();
     this.active = false;
+    this.carried = false;
     this.collider.setCollisionGroups(NONE);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
@@ -158,11 +165,34 @@ export class GamePiece {
     this.setVisible(false);
   }
 
+  /**
+   * Take the piece into a robot mechanism: no physics, still drawn. The robot then moves it
+   * along its intake/hopper/feeder paths with `setCarryPosition` and finally `launch`es it.
+   */
+  carry() {
+    this.unpin();
+    this.active = false;
+    this.held = true;
+    this.carried = true;
+    this.tag = null;
+    this.collider.setCollisionGroups(NONE);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
+    this.body.setEnabled(false);
+    this.setVisible(true);
+  }
+
+  /** World position where a carried piece is drawn (set by its robot every frame). */
+  setCarryPosition(p: THREE.Vector3) {
+    this.carryPos.copy(p);
+  }
+
   /** Put the piece into play at a world position with a world velocity. */
   launch(pos: THREE.Vector3, vel: THREE.Vector3, ghostSeconds = 0.3, spin = 0, rotation?: THREE.Quaternion) {
     this.unpin();
     this.active = true;
     this.held = false;
+    this.carried = false;
     this.tag = null;
     this.body.setEnabled(true);
     this.setVisible(true);
@@ -208,6 +238,7 @@ export class GamePiece {
     this.unpin();
     this.active = true;
     this.held = false;
+    this.carried = false;
     this.tag = null;
     this.body.setEnabled(true);
     this.setVisible(true);
@@ -254,9 +285,9 @@ export class GamePiece {
   }
 
   syncVisual(alpha: number) {
-    if (!this.active) return;
-    const p = GamePiece.tmpP.lerpVectors(this.prevPos, this.currPos, alpha);
-    const q = GamePiece.tmpQ.slerpQuaternions(this.prevQuat, this.currQuat, alpha);
+    if (!this.active && !this.carried) return;
+    const p = this.carried ? this.carryPos : GamePiece.tmpP.lerpVectors(this.prevPos, this.currPos, alpha);
+    const q = this.carried ? this.currQuat : GamePiece.tmpQ.slerpQuaternions(this.prevQuat, this.currQuat, alpha);
     if (this.visual instanceof THREE.Object3D) {
       this.visual.position.copy(p);
       this.visual.quaternion.copy(q);

@@ -25,6 +25,7 @@ export class RobotModel {
   private readonly pivots = new Map<string, { obj: THREE.Object3D; axis: 'x' | 'y' | 'z'; sign: number; offset: number }>();
   private readonly slides = new Map<string, Slide[]>();
   private readonly held = new Map<string, THREE.Object3D[]>();
+  private readonly drivers = new Map<string, ((v: number) => void)[]>();
 
   constructor() {
     this.root.name = 'robot';
@@ -60,6 +61,24 @@ export class RobotModel {
     if (!this.held.has(type)) this.held.set(type, []);
     this.held.get(type)!.push(obj);
     obj.visible = false;
+  }
+
+  /**
+   * Named scalar driver for compound motion (four-bar links, a hopper wall riding on an intake,
+   * a lifting floor). The mechanism sets the value; the robot's builder decides what moves.
+   */
+  addDriver(name: string, fn: (v: number) => void) {
+    if (!this.drivers.has(name)) this.drivers.set(name, []);
+    this.drivers.get(name)!.push(fn);
+  }
+
+  drive(name: string, v: number) {
+    const list = this.drivers.get(name);
+    if (list) for (const fn of list) fn(v);
+  }
+
+  hasDriver(name: string) {
+    return this.drivers.has(name);
   }
 
   hasPivot(name: string) {

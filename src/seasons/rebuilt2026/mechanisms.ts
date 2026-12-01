@@ -1,68 +1,148 @@
 import * as THREE from 'three';
-import type { GamePiece } from '../../game/GamePiece';
 import type { DriveAssist, MechanismSystem, MechContext, MechEvent, MechHud, MechInput } from '../../robot/mechanism';
 import { toRobotFrame } from '../../robot/mechanism';
 import type { RobotModel } from '../../robot/RobotModel';
+import { capturePath, rollerGap, touchesRoller, type IntakeSpec } from '../../robot/mech/intake';
+import { aimTurret, arcPoints, Axis, Polyline } from '../../robot/mech/motion';
+import { carried, Feeder, Hopper, type Carried, type HopperSpec, type Transit } from '../../robot/mech/storage';
+import type { Pose2d } from '../types';
 import { clamp, wrapAngle } from '../../util/math';
 import { G } from '../../util/units';
 import * as C from './constants';
 import { hubCenter } from './rules';
 
-/** Per-robot REBUILT capabilities (robot frame: +x forward). */
+/*
+ * REBUILT mechanisms built from the shared mechanism components (src/robot/mech). Every FUEL
+ * stays a real object: it is taken only when it touches a deployed intake roller, rides the
+ * intake path into the hopper, flows to the feeder, travels the feeder lanes to the shooter and
+ * leaves from the shooter's exit as a physics body (so shots can miss, bounce off the rim, ...).
+ * Robot frame: x forward, y up, z right.
+ */
+
+/** Launch-angle range of an adjustable hood (rad above horizontal), or a static hood. */
+export type HoodSpec = { min: number; max: number; rate: number; stow?: number } | { fixed: number };
+
+/** Wide drum ("dumper") shooter without a turret: the robot turns to aim. */
+export interface DrumShooter {
+  kind: 'drum';
+  /** Firing direction in the robot frame: 0 = out the front (+x), π = out the back. */
+  yaw: number;
+  /** Drum axis (x, y), radius. Balls wrap over the drum under the hood. */
+  drum: [number, number];
+  drumR: number;
+  /** Ball path (robot x, y; lane z added) from the hopper feed point up to the drum. */
+  feedIn: [number, number][];
+}
+
+/** Single-stream shooter on a turret. */
+export interface TurretShooter {
+  kind: 'turret';
+  /** Turret axis (x, z), home yaw (robot frame, 0 = forward), travel limits about home, speed. */
+  turret: { x: number; z: number; home: number; min: number; max: number; rate: number };
+  /** Shooter wheel center from the turret axis: distance along the turret yaw, height. */
+  wheel: [number, number];
+  wheelR: number;
+  /** Ball path (robot x, y, z) from the hopper feed point to the bottom of the turret column. */
+  feedIn: [number, number, number][];
+  /** Height where the ball reaches the top of the turret column. */
+  columnTop: number;
+}
+
+export interface ShooterBase {
+  hood: HoodSpec;
+  /** Ball exit speed limit (m/s), flywheel spin-up time (s), max shooting distance (m). */
+  maxSpeed: number;
+  spinUp: number;
+  range: number;
+}
+
+export type ShooterSpec = (DrumShooter | TurretShooter) & ShooterBase;
+
+/** Per-robot REBUILT mechanisms (all geometry in the robot frame, meters/radians). */
 export interface RebuiltMech {
-  intake: { xMin: number; xMax: number; halfWidth: number };
-  capacity: number;
-  /** FUEL swallowed per second while intaking. */
-  intakeRate: number;
-  shooter: {
-    mount: 'turret' | 'fixed';
-    /** Shooter direction in the robot frame (0 = forward). */
-    yaw: number;
-    /** Exit point: forward offset (m) and height (m). */
-    x: number;
-    h: number;
-    maxSpeed: number;
-    /** FUEL per second. */
-    rate: number;
-    range: number;
-    turretRate?: number;
-  };
-  /** Highest TOWER level (0 = none). */
+  intakes: IntakeSpec[];
+  hopper: HopperSpec;
+  /** Balls side by side through the feeder, lateral spacing, total feed rate (balls/s). */
+  feeder: { lanes: number; laneSpacing: number; bps: number };
+  shooter: ShooterSpec;
+  /** Dye rotor / spindexer spin (rad/s) idle and while feeding. */
+  rotor?: { idle: number; feed: number };
+  /** Hopper expansion released by the first intake deploy and latched (seconds to deploy). */
+  expand?: number;
+  /** Intake retracts while shooting to push the last FUEL into the shooter (and lifts a linked floor). */
+  retractToShoot?: boolean;
+  /** Highest TOWER level (0 = no climber) and seconds per level. */
   climb: number;
-  /** Seconds per level climbed. */
   climbTime: number;
 }
 
 const LIFT = [0, 0.16, 0.66, 1.13];
-const ANGLES = [1.15, 1.05, 1.25, 0.95, 1.35];
+/** Preferred launch angles (steep first: clears the HUB rim and drops in). */
+const SCORE_ANGLES = [1.16, 1.08, 1.24, 1.0, 1.3, 0.92, 1.36, 0.84, 0.76];
+const PASS_ANGLES = [0.8, 0.72, 0.9, 0.62, 1.0, 1.1];
 
 function speedForAngle(d: number, rise: number, ang: number) {
-  const c2 = Math.cos(ang) ** 2;
-  const den = 2 * c2 * (d * Math.tan(ang) - rise);
+  const den = 2 * Math.cos(ang) ** 2 * (d * Math.tan(ang) - rise);
   return den > 0 ? Math.sqrt((G * d * d) / den) : null;
 }
 
+interface Aim {
+  /** Muzzle direction (field heading), launch angle, muzzle speed. */
+  yaw: number;
+  elev: number;
+  speed: number;
+}
+
 export class RebuiltMechanisms implements MechanismSystem {
-  hopper: GamePiece[] = [];
-  turret: number;
   readonly assist: DriveAssist = { heading: null, target: null };
-  private intakeAcc = 0;
-  private fireAcc = 0;
-  private flywheel = 0;
+  readonly hopper: Hopper;
+  readonly feeder: Feeder;
+  /** Intake deploy fractions (0 stowed … 1 deployed). */
+  readonly deploy: Axis[];
+  readonly turret: Axis | null;
+  readonly hood: Axis | null;
+  /** Flywheel surface speed as ball exit speed (m/s). */
+  readonly flywheel: Axis;
+  readonly expandAxis: Axis;
+  /** FUEL riding the intake rollers into the robot. */
+  readonly transits: Transit[] = [];
+  /** Diagnostics for tests: distance from ball center to roller axis at each capture, longest per-step move of a carried ball. */
+  readonly stats = { captures: 0, maxCaptureGap: 0, maxStep: 0, shots: 0, exitErr: 0 };
+  private readonly holdT: number[];
+  private latched: boolean[];
+  private activeIntake = 0;
+  private rotorAngle = 0;
+  private rotorSpeed = 0;
+  private feeding = false;
   private intaking = false;
+  private evCd = 0;
+  private shotCd = 0;
+  private failCd = 0;
+  private action = '';
   private climbTarget = 0;
   private climbLift = 0;
   private climbing = false;
   hanging = 0;
-  private failCd = 0;
-  private action = '';
+  private passing = false;
+  private readonly values: Record<string, number> = {};
   private readonly tmp = new THREE.Vector3();
+  private readonly tmp2 = new THREE.Vector3();
 
   constructor(
     readonly cfg: RebuiltMech,
     private readonly standoff: number,
   ) {
-    this.turret = cfg.shooter.yaw;
+    this.hopper = new Hopper(cfg.hopper, C.FUEL_R);
+    const gap = 2 * C.FUEL_R + 0.01;
+    this.feeder = new Feeder(cfg.feeder.lanes, gap, (cfg.feeder.bps / cfg.feeder.lanes) * gap, 0.09);
+    this.deploy = cfg.intakes.map((s) => new Axis(0, 1, 1 / s.deployTime, 6 / s.deployTime));
+    this.holdT = cfg.intakes.map(() => 0);
+    this.latched = cfg.intakes.map(() => false);
+    const sh = cfg.shooter;
+    this.turret = sh.kind === 'turret' ? new Axis(sh.turret.home + sh.turret.min, sh.turret.home + sh.turret.max, sh.turret.rate, sh.turret.rate * 6, sh.turret.home) : null;
+    this.hood = 'fixed' in sh.hood ? null : new Axis(sh.hood.min, sh.hood.max, sh.hood.rate, sh.hood.rate * 8, sh.hood.stow ?? sh.hood.min);
+    this.flywheel = new Axis(0, sh.maxSpeed, sh.maxSpeed / sh.spinUp, (sh.maxSpeed / sh.spinUp) * 4, 0);
+    this.expandAxis = new Axis(0, 1, 1 / (cfg.expand ?? 1), 8 / (cfg.expand ?? 1), cfg.expand ? 0 : 1);
   }
 
   get driveLocked() {
@@ -77,26 +157,199 @@ export class RebuiltMechanisms implements MechanismSystem {
   get climbLevel() {
     return this.hanging > 0 ? `L${this.hanging}` : null;
   }
+  /** FUEL inside the robot (intake path + hopper + feeder). */
+  get stored() {
+    return this.transits.length + this.hopper.count + this.feeder.items.length;
+  }
+  /** FUEL the robot can hold: hopper slots plus one staged ball per feeder lane. */
+  get capacity() {
+    return Math.min(this.cfg.hopper.capacity, this.hopper.slots.length + this.cfg.feeder.lanes);
+  }
+  get hoodAngle() {
+    const h = this.cfg.shooter.hood;
+    return this.hood ? this.hood.pos : 'fixed' in h ? h.fixed : 0;
+  }
+  get shooterYaw() {
+    const sh = this.cfg.shooter;
+    return this.turret ? this.turret.pos : sh.kind === 'drum' ? sh.yaw : 0;
+  }
+
+  private *all(): Generator<Carried> {
+    for (const t of this.transits) yield t.c;
+    for (const c of this.hopper.items) yield c;
+    for (const t of this.feeder.items) yield t.c;
+  }
 
   reset() {
-    for (const p of this.hopper) p.held = false;
-    this.hopper = [];
-    this.turret = this.cfg.shooter.yaw;
+    for (const c of this.all()) {
+      c.piece.held = false;
+      c.piece.deactivate();
+    }
+    this.transits.length = 0;
+    this.hopper.clear();
+    this.feeder.clear();
+    this.deploy.forEach((a) => a.reset(0));
+    this.holdT.fill(0);
+    this.latched = this.cfg.intakes.map(() => false);
+    if (this.turret) this.turret.reset((this.cfg.shooter as TurretShooter).turret.home);
+    const h = this.cfg.shooter.hood;
+    if (this.hood && !('fixed' in h)) this.hood.reset(h.stow ?? h.min);
+    this.flywheel.reset(0);
+    this.expandAxis.reset(this.cfg.expand ? 0 : 1);
+    this.rotorAngle = this.rotorSpeed = 0;
     this.climbing = false;
     this.climbLift = 0;
     this.hanging = 0;
     this.climbTarget = 0;
-    this.flywheel = 0;
     this.assist.heading = this.assist.target = null;
+    this.feeding = this.intaking = false;
+    this.updateLayout();
   }
 
-  preload(piece: GamePiece) {
-    if (this.hopper.length >= this.cfg.capacity) return false;
-    piece.deactivate();
-    piece.held = true;
-    this.hopper.push(piece);
+  preload(piece: import('../../game/GamePiece').GamePiece) {
+    if (this.stored >= this.capacity || this.hopper.full) return false;
+    piece.carry();
+    this.updateLayout();
+    const c = carried(piece, this.hopper.slotPos(this.hopper.count));
+    this.hopper.add(c);
     return true;
   }
+
+  private updateLayout() {
+    this.cfg.intakes.forEach((_, i) => (this.values[`intake${i}`] = this.deploy[i].pos));
+    this.values.expand = this.expandAxis.pos;
+    // A floor linked to the intake rises as the intake stows (254's "trash compactor").
+    this.values.lift = 1 - (this.deploy[0]?.pos ?? 0);
+    this.hopper.layout(this.values, this.rotorAngle);
+  }
+
+  /** Robot-frame point → field point (h above the carpet). */
+  private toField(pose: Pose2d, p: THREE.Vector3) {
+    const c = Math.cos(pose.heading);
+    const s = Math.sin(pose.heading);
+    const lx = p.x;
+    const ly = -p.z;
+    return { x: pose.x + lx * c - ly * s, y: pose.y + lx * s + ly * c, h: p.y + this.climbLift };
+  }
+
+  // ---- Shooter geometry -----------------------------------------------------------------------
+
+  /** Robot-frame ball exit point (lane center) for the current turret yaw and hood angle. */
+  exitPoint(lane = -1, out = new THREE.Vector3()) {
+    const pts = this.shooterArc(lane < 0 ? (this.cfg.feeder.lanes - 1) / 2 : lane);
+    return out.copy(pts[pts.length - 1]);
+  }
+
+  private laneZ(lane: number) {
+    return (lane - (this.cfg.feeder.lanes - 1) / 2) * this.cfg.feeder.laneSpacing;
+  }
+
+  /** Ball path around the drum / shooter wheel, from its entry to the exit. */
+  private shooterArc(lane: number): THREE.Vector3[] {
+    const sh = this.cfg.shooter;
+    const elev = this.hoodAngle;
+    const rr = (sh.kind === 'drum' ? sh.drumR : sh.wheelR) + C.FUEL_R;
+    let cx: number, cy: number, cz: number, ux: number, uz: number;
+    if (sh.kind === 'drum') {
+      [cx, cy] = sh.drum;
+      cz = this.laneZ(lane);
+      ux = Math.cos(sh.yaw);
+      uz = -Math.sin(sh.yaw);
+    } else {
+      const yaw = this.turret!.pos;
+      ux = Math.cos(yaw);
+      uz = -Math.sin(yaw);
+      cx = sh.turret.x + ux * sh.wheel[0];
+      cy = sh.wheel[1];
+      cz = sh.turret.z + uz * sh.wheel[0];
+    }
+    // The ball wraps clockwise over the wheel (in the firing plane) and leaves tangent to it.
+    const a1 = Math.PI / 2 + elev;
+    return arcPoints(0, cy, 0, rr, Math.PI * 1.25, a1, 6).map((p) => {
+      const u = p.x;
+      return new THREE.Vector3(cx + ux * u, p.y, cz + uz * u);
+    });
+  }
+
+  private feedPath(start: THREE.Vector3, lane: number): Polyline {
+    const sh = this.cfg.shooter;
+    const pts = [start];
+    if (sh.kind === 'drum') {
+      const z = this.laneZ(lane);
+      for (const [x, y] of sh.feedIn) pts.push(new THREE.Vector3(x, y, z));
+    } else {
+      for (const [x, y, z] of sh.feedIn) pts.push(new THREE.Vector3(x, y, z));
+      pts.push(new THREE.Vector3(sh.turret.x, sh.columnTop, sh.turret.z));
+    }
+    pts.push(...this.shooterArc(lane));
+    return new Polyline(pts);
+  }
+
+  /** Launch solution for the current exit point toward the target, compensating robot motion. */
+  private solve(ctx: MechContext, tgt: { x: number; y: number; h: number }, pass: boolean): Aim | null {
+    const sh = this.cfg.shooter;
+    const E = this.toField(ctx.pose, this.exitPoint(-1, this.tmp));
+    const dx = tgt.x - E.x;
+    const dy = tgt.y - E.y;
+    const d = Math.hypot(dx, dy);
+    const rise = tgt.h - E.h;
+    const dirx = dx / d;
+    const diry = dy / d;
+    // Shoot-on-the-move: compensate the robot's translation. (Its own rotation is not fed back
+    // into the aim — that would fight the heading controller; the launch still inherits it.)
+    const vx = ctx.velocity.x;
+    const vy = ctx.velocity.y;
+    const fixed = 'fixed' in sh.hood ? sh.hood.fixed : null;
+    const range = 'fixed' in sh.hood ? null : sh.hood;
+    const cands = fixed !== null ? [fixed] : (pass ? PASS_ANGLES : SCORE_ANGLES).filter((a) => a >= range!.min - 1e-6 && a <= range!.max + 1e-6);
+    if (range && !cands.length) cands.push(pass ? range.min : (range.min + range.max) / 2);
+    let best: Aim | null = null;
+    for (const ang of cands) {
+      const s = speedForAngle(d, rise, ang);
+      if (!s) continue;
+      if (!pass) {
+        // Clear the near rim and come down into the opening.
+        const vh = s * Math.cos(ang);
+        const t = Math.max(0.05, d - C.HUB_OPEN_R) / vh;
+        const hRim = E.h + s * Math.sin(ang) * t - 0.5 * G * t * t;
+        const apexX = (s * s * Math.sin(2 * ang)) / (2 * G);
+        if (hRim < C.HUB_OPEN_H + C.FUEL_R + 0.03 || apexX > d - 0.1) continue;
+      }
+      // Muzzle velocity = required ground velocity − robot velocity.
+      const mx = s * Math.cos(ang) * dirx - vx;
+      const my = s * Math.cos(ang) * diry - vy;
+      const mz = s * Math.sin(ang);
+      const mh = Math.hypot(mx, my);
+      const aim = { yaw: Math.atan2(my, mx), elev: Math.atan2(mz, mh), speed: Math.hypot(mh, mz) };
+      if (aim.speed > sh.maxSpeed) continue;
+      if (range && (aim.elev < range.min - 0.01 || aim.elev > range.max + 0.01)) continue;
+      if (fixed !== null && Math.abs(aim.elev - fixed) > 0.035) {
+        best = best ?? { ...aim, elev: fixed };
+        continue;
+      }
+      return aim;
+    }
+    return best;
+  }
+
+  private launch(t: Transit, path: Polyline, ctx: MechContext) {
+    const local = path.pts[path.pts.length - 1];
+    const E = this.toField(ctx.pose, local);
+    const yawField = ctx.pose.heading + this.shooterYaw + (Math.random() - 0.5) * 0.012;
+    const elev = this.hoodAngle + (Math.random() - 0.5) * 0.01;
+    const speed = this.flywheel.pos * (1 + (Math.random() - 0.5) * 0.024);
+    const rx = E.x - ctx.pose.x;
+    const ry = E.y - ctx.pose.y;
+    const vx = speed * Math.cos(elev) * Math.cos(yawField) + ctx.velocity.x - ctx.velocity.omega * ry;
+    const vy = speed * Math.cos(elev) * Math.sin(yawField) + ctx.velocity.y + ctx.velocity.omega * rx;
+    const vz = speed * Math.sin(elev);
+    const p = t.c.piece;
+    p.held = false;
+    p.launch(ctx.frame.toWorld(E.x, E.y, E.h, this.tmp2).clone(), new THREE.Vector3(vx, vz, -vy), 0.3);
+    this.stats.shots++;
+  }
+
+  // ---- Step -------------------------------------------------------------------------------------
 
   update(dt: number, input: MechInput, ctx: MechContext): MechEvent[] {
     const ev: MechEvent[] = [];
@@ -105,6 +358,8 @@ export class RebuiltMechanisms implements MechanismSystem {
     const pose = ctx.pose;
     const en = ctx.enabled;
     this.failCd = Math.max(0, this.failCd - dt);
+    this.evCd = Math.max(0, this.evCd - dt);
+    this.shotCd = Math.max(0, this.shotCd - dt);
     const fail = (label: string) => {
       this.action = label;
       if (this.failCd <= 0) {
@@ -114,6 +369,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     };
     this.assist.heading = this.assist.target = null;
     this.action = '';
+    for (const c of this.all()) c.prev.copy(c.pos);
 
     // ---- TOWER climb ---------------------------------------------------------------------
     const climbPoint = a === 'blue' ? { x: C.RUNG_X + this.standoff, y: C.TOWER_Y } : { x: C.FIELD_LENGTH - C.RUNG_X - this.standoff, y: C.FIELD_WIDTH - C.TOWER_Y };
@@ -122,7 +378,7 @@ export class RebuiltMechanisms implements MechanismSystem {
         this.climbing = false;
         this.hanging = 0;
         this.climbTarget = 0;
-      } else if (!cfg.climb) fail('This robot does not climb');
+      } else if (!cfg.climb) fail('This robot has no climber');
       else if (Math.hypot(pose.x - climbPoint.x, pose.y - climbPoint.y) > 0.7) fail('Back up to your TOWER rungs to climb');
       else {
         this.climbTarget = Math.min(cfg.climb, clamp(input.level, 1, 3));
@@ -130,7 +386,8 @@ export class RebuiltMechanisms implements MechanismSystem {
         ev.push({ type: 'climb-start' });
       }
     }
-    if (this.climbing || this.hanging > 0 || this.climbLift > 0) {
+    const climbBusy = this.climbing || this.hanging > 0 || this.climbLift > 0;
+    if (climbBusy) {
       const target = this.climbing || this.hanging > 0 ? LIFT[this.climbTarget] : 0;
       const rate = LIFT[3] / (3 * cfg.climbTime);
       this.climbLift += clamp(target - this.climbLift, -rate * dt * 2, rate * dt);
@@ -140,114 +397,195 @@ export class RebuiltMechanisms implements MechanismSystem {
         ev.push({ type: 'climbed', label: `TOWER LEVEL ${this.hanging}!` });
       }
       this.action = this.hanging ? `Hanging on LEVEL ${this.hanging} · L to drop` : this.climbing ? `Climbing to LEVEL ${this.climbTarget}…` : 'Lowering…';
-      return ev;
     }
 
-    // ---- Intake --------------------------------------------------------------------------
-    this.intaking = en && input.intake && this.hopper.length < cfg.capacity;
-    if (this.intaking) {
-      this.intakeAcc = Math.min(3, this.intakeAcc + cfg.intakeRate * dt);
-      const ic = cfg.intake;
-      for (const p of ctx.pieces) {
-        if (this.intakeAcc < 1 || this.hopper.length >= cfg.capacity) break;
-        if (!p.active || p.type.id !== 'fuel') continue;
-        const f = p.fieldPos();
-        if (f.h > 0.3 || Math.abs(f.x - pose.x) > 1 || Math.abs(f.y - pose.y) > 1) continue;
-        const r = toRobotFrame(pose, f.x, f.y);
-        if (r.x >= ic.xMin && r.x <= ic.xMax && Math.abs(r.y) <= ic.halfWidth) {
-          p.deactivate();
-          p.held = true;
-          this.hopper.push(p);
-          this.intakeAcc -= 1;
-          if (this.hopper.length % 4 === 1) ev.push({ type: 'intake' });
+    // ---- Intakes: deploy, contact, capture ------------------------------------------------
+    const wantIntake = en && input.intake && !climbBusy;
+    if (cfg.intakes.length > 1) {
+      // Dual intakes: run the one facing the direction of travel.
+      const c = Math.cos(pose.heading);
+      const s = Math.sin(pose.heading);
+      const vfwd = ctx.velocity.x * c + ctx.velocity.y * s;
+      if (Math.abs(vfwd) > 0.25) this.activeIntake = cfg.intakes.findIndex((sp) => sp.side === (vfwd > 0 ? 1 : -1));
+      if (this.activeIntake < 0) this.activeIntake = 0;
+    }
+    const wantShoot = en && (input.score || input.alt) && this.stored > 0 && !climbBusy;
+    cfg.intakes.forEach((spec, i) => {
+      const ax = this.deploy[i];
+      const mine = i === this.activeIntake;
+      if (spec.latch && en && !climbBusy) this.latched[i] = true;
+      if (wantIntake && mine) this.holdT[i] = spec.holdTime ?? 0.35;
+      else this.holdT[i] = Math.max(0, this.holdT[i] - dt);
+      let want = this.latched[i] || this.holdT[i] > 0 ? 1 : 0;
+      if (cfg.retractToShoot && wantShoot && !wantIntake && !spec.latch) want = 0;
+      if (climbBusy) want = 0;
+      ax.set(want);
+      ax.step(dt);
+    });
+    if (cfg.expand && this.deploy.some((d) => d.pos > 0.3)) this.expandAxis.set(1);
+    this.expandAxis.step(dt);
+    this.intaking = wantIntake;
+    const room = this.capacity - this.stored;
+    if (wantIntake && room > 0) {
+      const spec = cfg.intakes[this.activeIntake];
+      const u = this.deploy[this.activeIntake].pos;
+      if (u > 0.88) {
+        let taken = 0;
+        for (const p of ctx.pieces) {
+          if (taken >= room) break;
+          if (!p.active || p.pinned || p.type.id !== 'fuel') continue;
+          const f = p.fieldPos();
+          if (Math.abs(f.x - pose.x) > 1.3 || Math.abs(f.y - pose.y) > 1.3 || f.h > 0.9) continue;
+          const r = toRobotFrame(pose, f.x, f.y);
+          const local = this.tmp.set(r.x, f.h - this.climbLift, -r.y);
+          if (!touchesRoller(spec, u, local, C.FUEL_R)) continue;
+          // Record how far the ball was from the roller surface when taken (it must be touching).
+          this.stats.maxCaptureGap = Math.max(this.stats.maxCaptureGap, rollerGap(spec, u, local, C.FUEL_R));
+          this.stats.captures++;
+          const pts = capturePath(spec, u, local, C.FUEL_R);
+          p.carry();
+          const c = carried(p, local);
+          this.transits.push({ c, s: 0, lane: 0, start: local.clone(), path: new Polyline(pts) });
+          taken++;
+        }
+        if (taken && this.evCd <= 0) {
+          ev.push({ type: 'intake' });
+          this.evCd = 0.25;
         }
       }
-      this.action = `Intaking FUEL · ${this.hopper.length}/${cfg.capacity}`;
-    } else this.intakeAcc = 0;
+    }
 
-    // ---- Shoot / pass ----------------------------------------------------------------------
+    // Balls riding the intake rollers into the hopper.
+    for (let i = 0; i < this.transits.length; i++) {
+      const t = this.transits[i];
+      const spec = cfg.intakes[this.activeIntake] ?? cfg.intakes[0];
+      t.s += spec.speed * dt;
+      t.path!.at(t.s, t.c.pos);
+      if (t.s >= t.path!.length) {
+        this.hopper.add(t.c);
+        this.transits.splice(i, 1);
+        i--;
+      }
+    }
+
+    // ---- Shooter ------------------------------------------------------------------------
+    this.passing = wantShoot && input.alt && !input.score;
     const sh = cfg.shooter;
-    const shooting = en && (input.score || input.alt) && this.hopper.length > 0;
-    if (shooting) {
-      const pass = input.alt && !input.score;
+    let ready = false;
+    if (wantShoot) {
       const hc = hubCenter(a);
       const inZone = a === 'blue' ? pose.x < C.ALLIANCE_ZONE : pose.x > C.FIELD_LENGTH - C.ALLIANCE_ZONE;
-      const target = pass ? { x: a === 'blue' ? 2.2 : C.FIELD_LENGTH - 2.2, y: C.CENTER_Y + 1.2, h: 0.3 } : { x: hc.x, y: hc.y, h: C.HUB_OPEN_H + 0.12 };
-      const travel = Math.atan2(target.y - pose.y, target.x - pose.x);
-      if (!pass && !inZone) fail('Shoot from inside your ALLIANCE ZONE');
-      else if (!pass && Math.hypot(target.x - pose.x, target.y - pose.y) > sh.range) fail('Out of range: get closer to your HUB');
+      const tgt = this.passing ? { x: a === 'blue' ? 2.2 : C.FIELD_LENGTH - 2.2, y: a === 'blue' ? C.CENTER_Y + 1.2 : C.CENTER_Y - 1.2, h: 0.3 } : { x: hc.x, y: hc.y, h: C.HUB_OPEN_H + 0.12 };
+      const dist = Math.hypot(tgt.x - pose.x, tgt.y - pose.y);
+      if (!this.passing && !inZone) fail('Shoot from inside your ALLIANCE ZONE');
+      else if (!this.passing && dist > sh.range) fail('Out of range: get closer to your HUB');
       else {
-        if (sh.mount === 'turret') {
-          const want = wrapAngle(travel - pose.heading);
-          const r = (sh.turretRate ?? 8) * dt;
-          this.turret += clamp(wrapAngle(want - this.turret), -r, r);
-        } else this.assist.heading = wrapAngle(travel - sh.yaw);
-        const aim = wrapAngle(pose.heading + this.turret - travel);
-        this.flywheel = Math.min(1, this.flywheel + dt * 2.5);
-        this.action = pass ? 'Passing FUEL…' : Math.abs(aim) < 0.06 ? `Shooting · ${this.hopper.length} left` : 'Aiming at the HUB…';
-        if (Math.abs(aim) < 0.06 && this.flywheel >= 1) {
-          this.fireAcc += sh.rate * dt;
-          while (this.fireAcc >= 1 && this.hopper.length) {
-            this.fireAcc -= 1;
-            this.fire(this.hopper.pop()!, ctx, target, pass);
-            ev.push({ type: 'shot', label: pass ? 'PASS' : 'HUB' });
+        const aim = this.solve(ctx, tgt, this.passing);
+        const bearing = Math.atan2(tgt.y - pose.y, tgt.x - pose.x);
+        if (!aim) {
+          // Point the shooter roughly at the target while the solution is out of reach.
+          if (this.turret) aimTurret(this.turret, wrapAngle(bearing - pose.heading));
+          else if (sh.kind === 'drum') this.assist.heading = wrapAngle(bearing - sh.yaw);
+          fail(this.passing ? 'Pass out of reach' : 'No shot from here: move closer or farther');
+        } else {
+          let yawErr: number;
+          if (this.turret) {
+            const reach = aimTurret(this.turret, wrapAngle(aim.yaw - pose.heading));
+            if (!reach) this.assist.heading = wrapAngle(aim.yaw - (sh as TurretShooter).turret.home);
+            yawErr = wrapAngle(pose.heading + this.turret.pos - aim.yaw);
+          } else {
+            const yaw = (sh as DrumShooter).yaw;
+            this.assist.heading = wrapAngle(aim.yaw - yaw);
+            yawErr = wrapAngle(pose.heading + yaw - aim.yaw);
           }
+          if (this.hood) this.hood.set(aim.elev);
+          this.flywheel.set(aim.speed);
+          const tol = this.passing ? 0.08 : Math.max(0.02, Math.atan2(C.HUB_OPEN_R * 0.45, dist));
+          const hoodOk = !this.hood || this.hood.near(0.012);
+          const fixedOk = 'fixed' in sh.hood ? Math.abs(aim.elev - sh.hood.fixed) < 1e-6 : true;
+          ready = Math.abs(yawErr) < tol && hoodOk && Math.abs(this.flywheel.pos - aim.speed) < aim.speed * 0.025 && fixedOk;
+          if ('fixed' in sh.hood && !fixedOk) this.action = 'Fixed hood: stop to shoot';
+          else this.action = ready ? (this.passing ? 'Passing FUEL…' : `Shooting · ${this.stored} left`) : this.passing ? 'Lining up the pass…' : 'Aiming at the HUB…';
         }
       }
     } else {
-      this.fireAcc = 0;
-      this.flywheel = Math.max(0, this.flywheel - dt);
-      if (sh.mount === 'turret') this.turret += clamp(wrapAngle(sh.yaw - this.turret), -4 * dt, 4 * dt);
+      this.flywheel.set(0);
+      if (this.turret) this.turret.set((sh as TurretShooter).turret.home);
+      const h = sh.hood;
+      if (this.hood && !('fixed' in h)) this.hood.set(h.stow ?? h.min);
+    }
+    this.turret?.step(dt);
+    this.hood?.step(dt);
+    this.flywheel.step(dt);
+    this.feeding = ready;
+
+    // ---- Hopper → feeder lanes → shooter exit ----------------------------------------------
+    this.updateLayout();
+    this.hopper.step(dt);
+    for (let lane = 0; lane < cfg.feeder.lanes; lane++) {
+      if (!this.hopper.count) break;
+      // Feed continuously while firing; otherwise stage one ball per lane.
+      if (this.feeder.laneFree(lane) && (ready || this.feeder.inLane(lane) === 0)) this.feeder.add(this.hopper.take()!, lane);
+    }
+    this.feeder.step(
+      dt,
+      ready,
+      (start, lane) => this.feedPath(start, lane),
+      (t, path) => {
+        this.launch(t, path, ctx);
+        if (this.shotCd <= 0) {
+          ev.push({ type: 'shot', label: this.passing ? 'PASS' : 'HUB' });
+          this.shotCd = 0.12;
+        }
+      },
+    );
+
+    // Dye rotor / spindexer
+    if (cfg.rotor) {
+      const want = this.feeding ? cfg.rotor.feed : this.stored ? cfg.rotor.idle : 0;
+      this.rotorSpeed += clamp(want - this.rotorSpeed, -12 * dt, 12 * dt);
+      this.rotorAngle += this.rotorSpeed * dt;
     }
 
-    if (!this.action) this.action = this.hopper.length ? `K: shoot ${this.hopper.length} FUEL into your HUB` : 'Space: intake FUEL';
+    // Track the largest per-step move of a carried ball (continuity check for tests).
+    for (const c of this.all()) this.stats.maxStep = Math.max(this.stats.maxStep, c.pos.distanceTo(c.prev));
+
+    if (!this.action) {
+      if (this.intaking) this.action = this.stored >= this.capacity ? 'Hopper full' : `Intaking FUEL · ${this.stored}/${this.capacity}`;
+      else this.action = this.stored ? `K: shoot ${this.stored} FUEL into your HUB` : 'Space: intake FUEL';
+    }
     return ev;
   }
 
-  private fire(p: GamePiece, ctx: MechContext, target: { x: number; y: number; h: number }, pass: boolean) {
-    const pose = ctx.pose;
-    const sh = this.cfg.shooter;
-    const dir = pose.heading + this.turret;
-    const ex = pose.x + Math.cos(dir) * sh.x;
-    const ey = pose.y + Math.sin(dir) * sh.x;
-    const d = Math.hypot(target.x - ex, target.y - ey);
-    const rise = target.h - sh.h;
-    let v = 0;
-    let ang = 0.8;
-    // Pick an arc that clears the HUB's near rim and is descending over the opening.
-    const wallDist = Math.max(0.15, d - C.HUB_SIZE * 0.62);
-    const clearH = C.HUB_OPEN_H + C.FUEL_R + 0.05;
-    for (const cand of pass ? [0.8] : ANGLES) {
-      const s = speedForAngle(d, rise, cand);
-      if (!s || s > sh.maxSpeed) continue;
-      const apex = (s * s * Math.sin(2 * cand)) / (2 * G);
-      const t = wallDist / (s * Math.cos(cand));
-      const hAtWall = sh.h + s * Math.sin(cand) * t - 0.5 * G * t * t;
-      if (pass || (apex < d && hAtWall > clearH)) {
-        v = s;
-        ang = cand;
-        break;
-      }
-    }
-    if (!v) v = sh.maxSpeed;
-    const spread = 1 + (Math.random() - 0.5) * 0.03;
-    const heading = Math.atan2(target.y - ey, target.x - ex) + (Math.random() - 0.5) * 0.02;
-    const vh = v * spread * Math.cos(ang);
-    p.held = false;
-    p.launch(ctx.frame.toWorld(ex, ey, sh.h, this.tmp).clone(), new THREE.Vector3(vh * Math.cos(heading), v * spread * Math.sin(ang), -vh * Math.sin(heading)), 0.25);
-  }
-
-  animate(model: RobotModel, dt: number) {
-    model.spin('intake', this.intaking ? 45 : 0, dt);
-    model.spin('flywheel', this.flywheel * 320, dt);
-    model.spin('indexer', this.flywheel > 0.5 ? 30 : 0, dt);
-    model.setPivot('turret', wrapAngle(this.turret - this.cfg.shooter.yaw));
-    model.setPivot('intake', this.intaking ? 0 : 1);
+  animate(model: RobotModel, dt: number, alpha = 1) {
+    const cfg = this.cfg;
+    cfg.intakes.forEach((_, i) => model.drive(`intake${i}`, this.deploy[i].pos));
+    model.drive('expand', this.expandAxis.pos);
+    model.drive('lift', this.values.lift ?? 0);
+    const sh = cfg.shooter;
+    if (this.turret) model.drive('turret', this.turret.pos);
+    const h = sh.hood;
+    if (!('fixed' in h)) model.drive('hood', (this.hoodAngle - h.min) / (h.max - h.min));
+    model.drive('rotor', this.rotorAngle);
+    model.spin('intake', this.intaking ? 42 : 0, dt);
+    model.spin('floor', this.feeding || this.intaking ? 26 : this.stored ? 3 : 0, dt);
+    model.spin('feeder', this.feeding ? 34 : 0, dt);
+    model.spin('flywheel', this.flywheel.pos * 30, dt);
+    model.spin('drum', this.flywheel.pos * 22, dt);
+    model.spin('hoodRoller', -this.flywheel.pos * 30, dt);
     model.setSlide('climber', clamp(this.climbLift / 0.7, 0, 1));
-    model.showHeld('fuel', Math.ceil((this.hopper.length / this.cfg.capacity) * 24));
+    // Carried FUEL follows the robot: robot-frame positions → world through the model's transform.
+    model.root.updateMatrixWorld(true);
+    const m = model.root.matrixWorld;
+    for (const c of this.all()) {
+      this.tmp.lerpVectors(c.prev, c.pos, alpha).applyMatrix4(m);
+      c.piece.setCarryPosition(this.tmp);
+    }
   }
 
   hud(): MechHud {
-    return { held: this.hopper.map(() => ({ label: 'FUEL', color: '#ffd21a' })), capacity: this.cfg.capacity, action: this.action };
+    const n = this.stored;
+    return { held: Array.from({ length: n }, () => ({ label: 'FUEL', color: '#ffd21a' })), capacity: this.capacity, action: this.action };
   }
 }
+

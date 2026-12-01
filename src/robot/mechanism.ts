@@ -89,7 +89,8 @@ export interface MechanismSystem {
   /** Endgame state for the rules (e.g. 'onstage', 'deep', 'L3'), or null. */
   readonly climbLevel: string | null;
   update(dt: number, input: MechInput, ctx: MechContext): MechEvent[];
-  animate(model: RobotModel, dt: number): void;
+  /** Pose the model (and any pieces carried inside it) for rendering; `alpha` interpolates physics steps. */
+  animate(model: RobotModel, dt: number, alpha?: number): void;
   hud(): MechHud;
   /** Reset to the start-of-match state (preload handled by the caller). */
   reset(): void;

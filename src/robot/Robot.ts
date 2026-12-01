@@ -168,7 +168,7 @@ export class Robot {
     this.model.root.position.lerpVectors(this.prevPos, this.currPos, alpha);
     this.model.root.quaternion.slerpQuaternions(this.prevQuat, this.currQuat, alpha);
     this.model.updateWheels(this.drivetrain.wheels);
-    this.mech.animate(this.model, dt);
+    this.mech.animate(this.model, dt, alpha);
   }
 
   /** Planar pose in field coordinates. */
