@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import type { DriveAssist, MechanismSystem, MechContext, MechEvent, MechHud, MechInput } from '../../robot/mechanism';
+import type { ContactBar, DriveAssist, MechanismSystem, MechContext, MechEvent, MechHud, MechInput } from '../../robot/mechanism';
 import { toRobotFrame } from '../../robot/mechanism';
 import type { RobotModel } from '../../robot/RobotModel';
-import { capturePath, rollerGap, touchesRoller, type IntakeSpec } from '../../robot/mech/intake';
+import { capturePath, rollerAt, rollerGap, touchesRoller, type IntakeSpec } from '../../robot/mech/intake';
 import { aimTurret, arcPoints, Axis, Polyline } from '../../robot/mech/motion';
 import { carried, Feeder, Hopper, type Carried, type HopperSpec, type Transit } from '../../robot/mech/storage';
 import type { Pose2d } from '../types';
@@ -166,6 +166,17 @@ export class RebuiltMechanisms implements MechanismSystem {
   }
   get extraHeight() {
     return Math.max(0, this.heapTop + 0.01 - this.height);
+  }
+  /** Deployed intake rollers push FUEL physically (and take it on contact while running). */
+  readonly contacts: ContactBar[] = [];
+  private updateContacts() {
+    this.cfg.intakes.forEach((spec, i) => {
+      // The deployed roller, pushing at the FUEL's equator so a ball is shoved along rather than
+      // pressed into the carpet. Active once the intake is (nearly) all the way out.
+      const [rx, ry] = rollerAt(spec, 1);
+      const c = (this.contacts[i] ??= { x: spec.side * rx, y: Math.min(ry, C.FUEL_R), z: 0, halfLength: spec.width / 2 - spec.rollerR, r: spec.rollerR, on: false });
+      c.on = this.deploy[i].pos > 0.92 && this.climbLift < 0.01;
+    });
   }
   /** FUEL inside the robot (intake path + hopper + feeder). */
   get stored() {
@@ -441,6 +452,7 @@ export class RebuiltMechanisms implements MechanismSystem {
       ax.set(want);
       ax.step(dt);
     });
+    this.updateContacts();
     if (cfg.expand && this.deploy.some((d) => d.pos > 0.3)) this.expandAxis.set(1);
     this.expandAxis.step(dt);
     this.intaking = wantIntake;

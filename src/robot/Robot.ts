@@ -24,6 +24,9 @@ export class Robot {
   private kinematic = false;
   private readonly upper: RAPIER.Collider;
   private upperH = 0;
+  /** Piece-only colliders for mechanism contact bars (deployed intake rollers). */
+  private readonly bars: RAPIER.Collider[] = [];
+  private readonly barLocal: THREE.Vector3[] = [];
   private groundY = 0;
   private readonly prevPos = new THREE.Vector3();
   private readonly prevQuat = new THREE.Quaternion();
@@ -123,11 +126,45 @@ export class Robot {
     this.upper.setTranslationWrtParent({ x: 0, y: this.def.bumperTop + h / 2, z: 0 });
   }
 
+  /**
+   * Keep the mechanism's contact bars (deployed intake rollers) as colliders that push pieces. Each
+   * bar is created at its position and only switched on/off (a collider moved relative to a
+   * resting parent keeps stale broad-phase bounds); if a bar's position changes it is recreated.
+   */
+  private fitContacts() {
+    const list = this.mech.contacts;
+    if (!list) return;
+    list.forEach((c, i) => {
+      let col = this.bars[i];
+      const at = this.barLocal[i];
+      if (col && at && Math.abs(at.x - c.x) + Math.abs(at.y - c.y) + Math.abs(at.z - c.z) > 0.002) {
+        this.world.removeCollider(col, false);
+        col = undefined as unknown as RAPIER.Collider;
+      }
+      if (!col) {
+        col = this.world.createCollider(
+          RAPIER.ColliderDesc.capsule(c.halfLength, c.r)
+            .setTranslation(c.x, c.y, c.z)
+            .setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 })
+            .setDensity(0)
+            .setFriction(0.6)
+            .setRestitution(0.1)
+            .setCollisionGroups(groups(GROUP.ROBOT, GROUP.PIECE)),
+          this.body,
+        );
+        this.bars[i] = col;
+        this.barLocal[i] = new THREE.Vector3(c.x, c.y, c.z);
+      }
+      if (col.isEnabled() !== c.on) col.setEnabled(c.on);
+    });
+  }
+
   /** Fixed-step update, called before world.step(). */
   step(req: DriveRequest, dt: number) {
     this.prevPos.copy(this.currPos);
     this.prevQuat.copy(this.currQuat);
     this.fitHeight();
+    this.fitContacts();
 
     // Climbing: the robot hangs from the field element, so the body follows the climber.
     if (this.mech.driveLocked || this.mech.liftHeight > 0.001) {

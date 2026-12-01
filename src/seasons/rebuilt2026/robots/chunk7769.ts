@@ -194,7 +194,7 @@ export const chunk7769 = def2026({
   teamNumber: '7769',
   teamName: 'The CREW',
   robotName: 'CHUNK',
-  location: 'Lake Orion, MI',
+  location: 'Royal Oak, MI',
   archetype: 'Wide single-chamber dumper',
   summary:
     'A linear rack intake fills a 50-70 FUEL hopper over a belt floor; powered top rollers feed a wide 4" stealth-wheel chamber under a static hood that rises to shoot. Climbs. Michigan champion.',

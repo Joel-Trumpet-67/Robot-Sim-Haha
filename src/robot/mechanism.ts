@@ -78,6 +78,17 @@ export interface MechHud {
   levelLabels?: string[];
 }
 
+/** A bar (capsule along the robot's z axis) that pushes game pieces, e.g. a deployed intake roller. */
+export interface ContactBar {
+  /** Center in the robot frame (x forward, y up, z right). */
+  x: number;
+  y: number;
+  z: number;
+  halfLength: number;
+  r: number;
+  on: boolean;
+}
+
 export interface MechanismSystem {
   readonly assist: DriveAssist;
   /** Drivetrain disabled (e.g. hanging). */
@@ -90,6 +101,8 @@ export interface MechanismSystem {
   readonly climbLevel: string | null;
   /** Extra height above the robot's stowed height right now (e.g. FUEL heaped in a net), meters. */
   readonly extraHeight?: number;
+  /** Mechanism parts that physically push game pieces (deployed intake rollers). */
+  readonly contacts?: ContactBar[];
   update(dt: number, input: MechInput, ctx: MechContext): MechEvent[];
   /** Pose the model (and any pieces carried inside it) for rendering; `alpha` interpolates physics steps. */
   animate(model: RobotModel, dt: number, alpha?: number): void;

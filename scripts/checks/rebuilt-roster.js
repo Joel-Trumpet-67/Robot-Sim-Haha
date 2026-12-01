@@ -107,6 +107,31 @@
   const extra = S.robot.mech.extraHeight;
   run(2.2, { x: 1 });
   check(extra > 0.02 ? S.robot.pose.x < 4.3 : true, `heaped net (+${(extra / 0.0254).toFixed(1)}") is too tall for the TRENCH (x=${S.robot.pose.x.toFixed(2)})`);
+  // A full robot's deployed intake roller pushes FUEL (it is a physical collider), never overlaps it.
+  S.setRobot(S.season.robots.find((r) => r.teamNumber === '2910'));
+  S.startSession('free');
+  S.robot.reset({ x: 8.27 - 1.7, y: CY, heading: 0 });
+  load(60);
+  run(0.6, { intake: true });
+  let worst = 1;
+  for (let i = 0; i < 240; i++) {
+    run(1 / 120, { x: 0.3, intake: true });
+    const M = S.robot.mech;
+    const bar = M.contacts[0];
+    const c = Math.cos(S.robot.pose.heading);
+    const sn = Math.sin(S.robot.pose.heading);
+    const bx = S.robot.pose.x + bar.x * c;
+    const by = S.robot.pose.y + bar.x * sn;
+    for (const p of S.pieces) {
+      if (!p.active) continue;
+      const f = p.fieldPos();
+      const lat = -(f.x - bx) * sn + (f.y - by) * c;
+      if (Math.abs(lat) > bar.halfLength) continue;
+      const along = (f.x - bx) * c + (f.y - by) * sn;
+      worst = Math.min(worst, Math.hypot(along, f.h - bar.y) - (bar.r + 0.075));
+    }
+  }
+  check(S.robot.mech.stored === S.robot.mech.capacity && worst > -0.02, `full robot's intake roller pushes FUEL without overlapping it (closest ${(worst * 1000).toFixed(0)} mm)`);
   // HUB shift schedule: blue wins AUTO → blue HUB inactive in SHIFT 1, active in SHIFT 2.
   S.setRobot(S.season.robots[0]);
   S.autoRoutine = S.season.autos[0];
