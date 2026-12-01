@@ -2,6 +2,15 @@ import type { SwerveConfig } from './drivetrain/SwerveDrivetrain';
 import type { RobotModel } from './RobotModel';
 import type { Alliance } from '../seasons/types';
 
+/** Functional mechanism parameters (robot frame: +x forward; heights above carpet). */
+export interface MechanismConfig {
+  /** Ground pickup capture box in front of the robot. */
+  intake: { xMin: number; xMax: number; halfWidth: number; maxHeight: number };
+  /** Pivoting shooter that fires out the BACK of the robot. Angles are elevation (rad). */
+  shooter: { pivotX: number; pivotH: number; length: number; minAngle: number; maxAngle: number; exitSpeed: number; pivotRate: number; spinUpTime: number };
+  climber: { extendTime: number; liftTime: number; liftHeight: number };
+}
+
 export interface RobotDefinition {
   id: string;
   teamNumber: string;
@@ -27,4 +36,5 @@ export interface RobotDefinition {
   /** Season this robot was built for. */
   season: string;
   buildModel(alliance: Alliance): RobotModel;
+  mechanism: MechanismConfig;
 }

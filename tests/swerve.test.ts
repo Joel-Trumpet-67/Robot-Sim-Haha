@@ -149,3 +149,18 @@ describe('swerve drivetrain dynamics', () => {
     expect(st.omega).toBeGreaterThan(1.5);
   });
 });
+
+describe('wheel slip', () => {
+  it('can still rotate while pushing into a wall (sliding tires lose lateral grip)', () => {
+    const d = new SwerveDrivetrain(config);
+    const st: ChassisState = { vx: 0, vy: 0, omega: 0, yaw: 0, mass: 62, inertia: 5.8 };
+    for (let i = 0; i < 60; i++) {
+      const r = d.step({ vx: 0, vy: 2.5, omega: -4, brakeLock: false }, st, 1 / 120);
+      st.vx = r.vx;
+      st.vy = Math.min(0, r.vy); // wall blocks +y
+      st.omega = r.omega;
+      st.yaw += st.omega / 120;
+    }
+    expect(st.yaw).toBeLessThan(-0.8);
+  });
+});

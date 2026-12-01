@@ -13,8 +13,15 @@ export const DRIVE_MODE_LABELS: Record<DriveMode, string> = {
 export interface HudState {
   seasonLabel: string;
   alliance: 'blue' | 'red';
-  modeLabel: string;
+  phase: string;
+  /** Display clock seconds. */
   clockSeconds: number;
+  countdown: number | null;
+  endgame: boolean;
+  scores: { blue: number; red: number };
+  status: string[];
+  holding: boolean;
+  shooter: string;
   speed: number;
   maxSpeed: number;
   heading: number;
@@ -37,14 +44,19 @@ export class Hud {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private toastTimer = 0;
+  private splashTimer = 0;
 
   constructor() {
     this.root = el(`<div class="hud">
-      <div class="scorebug cut">
-        <div class="seg-a"><i class="alliance-chip"></i><span class="season"></span></div>
-        <div class="mode"></div>
-        <div class="clock">0:00</div>
+      <div class="scorebug">
+        <div class="sb-team blue"><span class="sb-label">BLUE</span><b class="sb-score" data-a="blue">0</b></div>
+        <div class="sb-mid"><div class="sb-phase"></div><div class="clock">0:00</div><div class="sb-season"></div></div>
+        <div class="sb-team red"><b class="sb-score" data-a="red">0</b><span class="sb-label">RED</span></div>
       </div>
+      <div class="sb-status"></div>
+      <div class="countdown"></div>
+      <div class="splash"></div>
+      <div class="feed"></div>
       <div class="toast"></div>
       <div class="telemetry cut">
         <div class="speed">
@@ -60,6 +72,8 @@ export class Hud {
             <span class="k">Yaw rate</span><span class="v omg"></span>
             <span class="k">Pose</span><span class="v pose"></span>
             <span class="k">Input</span><span class="v src"></span>
+            <span class="k">Note</span><span class="v note"></span>
+            <span class="k">Shooter</span><span class="v shooter"></span>
           </div>
         </div>
         <canvas class="module-canvas" width="264" height="264"></canvas>
@@ -67,9 +81,11 @@ export class Hud {
       <div class="hints">
         <div class="cam-chip">Camera · <b class="cam"></b></div>
         <div class="hint-row">
+          <span><span class="kbd">Space</span>Intake</span>
+          <span><span class="kbd">K</span>Aim + shoot</span>
+          <span><span class="kbd">L</span>Climb</span>
           <span><span class="kbd">C</span>Camera</span>
-          <span><span class="kbd">F</span>Drive mode</span>
-          <span><span class="kbd">H</span>Controls</span>
+          <span><span class="kbd">H</span>Help</span>
           <span><span class="kbd">Esc</span>Menu</span>
         </div>
       </div>
@@ -83,6 +99,26 @@ export class Hud {
     $(this.root, '.help').classList.toggle('hidden', force === undefined ? undefined : !force);
   }
 
+  /** Big centered phase banner (AUTO / TELEOP / ENDGAME). */
+  splash(text: string, cls = '') {
+    const el2 = $(this.root, '.splash');
+    el2.textContent = text;
+    el2.className = `splash show ${cls}`;
+    clearTimeout(this.splashTimer);
+    this.splashTimer = window.setTimeout(() => el2.classList.remove('show'), 1300);
+  }
+
+  /** Floating score popup. */
+  scorePop(text: string, alliance: 'blue' | 'red') {
+    const feed = $(this.root, '.feed');
+    const item = document.createElement('div');
+    item.className = `pop ${alliance}`;
+    item.textContent = text;
+    feed.prepend(item);
+    setTimeout(() => item.remove(), 2200);
+    while (feed.children.length > 5) feed.lastChild!.remove();
+  }
+
   toast(msg: string) {
     const t = $(this.root, '.toast');
     t.textContent = msg;
@@ -93,9 +129,21 @@ export class Hud {
 
   update(s: HudState) {
     const r = this.root;
-    $(r, '.season').textContent = s.seasonLabel;
-    $(r, '.alliance-chip').style.background = s.alliance === 'blue' ? 'var(--blue)' : 'var(--red)';
-    $(r, '.mode').textContent = s.modeLabel;
+    $(r, '.sb-season').textContent = s.seasonLabel;
+    const ph = $(r, '.sb-phase');
+    ph.textContent = s.phase;
+    ph.classList.toggle('endgame', s.endgame);
+    $(r, '[data-a="blue"]').textContent = String(s.scores.blue);
+    $(r, '[data-a="red"]').textContent = String(s.scores.red);
+    const st = $(r, '.sb-status');
+    const statusHtml = s.status.map((x) => `<span class="${x.startsWith('AMPLIFIED') ? 'amp-on' : ''}">${x}</span>`).join('');
+    if (st.innerHTML !== statusHtml) st.innerHTML = statusHtml;
+    st.classList.toggle(s.alliance, true);
+    const cd = $(r, '.countdown');
+    cd.textContent = s.countdown !== null ? String(s.countdown) : '';
+    cd.classList.toggle('show', s.countdown !== null);
+    $(r, '.note').innerHTML = s.holding ? '<i class="dot on"></i>HELD' : '<i class="dot"></i>empty';
+    $(r, '.shooter').textContent = s.shooter;
     const m = Math.floor(s.clockSeconds / 60);
     const sec = Math.floor(s.clockSeconds % 60);
     $(r, '.clock').textContent = `${m}:${sec.toString().padStart(2, '0')}`;

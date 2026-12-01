@@ -18,6 +18,7 @@ export interface SimSettings {
   shadows: ShadowQuality;
   fov: number;
   showModuleOverlay: boolean;
+  volume: number;
 }
 
 export const DEFAULT_SETTINGS: SimSettings = {
@@ -31,6 +32,7 @@ export const DEFAULT_SETTINGS: SimSettings = {
   shadows: 'high',
   fov: 60,
   showModuleOverlay: true,
+  volume: 0.6,
 };
 
 const KEY = 'field-oriented.settings.v1';

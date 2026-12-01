@@ -21,6 +21,7 @@ const SLIDERS: SliderSpec[] = [
   { key: 'deadband', name: 'Stick deadband', desc: 'Controller only', min: 0, max: 0.3, step: 0.01, fmt: (v) => v.toFixed(2) },
   { key: 'responseCurve', name: 'Response curve', desc: '1 = linear, 2 = squared, 3 = cubic (controller)', min: 1, max: 3, step: 0.1, fmt: (v) => `${v.toFixed(1)}×` },
   { key: 'commandSlew', name: 'Command slew limit', desc: 'Driver-side accel smoothing; 0 = off (physics only)', min: 0, max: 12, step: 0.5, fmt: (v) => (v === 0 ? 'off' : `${v} m/s²`) },
+  { key: 'volume', name: 'Volume', desc: 'Robot and field sound effects', min: 0, max: 1, step: 0.05, fmt: (v) => `${Math.round(v * 100)}%` },
   { key: 'fov', name: 'Field of view', desc: 'Camera vertical FOV', min: 40, max: 90, step: 1, fmt: (v) => `${v}°` },
 ];
 

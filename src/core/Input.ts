@@ -10,6 +10,10 @@ export interface DriverInput {
   rot: number;
   precision: boolean;
   brakeLock: boolean;
+  /** Run the intake (hold). */
+  intake: boolean;
+  /** Aim + shoot (hold): auto-aligns and fires when ready. */
+  shoot: boolean;
   /** Which device produced the last meaningful input. */
   source: 'keyboard' | 'gamepad';
 }
@@ -21,7 +25,8 @@ export type InputAction =
   | 'zeroGyro'
   | 'pause'
   | 'toggleHelp'
-  | 'confirm';
+  | 'confirm'
+  | 'climb';
 
 const KEY_ACTIONS: Record<string, InputAction> = {
   KeyC: 'cycleCamera',
@@ -31,12 +36,14 @@ const KEY_ACTIONS: Record<string, InputAction> = {
   Escape: 'pause',
   KeyH: 'toggleHelp',
   Enter: 'confirm',
+  KeyL: 'climb',
 };
 
 /** Standard-mapping gamepad buttons. */
 const PAD_ACTIONS: Record<number, InputAction> = {
   0: 'confirm', // A
-  3: 'cycleCamera', // Y
+  3: 'climb', // Y
+  15: 'cycleCamera', // D-pad right
   1: 'cycleDriveMode', // B
   8: 'zeroGyro', // Back / View
   9: 'pause', // Start / Menu
@@ -45,6 +52,17 @@ const PAD_ACTIONS: Record<number, InputAction> = {
 
 export class InputManager {
   private keys = new Set<string>();
+  /** Mouse buttons held over the 3D view (0 = left: shoot, 2 = right: intake). */
+  private mouseButtons = new Set<number>();
+
+  /** Mouse shooting/intake only when the camera isn't using the mouse to orbit. */
+  attachMouse(canvas: HTMLElement, allowed: () => boolean) {
+    canvas.addEventListener('pointerdown', (e) => {
+      if (allowed()) this.mouseButtons.add(e.button);
+    });
+    window.addEventListener('pointerup', (e) => this.mouseButtons.delete(e.button));
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
   private actionQueue: InputAction[] = [];
   private padPrev: boolean[] = [];
   private lastSource: DriverInput['source'] = 'keyboard';
@@ -60,7 +78,10 @@ export class InputManager {
       this.lastSource = 'keyboard';
     });
     target.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    target.addEventListener('blur', () => this.keys.clear());
+    target.addEventListener('blur', () => {
+      this.keys.clear();
+      this.mouseButtons.clear();
+    });
   }
 
   /** Drain discrete actions (edge-triggered) gathered since the last call. */
@@ -92,7 +113,7 @@ export class InputManager {
   }
 
   read(s: SimSettings): DriverInput {
-    const out: DriverInput = { x: 0, y: 0, rot: 0, precision: false, brakeLock: false, source: this.lastSource };
+    const out: DriverInput = { x: 0, y: 0, rot: 0, precision: false, brakeLock: false, intake: false, shoot: false, source: this.lastSource };
     if (!this.enabled) return out;
 
     // Keyboard: digital, normalized so diagonals aren't faster.
@@ -110,6 +131,8 @@ export class InputManager {
     out.rot = krot;
     out.precision = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     out.brakeLock = this.keys.has('KeyX');
+    out.intake = this.keys.has('Space') || this.mouseButtons.has(2);
+    out.shoot = this.keys.has('KeyK') || this.keys.has('ArrowUp') || this.mouseButtons.has(0);
 
     // Gamepad (standard mapping): left stick translate, right stick X rotate.
     const pad = this.gamepad();
@@ -129,9 +152,9 @@ export class InputManager {
         out.rot = prot;
         this.lastSource = 'gamepad';
       }
-      const lb = pad.buttons[4]?.pressed ?? false;
-      const rt = (pad.buttons[7]?.value ?? 0) > 0.5;
-      if (lb || rt) out.precision = true;
+      if (pad.buttons[4]?.pressed) out.precision = true; // LB
+      if ((pad.buttons[6]?.value ?? 0) > 0.4) out.intake = true; // LT
+      if ((pad.buttons[7]?.value ?? 0) > 0.4) out.shoot = true; // RT
       if (pad.buttons[2]?.pressed) out.brakeLock = true; // X button
       out.source = this.lastSource;
     }

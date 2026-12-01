@@ -9,6 +9,7 @@ export interface MenuSelection {
   robotId: string;
   alliance: Alliance;
   station: number;
+  mode: 'match' | 'free';
 }
 
 /** Robot performance numbers derived from the same physics model the sim uses. */
@@ -41,7 +42,7 @@ export class MainMenu {
       <section class="menu-left">
         <div>
           <div class="wordmark">FIELD<span>/</span>ORIENTED<small>FRC DRIVING SIMULATOR</small></div>
-          <div class="phase-tag">PHASE 1 · FREE DRIVE PRACTICE</div>
+          <div class="phase-tag">SINGLE-PLAYER PRACTICE</div>
         </div>
         <div class="step">
           <div class="step-head"><span class="step-num">01</span><span class="label">Season</span></div>
@@ -61,8 +62,16 @@ export class MainMenu {
             <button data-station="0">1</button><button data-station="1">2</button><button data-station="2">3</button>
           </div>
         </div>
+        <div class="step">
+          <div class="step-head"><span class="step-num">04</span><span class="label">Mode</span></div>
+          <div class="seg mode-seg">
+            <button data-mode="match">PRACTICE MATCH</button>
+            <button data-mode="free">FREE DRIVE</button>
+          </div>
+          <div class="note-text mode-note"></div>
+        </div>
         <div class="start-row">
-          <button class="btn primary block start-btn">Start free drive <span>▶</span></button>
+          <button class="btn primary block start-btn"><span class="start-label">Start</span> <span>▶</span></button>
           <div class="start-hint"><span class="kbd">Enter</span> or controller <span class="kbd">A</span> to start</div>
         </div>
       </section>
@@ -76,6 +85,9 @@ export class MainMenu {
     );
     this.root.querySelectorAll<HTMLButtonElement>('[data-station]').forEach((b) =>
       b.addEventListener('click', () => this.update({ station: Number(b.dataset.station) })),
+    );
+    this.root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
+      b.addEventListener('click', () => this.update({ mode: b.dataset.mode as 'match' | 'free' })),
     );
     this.render();
   }
@@ -104,6 +116,13 @@ export class MainMenu {
     this.root.querySelectorAll<HTMLButtonElement>('[data-alliance]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.alliance === this.sel.alliance)));
     this.root.querySelectorAll<HTMLButtonElement>('[data-station]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.station) === this.sel.station)));
 
+    this.root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === this.sel.mode)));
+    const season = this.seasons.find((x) => x.id === this.sel.seasonId) ?? this.seasons[0];
+    $(this.root, '.mode-note').textContent =
+      this.sel.mode === 'match'
+        ? `${season.timing.auto}s AUTO · ${season.timing.transition}s transition · ${Math.floor(season.timing.teleop / 60)}:${String(season.timing.teleop % 60).padStart(2, '0')} TELEOP, scored by the ${season.year} rules`
+        : 'No clock. Practice driving, intaking and shooting; scoring still counts.';
+    $(this.root, '.start-label').textContent = this.sel.mode === 'match' ? 'Start practice match' : 'Start free drive';
     const robot = this.robots.find((r) => r.id === this.sel.robotId) ?? this.robots[0];
     const st = robotStats(robot);
     const bar = (label: string, frac: number, val: string) =>
@@ -127,7 +146,7 @@ export class MainMenu {
         ${robot.mechanisms
           .map(
             (m) => `<div class="mech-row"><span>${esc(m.name)}</span><small>${esc(m.description)}</small>
-            <span class="pill ${m.functional ? 'on' : 'off'}">${m.functional ? 'ACTIVE' : 'PHASE 2'}</span></div>`,
+            <span class="pill ${m.functional ? 'on' : 'off'}">${m.functional ? 'ACTIVE' : 'SOON'}</span></div>`,
           )
           .join('')}
       </div>

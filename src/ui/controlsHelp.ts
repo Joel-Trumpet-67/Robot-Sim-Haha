@@ -5,6 +5,9 @@ export const CONTROLS: { section: string; rows: [string, string][] }[] = [
     rows: [
       ['<span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span>', 'Translate'],
       ['<span class="kbd">Q</span><span class="kbd">E</span> / <span class="kbd">←</span><span class="kbd">→</span>', 'Rotate'],
+      ['<span class="kbd">Space</span> / right mouse', 'Intake (hold)'],
+      ['<span class="kbd">K</span> <span class="kbd">↑</span> / left mouse', 'Aim + shoot (hold): auto-aligns, fires when ready'],
+      ['<span class="kbd">L</span>', 'Climb / release (under your STAGE chain)'],
       ['<span class="kbd">Shift</span>', 'Precision (slow) mode'],
       ['<span class="kbd">X</span>', 'X-lock wheels (hold)'],
       ['<span class="kbd">F</span>', 'Cycle drive mode'],
@@ -20,10 +23,13 @@ export const CONTROLS: { section: string; rows: [string, string][] }[] = [
     rows: [
       ['Left stick', 'Translate'],
       ['Right stick X', 'Rotate'],
-      ['LB / RT', 'Precision mode'],
+      ['LT', 'Intake'],
+      ['RT', 'Aim + shoot'],
+      ['Y', 'Climb'],
+      ['LB', 'Precision mode'],
       ['X', 'X-lock wheels'],
       ['B', 'Cycle drive mode'],
-      ['Y', 'Cycle camera'],
+      ['D-pad right', 'Cycle camera'],
       ['Back / View', 'Zero gyro'],
       ['D-pad up', 'Reset robot'],
       ['Start / Menu', 'Pause'],
@@ -32,7 +38,7 @@ export const CONTROLS: { section: string; rows: [string, string][] }[] = [
   {
     section: 'Mouse',
     rows: [
-      ['Drag', 'Orbit (Chase / Orbit cams)'],
+      ['Drag', 'Orbit (Orbit cam)'],
       ['Wheel', 'Zoom'],
       ['Double-click', 'Re-center chase cam'],
     ],

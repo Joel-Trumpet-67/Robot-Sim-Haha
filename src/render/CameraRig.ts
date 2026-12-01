@@ -34,7 +34,10 @@ export class CameraRig {
   private initialized = false;
   /** Menu showcase: slowly circle the target. */
   showcase = false;
-  private showcaseAngle = 0.6;
+  showcaseAngle = 0.6;
+  showcaseRadius = 3.3;
+  showcaseHeight = 1.25;
+  showcaseSpeed = 0.12;
 
   constructor(
     readonly camera: THREE.PerspectiveCamera,
@@ -48,7 +51,9 @@ export class CameraRig {
     this.orbit.enabled = false;
 
     dom.addEventListener('pointerdown', (e) => {
-      if (this.mode !== 'chase') return;
+      // Chase cam: middle-drag orbits (left/right buttons are shoot/intake).
+      if (this.mode !== 'chase' || e.button !== 1) return;
+      e.preventDefault();
       this.dragging = true;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
@@ -103,10 +108,10 @@ export class CameraRig {
     const tgt = this.smoothedTarget;
 
     if (this.showcase) {
-      this.showcaseAngle += dt * 0.12;
-      const r = 3.3;
-      this.camera.position.set(tgt.x + Math.cos(this.showcaseAngle) * r, 1.25, tgt.z + Math.sin(this.showcaseAngle) * r);
-      this.camera.lookAt(tgt.x, 0.35, tgt.z);
+      this.showcaseAngle += dt * this.showcaseSpeed;
+      const r = this.showcaseRadius;
+      this.camera.position.set(tgt.x + Math.cos(this.showcaseAngle) * r, this.showcaseHeight, tgt.z + Math.sin(this.showcaseAngle) * r);
+      this.camera.lookAt(tgt.x, 0.25, tgt.z);
       return;
     }
 

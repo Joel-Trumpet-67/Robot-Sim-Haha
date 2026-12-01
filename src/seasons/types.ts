@@ -60,4 +60,89 @@ export interface SeasonDefinition {
   showcasePose: Pose2d;
   buildField(builder: FieldBuilder): void;
   initialPieces(): PieceSpawn[];
+  /** Extra pooled pieces the engine pre-allocates (for human player feeding etc.). */
+  poolSize: number;
+  createRules(): SeasonRules;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Gameplay contracts between the engine and a season's rules.
+
+export type MatchPhase = 'free' | 'pre' | 'auto' | 'transition' | 'teleop' | 'post';
+
+/** A point in field coordinates with height. */
+export interface FieldPoint {
+  x: number;
+  y: number;
+  h: number;
+}
+
+/** Where and how the shooter should send a piece. */
+export interface ShotTarget {
+  kind: string;
+  label: string;
+  /** Point the piece's center should pass through. */
+  target: FieldPoint;
+  /** Launch speed (m/s). */
+  speed: number;
+  /** Allowed heading error (rad) before firing. */
+  tolerance: number;
+}
+
+/** What the rules see of a robot. */
+export interface RobotView {
+  alliance: Alliance;
+  pose: Pose2d;
+  climbed: boolean;
+}
+
+/** What the rules see of a game piece. */
+export interface PieceView {
+  readonly type: GamePieceType;
+  readonly active: boolean;
+  fieldPos(): FieldPoint;
+  deactivate(): void;
+}
+
+export interface RulesContext {
+  phase: MatchPhase;
+  robots: RobotView[];
+  pieces: PieceView[];
+  /** Put a pooled piece into play (world-space position/velocity are computed by the engine). */
+  spawnPiece(type: string, at: FieldPoint, velocity: FieldPoint): boolean;
+  emit(event: GameEvent): void;
+}
+
+export type GameEvent =
+  | { type: 'score'; alliance: Alliance; points: number; label: string }
+  | { type: 'feed'; alliance: Alliance }
+  | { type: 'amplify'; alliance: Alliance; on: boolean };
+
+export interface ScoreLine {
+  label: string;
+  count: number;
+  points: number;
+}
+
+export interface AllianceScore {
+  total: number;
+  lines: ScoreLine[];
+}
+
+/** Season-specific match rules. One instance per match. */
+export interface SeasonRules {
+  reset(): void;
+  /** Called every physics step while pieces/robots can interact with scoring elements. */
+  step(ctx: RulesContext, dt: number): void;
+  /** Called when the match enters a new phase. */
+  onPhase(phase: MatchPhase, ctx: RulesContext): void;
+  /** A robot used its mechanism for a special scoring action (e.g. TRAP). Returns true if it scored. */
+  onRobotAction(action: 'trap', robot: RobotView, ctx: RulesContext): boolean;
+  score(alliance: Alliance): AllianceScore;
+  /** Short live status strings for the HUD (e.g. "AMPLIFIED 7s"). */
+  status(alliance: Alliance): string[];
+  /** Pick the shot for a robot at this position (context sensitive: speaker vs amp). */
+  planShot(alliance: Alliance, pose: Pose2d): ShotTarget;
+  /** Can a robot at this pose start climbing? */
+  canClimb(alliance: Alliance, pose: Pose2d): boolean;
 }

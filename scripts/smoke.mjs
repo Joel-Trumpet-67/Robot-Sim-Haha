@@ -2,7 +2,7 @@
 // checks it actually moves, collides with the field, and that every camera renders.
 // Usage: npm run build && npm run smoke   (starts `vite preview` itself)
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 // Use a project-local playwright if installed, otherwise a globally installed one.
@@ -38,14 +38,16 @@ const watchdog = setTimeout(() => {
   console.error('FAIL  smoke test timed out');
   server.kill();
   process.exit(1);
-}, 400000);
+}, 1500000);
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const page = await browser.newPage({ viewport: { width: 1024, height: 576 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // Software rendering is slow; medium shadows keep the test quick.
+  await page.addInitScript(() => localStorage.setItem('field-oriented.settings.v1', JSON.stringify({ shadows: 'medium' })));
   await page.goto(`http://localhost:${PORT}/`);
   await page.waitForFunction(() => window.__sim?.state === 'menu', null, { timeout: 30000 });
   await page.waitForTimeout(1500);
@@ -53,6 +55,7 @@ try {
 
   // Station 1 has a clear lane down the field (stations 2/3 have a STAGE leg in the way).
   await page.evaluate(() => document.querySelector('[data-station="0"]').click());
+  await page.evaluate(() => document.querySelector('[data-mode="free"]').click());
   check(await page.evaluate(() => window.__sim.sim.station === 0), 'menu selects driver station 1');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__sim.state === 'drive');
@@ -131,6 +134,33 @@ try {
   console.log(`info  after reset+drive: x=${pPush.x.toFixed(2)} y=${pPush.y.toFixed(2)} paused=${await page.evaluate(() => window.__sim.sim.paused)}`);
   const moved = notesAfter.filter((n, i) => Math.hypot(n.x - notesBefore[i].x, n.z - notesBefore[i].z) > 0.1).length;
   check(moved >= 1, `robot pushes NOTES (${moved} moved)`);
+  // Real keyboard path: intake a NOTE with Space, then hold K to auto-aim and shoot.
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => document.querySelector('[data-act="resetField"]').click());
+  await page.keyboard.press('KeyR');
+  await simWait(0.2);
+  await page.keyboard.down('Space');
+  await page.keyboard.down('KeyW');
+  await simWait(0.6);
+  await page.keyboard.up('KeyW');
+  await page.keyboard.up('Space');
+  check(await page.evaluate(() => !!window.__sim.sim.robot.mech.holding), 'Space + W intakes the wing NOTE');
+  const sp0 = await page.evaluate(() => window.__sim.sim.rules.score('blue').total);
+  await page.keyboard.down('KeyK');
+  await simWait(2.5);
+  await page.keyboard.up('KeyK');
+  await simWait(1.0);
+  const sp1 = await page.evaluate(() => window.__sim.sim.rules.score('blue').total);
+  check(sp1 > sp0, `holding K aims, fires and scores (${sp0} → ${sp1} pts)`);
+  await page.screenshot({ path: `${shots}/06-scored.png` });
+
+  // Headless gameplay suite (intake, speaker/amp, human player, climb, full match timeline).
+  const gameplay = await page.evaluate(readFileSync(new URL('./gameplay-check.js', import.meta.url), 'utf8'));
+  for (const [ok, msg] of gameplay) check(ok, msg);
+  await page.waitForFunction(() => window.__sim.results, null, { timeout: 30000 });
+  check(true, 'results screen appears after the match');
+  await page.screenshot({ path: `${shots}/07-results.png` });
+
   const fps = await page.evaluate(
     () =>
       new Promise((res) => {

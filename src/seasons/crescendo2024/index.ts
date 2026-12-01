@@ -2,6 +2,7 @@ import type { SeasonDefinition } from '../types';
 import * as C from './constants';
 import { buildCrescendoField } from './field';
 import { NOTE } from './pieces';
+import { CrescendoRules } from './rules';
 
 export const crescendo2024: SeasonDefinition = {
   id: 'crescendo-2024',
@@ -32,6 +33,8 @@ export const crescendo2024: SeasonDefinition = {
   },
   showcasePose: { x: 4.1, y: 1.75, heading: 0.6 },
   buildField: buildCrescendoField,
+  poolSize: 8,
+  createRules: () => new CrescendoRules(),
   initialPieces() {
     const h = C.NOTE_THICKNESS / 2 + 0.002;
     const pieces = [];

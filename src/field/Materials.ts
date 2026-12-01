@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { diamondPlateTexture } from '../render/textures';
 
 /** Shared materials for field construction. Created once and reused to keep draw state small. */
 export function createFieldMaterials() {
@@ -10,7 +11,11 @@ export function createFieldMaterials() {
     steel: std(0x2b2e33, 0.55, 0.7),
     blackPlastic: std(0x16181b, 0.7, 0.1),
     whitePanel: std(0xe9ebee, 0.6, 0.05),
-    diamondPlate: std(0x9aa0a7, 0.3, 0.9),
+    diamondPlate: (() => {
+      const t = diamondPlateTexture();
+      t.repeat.set(6, 3);
+      return std(0xffffff, 0.35, 0.85, { map: t });
+    })(),
     polycarb: new THREE.MeshPhysicalMaterial({
       color: 0xdfeaf2,
       roughness: 0.08,

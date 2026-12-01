@@ -87,7 +87,7 @@ export class Renderer {
     this.scene.add(inst);
 
     // Crowd: tiny colored boxes on the tiers (cheap, but sells the venue).
-    const crowdGeo = new THREE.CapsuleGeometry(0.16, 0.32, 2, 6);
+    const crowdGeo = new THREE.CapsuleGeometry(0.12, 0.26, 2, 6);
     const crowdMat = new THREE.MeshStandardMaterial({ roughness: 0.9 });
     const people = 1400;
     const crowd = new THREE.InstancedMesh(crowdGeo, crowdMat, people);
@@ -100,7 +100,7 @@ export class Renderer {
       m.compose(new THREE.Vector3(x, 0.5 + t * 0.9 + 0.35, side * (8.5 + t * 0.9)), new THREE.Quaternion(), new THREE.Vector3(1, 0.8 + Math.random() * 0.4, 1));
       crowd.setMatrixAt(i, m);
       // Muted: the crowd should read as texture, not compete with the field.
-      crowd.setColorAt(i, c.setHex(palette[(Math.random() * palette.length) | 0]).multiplyScalar(0.28 + Math.random() * 0.12));
+      crowd.setColorAt(i, c.setHex(palette[(Math.random() * palette.length) | 0]).multiplyScalar(0.16 + Math.random() * 0.1));
     }
     this.scene.add(crowd);
 

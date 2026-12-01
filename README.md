@@ -4,9 +4,10 @@ A browser-based 3D simulator for driving FIRST Robotics Competition robots. It's
 project inspired by the idea of FRSim; no code or assets are copied from it. It's built with
 Three.js, the Rapier physics engine and TypeScript.
 
-**Current state: Phase 1 (playable foundation).** Drive a physically modeled swerve robot
-around a full 2024 CRESCENDO field and push NOTES around. Scoring, intake/shooter and the match
-flow come in Phase 2 (see [docs/ROADMAP.md](docs/ROADMAP.md)).
+**Current state:** single-player practice on a full 2024 CRESCENDO field.
+- **Driving:** a physically modeled L2 Kraken swerve robot.
+- **Mechanisms:** ground intake, an auto-aiming shooter that scores in the SPEAKER and AMP, human-player feeding at the SOURCE, and climbing with TRAP scoring.
+- **Match:** the real 15 s AUTO / 3 s transition / 2:15 TELEOP flow, scored by the 2024 rules, with a results screen.
 
 ## Run it
 
@@ -28,21 +29,26 @@ npm run build && npm run preview
 
 ## Controls
 
-| Action | Keyboard | Controller |
+| Action | Keyboard / mouse | Controller |
 | --- | --- | --- |
 | Translate | W A S D | Left stick |
 | Rotate | Q / E or ← / → | Right stick X |
-| Precision (slow) | Shift (hold) | LB or RT |
-| X-lock wheels | X (hold) | X |
+| Intake (hold) | Space or right mouse | LT |
+| Aim + shoot (hold) | K, ↑ or left mouse | RT |
+| Climb / release | L | Y |
+| Precision (slow) | Shift | LB |
+| X-lock wheels | X | X |
 | Cycle drive mode | F | B |
 | Zero gyro | G | Back / View |
-| Cycle camera | C | Y |
+| Cycle camera | C | D-pad right |
 | Reset robot | R | D-pad up |
-| Help overlay | H | — |
 | Pause / settings | Esc | Start |
 
-The mouse orbits the Chase and Orbit cameras (drag), the wheel zooms, and a double-click
-re-centers the chase cam.
+**Shooting:** hold aim + shoot while carrying a NOTE. The robot turns its shooter (on the back) toward the target, sets the pivot angle, spins up and fires. You keep control of translation, so you can shoot on the move. Back up against your AMP to score there instead. To score in the TRAP, shoot while hanging.
+
+**Human player:** park near your SOURCE (the far corner on the opponent's end) and a NOTE drops out of the chute.
+
+**Scoring (2024 manual):** LEAVE 2 · AMP 2 auto / 1 teleop · SPEAKER 5 auto / 2 teleop / 5 amplified · PARK 1 · ONSTAGE 3 · TRAP 5. Two AMP notes bank an AMPLIFICATION (10 s or 4 SPEAKER notes). HARMONY, SPOTLIT and fouls need more robots and aren't modeled yet.
 
 **Drive modes:** *Field-relative* (default: pushing forward always moves away from your
 driver station, like most real swerve teams), *Robot-relative*, and *Camera-relative*.
@@ -63,13 +69,15 @@ The site is then at `https://<user>.github.io/Robot-Sim-Haha/`.
 ```bash
 npm test          # unit tests: swerve kinematics, motor model, wheel-contact solver
 npm run typecheck
-npm run build && npm run smoke   # headless browser: boots, drives, collides, cameras, menus
+npm run build && npm run smoke   # headless browser: driving, collisions, cameras, menus, intake,
+                                 # shooting, AMP, human player, climbing, full match + results
 ```
 
 The smoke test needs Playwright with Chromium (`npm i -D playwright && npx playwright install
 chromium` if you don't have it). Screenshots are written to `screenshots/`.
 
 ### Manual test checklist
+0. Start a **Practice match**: you get a 3-2-1 countdown, AUTO, the transition, TELEOP, then the ENDGAME warning, the buzzer and the results.
 1. Hold **W**: the robot accelerates hard (~0.4 s to top speed) and tops out around 4.3 m/s.
    Release it and the robot stops in about half a meter.
 2. Tap **A** while driving forward: the modules visibly swing (see the HUD overlay) before the

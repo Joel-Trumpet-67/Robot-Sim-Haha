@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { RAPIER, GROUP, groups } from '../physics/Physics';
 import { FieldFrame, type FieldDims } from '../util/coords';
 import { createFieldMaterials, type FieldMaterials } from './Materials';
+import { trussGeometry } from './truss';
+import { carpetBumpTexture } from '../render/textures';
 
 type P2 = [number, number];
 
@@ -42,7 +44,7 @@ export class FieldBuilder {
     scene.add(this.group);
   }
 
-  private fieldCollider(desc: RAPIER.ColliderDesc, friction = 0.6, restitution = 0.2) {
+  fieldCollider(desc: RAPIER.ColliderDesc, friction = 0.6, restitution = 0.2) {
     desc.setFriction(friction).setRestitution(restitution).setCollisionGroups(groups(GROUP.FIELD, 0xffff));
     return this.world.createCollider(desc);
   }
@@ -78,7 +80,9 @@ export class FieldBuilder {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     const geo = new THREE.PlaneGeometry(L + 2 * margin, W + 2 * margin);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0 }));
+    const bump = carpetBumpTexture();
+    bump.repeat.set((L + 2 * margin) * 3, (W + 2 * margin) * 3);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0, bumpMap: bump, bumpScale: 0.6 }));
     mesh.rotation.x = -Math.PI / 2;
     mesh.receiveShadow = true;
     mesh.name = 'carpet';
@@ -156,7 +160,7 @@ export class FieldBuilder {
     mesh.position.copy(c);
     mesh.castShadow = opts.castShadow ?? true;
     mesh.receiveShadow = opts.receiveShadow ?? true;
-    this.group.add(mesh);
+    if (!opts.invisible) this.group.add(mesh);
     if (opts.collide ?? true) {
       this.fieldCollider(RAPIER.ColliderDesc.cylinder(h / 2, radius).setTranslation(c.x, c.y, c.z));
     }
@@ -217,6 +221,39 @@ export class FieldBuilder {
     } else {
       this.beam(off(a, T / 2), off(b, T / 2), kick, spec.height, T, this.mat.whitePanel, vis);
     }
+  }
+
+  /** Static cuboid collider matching a mesh's world transform (for tilted parts). */
+  colliderForMesh(mesh: THREE.Mesh, hx: number, hy: number, hz: number, friction = 0.5, restitution = 0.3) {
+    mesh.updateMatrixWorld(true);
+    const p = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    mesh.matrixWorld.decompose(p, q, new THREE.Vector3());
+    this.fieldCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(p.x, p.y, p.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }), friction, restitution);
+  }
+
+  /** Vertical lattice tower (visual) with its footprint centered at (fx, fy). */
+  trussTower(fx: number, fy: number, z0: number, z1: number, size: number, heading: number, material: THREE.Material) {
+    const g = trussGeometry(z1 - z0, size, size, size * 1.1);
+    g.rotateZ(Math.PI / 2); // X axis -> Y axis
+    g.rotateY(heading);
+    const m = new THREE.Mesh(g, material);
+    m.position.copy(this.frame.toWorld(fx, fy, z0));
+    m.castShadow = true;
+    this.group.add(m);
+    return m;
+  }
+
+  /** Horizontal lattice beam between two field points (visual). */
+  trussBeam(a: P2, b: P2, zCenter: number, w: number, h: number, material: THREE.Material) {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const g = trussGeometry(len, w, h, h * 1.1);
+    g.rotateY(Math.atan2(b[1] - a[1], b[0] - a[0]));
+    const m = new THREE.Mesh(g, material);
+    m.position.copy(this.frame.toWorld(a[0], a[1], zCenter));
+    m.castShadow = true;
+    this.group.add(m);
+    return m;
   }
 
   add(obj: THREE.Object3D) {

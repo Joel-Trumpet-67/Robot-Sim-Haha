@@ -143,27 +143,42 @@ function buildAllianceEnd(b: FieldBuilder, alliance: Alliance) {
   b.prism(sub, 0, C.SUBWOOFER_HEIGHT - 0.06, b.mat.blackPlastic);
   b.prism(sub, C.SUBWOOFER_HEIGHT - 0.06, C.SUBWOOFER_HEIGHT, m, { collide: false });
 
-  // SPEAKER: backboard, side cheeks, lower lip and angled hood.
+  // SPEAKER: the opening is an inclined window (~15°) from the wall at 78" up to the hood's
+  // front edge 18" out at 82.875". NOTES enter it from below/front; the hood above catches them.
   const sy = C.SPEAKER_Y;
   const hw = C.SPEAKER_OPENING_WIDTH / 2;
   const hood = C.SPEAKER_HOOD_DEPTH;
-  b.box(wallX + s * 0.02, sy, C.SUBWOOFER_HEIGHT, C.SPEAKER_TOP, 0.04, hw * 2 + 0.5, heading, b.mat.blackPlastic, vis);
+  b.box(wallX + s * 0.02, sy, C.SUBWOOFER_HEIGHT, C.SPEAKER_TOP, 0.04, hw * 2 + 0.5, heading, b.mat.blackPlastic);
   for (const side of [-1, 1]) {
     b.box(wallX + (s * hood) / 2, sy + side * (hw + 0.03), C.SPEAKER_OPENING_LOW - 0.1, C.SPEAKER_TOP, hood, 0.06, heading, m);
   }
-  b.box(wallX + (s * hood) / 2, sy, C.SPEAKER_OPENING_LOW - 0.08, C.SPEAKER_OPENING_LOW, hood, hw * 2, heading, b.mat.aluminum);
-  // Hood: angled plate from wall top down to the front edge
+  // Hood: angled plate from the wall top down to the window's front edge
   const hoodLen = Math.hypot(hood, C.SPEAKER_TOP - C.SPEAKER_OPENING_HIGH);
   const hoodMesh = new THREE.Mesh(new THREE.BoxGeometry(hoodLen, 0.03, hw * 2 + 0.12), m);
-  const mid = b.frame.toWorld(wallX + (s * hood) / 2, sy, (C.SPEAKER_TOP + C.SPEAKER_OPENING_HIGH) / 2);
-  hoodMesh.position.copy(mid);
+  hoodMesh.position.copy(b.frame.toWorld(wallX + (s * hood) / 2, sy, (C.SPEAKER_TOP + C.SPEAKER_OPENING_HIGH) / 2 + 0.015));
   hoodMesh.rotation.order = 'YZX';
   hoodMesh.rotation.y = heading;
   hoodMesh.rotation.z = -Math.atan2(C.SPEAKER_TOP - C.SPEAKER_OPENING_HIGH, hood);
   hoodMesh.castShadow = true;
   b.add(hoodMesh);
-  // Opening glow (speaker "amplified" lights live here in Phase 2)
-  b.box(wallX + s * 0.05, sy, C.SPEAKER_OPENING_LOW + 0.02, C.SPEAKER_OPENING_HIGH + 0.25, 0.01, hw * 2 - 0.05, heading, b.mat.steel, vis);
+  // Foam NOTES die against the hood instead of bouncing back out.
+  b.colliderForMesh(hoodMesh, hoodLen / 2, 0.015, hw + 0.06, 1.4, 0);
+  // Window frame (visual): back edge at the wall, front edge under the hood, side rails.
+  const winLen = Math.hypot(hood, C.SPEAKER_OPENING_HIGH - C.SPEAKER_OPENING_LOW);
+  const frameBar = (fx: number, fh: number) => b.box(wallX + s * fx, sy, fh - 0.02, fh + 0.01, 0.04, hw * 2, heading, b.mat.aluminum, vis);
+  frameBar(0.04, C.SPEAKER_OPENING_LOW);
+  frameBar(hood - 0.02, C.SPEAKER_OPENING_HIGH);
+  for (const side of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(winLen, 0.025, 0.025), b.mat.aluminum);
+    rail.position.copy(b.frame.toWorld(wallX + (s * hood) / 2, sy + side * hw, (C.SPEAKER_OPENING_LOW + C.SPEAKER_OPENING_HIGH) / 2));
+    rail.rotation.order = 'YZX';
+    rail.rotation.y = heading;
+    rail.rotation.z = Math.atan2(C.SPEAKER_OPENING_HIGH - C.SPEAKER_OPENING_LOW, hood);
+    b.add(rail);
+  }
+  // Dark interior behind the window + alliance light strip under the hood edge
+  b.box(wallX + s * 0.05, sy, C.SPEAKER_OPENING_LOW, C.SPEAKER_OPENING_HIGH + 0.3, 0.01, hw * 2 - 0.05, heading, b.mat.steel, vis);
+  b.box(wallX + s * (hood - 0.01), sy, C.SPEAKER_OPENING_HIGH + 0.02, C.SPEAKER_OPENING_HIGH + 0.06, 0.02, hw * 2, heading, alliance === 'blue' ? b.mat.blueGlow : b.mat.redGlow, vis);
 
   // Simple arena lighting truss above each alliance wall
   b.box(wallX - s * 0.3, W / 2, 3.2, 3.3, 0.25, W + 1.5, heading, b.mat.aluminumDark, { collide: false, castShadow: false });
@@ -178,7 +193,9 @@ function buildStage(b: FieldBuilder, alliance: Alliance) {
   // Legs: truss towers (collide)
   for (const [x, y] of legs) {
     const a = Math.atan2(y - cy, x - cx);
-    b.box(x, y, 0, C.STAGE_TOP, C.STAGE_LEG_SIZE, C.STAGE_LEG_SIZE, a, b.mat.aluminum);
+    b.trussTower(x, y, 0.5, C.STAGE_TOP, C.STAGE_LEG_SIZE, a, b.mat.aluminum);
+    // Truss legs collide as cylinders: bumpers glance off instead of locking flat against them.
+    b.cylinder(x, y, 0, C.STAGE_TOP, (C.STAGE_LEG_SIZE / 2) * 1.15, b.mat.aluminum, { invisible: true });
     b.box(x, y, 0, 0.08, C.STAGE_LEG_SIZE + 0.12, C.STAGE_LEG_SIZE + 0.12, a, b.mat.steel, { collide: false });
     // alliance-colored leg padding
     b.box(x, y, 0.08, 0.5, C.STAGE_LEG_SIZE + 0.03, C.STAGE_LEG_SIZE + 0.03, a, m, { collide: false });
@@ -187,7 +204,7 @@ function buildStage(b: FieldBuilder, alliance: Alliance) {
   for (let i = 0; i < 3; i++) {
     const p = legs[i];
     const q = legs[(i + 1) % 3];
-    b.beam(p, q, C.STAGE_TOP - C.STAGE_TRUSS_DEPTH, C.STAGE_TOP, 0.18, b.mat.aluminum, { collide: false });
+    b.trussBeam(p, q, C.STAGE_TOP - C.STAGE_TRUSS_DEPTH / 2, 0.2, C.STAGE_TRUSS_DEPTH, b.mat.aluminum);
     b.add(chain(b, p, q));
   }
   // Center core hanging from the truss (robots taller than ~28" can't pass under it)

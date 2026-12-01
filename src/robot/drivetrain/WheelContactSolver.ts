@@ -64,8 +64,23 @@ export interface SolveResult {
 }
 
 const ITERATIONS = 8;
+/** Kinetic / static friction ratio for a sliding tire. */
+const KINETIC = 0.85;
 
+/**
+ * Two passes. Pass 1 treats every tire as gripping (static friction constraints). Any tire that
+ * saturates its friction circle is sliding, so in pass 2 its force is kinetic friction along
+ * its slip vector (wheel surface speed vs ground), applied explicitly. A wheel spinning against
+ * a wall is dominated by longitudinal slip and keeps little sideways grip, which is why real
+ * robots can still rotate while pinned.
+ */
 export function solveWheelContacts(state: ChassisState, wheels: WheelContact[], dt: number): SolveResult {
+  const first = solvePass(state, wheels, dt, null);
+  if (!first.wheels.some((w) => w.slipping)) return first;
+  return solvePass(state, wheels, dt, first.wheels.map((w) => w.slipping));
+}
+
+function solvePass(state: ChassisState, wheels: WheelContact[], dt: number, sliding: boolean[] | null): SolveResult {
   let { vx, vy, omega } = state;
   const invM = 1 / state.mass;
   const invI = 1 / state.inertia;
@@ -110,8 +125,42 @@ export function solveWheelContacts(state: ChassisState, wheels: WheelContact[], 
     omega += (rx[i] * jy - ry[i] * jx) * invI;
   };
 
+  // Sliding tires: explicit kinetic friction along the slip vector (from the pre-step state).
+  if (sliding) {
+    for (let i = 0; i < n; i++) {
+      if (!sliding[i]) continue;
+      const w = wheels[i];
+      const lx = -dy[i];
+      const ly = dx[i];
+      const cvx = vx - omega * ry[i];
+      const cvy = vy + omega * rx[i];
+      const vLong = cvx * dx[i] + cvy * dy[i];
+      const vLat = cvx * lx + cvy * ly;
+      // Wheel surface speed ≈ commanded (the motor spins the wheel up when it breaks loose).
+      const sLong = (w.targetSpeed ?? vLong) - vLong;
+      const sLat = -vLat;
+      const sMag = Math.hypot(sLong, sLat);
+      if (sMag < 1e-6) continue;
+      const fMax = KINETIC * w.mu * w.normalForce;
+      let fl = (fMax * sLong) / sMag;
+      const ft = ((fMax * sLat) / sMag) * w.lateralGrip;
+      if (w.targetSpeed === null) fl = 0;
+      else fl = Math.min(Math.max(fl, w.minForce(vLong)), w.maxForce(vLong));
+      // Don't overshoot: cap so the impulse can't reverse the slip within one step.
+      const capL = Math.abs(kLong[i] * sLong);
+      const capT = Math.abs(kLat[i] * sLat);
+      const jl = Math.sign(fl) * Math.min(Math.abs(fl) * dt, capL);
+      const jt = Math.sign(ft) * Math.min(Math.abs(ft) * dt, capT);
+      accLong[i] = jl;
+      accLat[i] = jt;
+      apply(i, jl * dx[i] + jt * lx, jl * dy[i] + jt * ly);
+      slipping[i] = true;
+    }
+  }
+
   for (let it = 0; it < ITERATIONS; it++) {
     for (let i = 0; i < n; i++) {
+      if (sliding?.[i]) continue;
       const w = wheels[i];
       const lx = -dy[i];
       const ly = dx[i];

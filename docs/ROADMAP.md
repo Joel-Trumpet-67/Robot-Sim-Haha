@@ -16,7 +16,7 @@ Status key: ✅ done · 🔜 next · ⏳ later
 - ✅ Main menu, HUD with live module overlay, pause & settings
 - ✅ Unit tests (kinematics/solver) and a headless browser smoke test
 
-## Phase 2: Gameplay 🔜
+## Phase 2: Gameplay ✅ (single robot)
 - Intake: ground NOTE acquisition with a real intake zone + roller timing
 - Shooter: ballistic NOTE launch (flywheel speed, pivot angle), SPEAKER and AMP scoring
   sensors; AMP amplification; human player SOURCE feeding
