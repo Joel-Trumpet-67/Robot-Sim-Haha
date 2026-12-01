@@ -171,7 +171,7 @@ export class Simulation {
 
   get driverEyeWorld(): THREE.Vector3 {
     const ds = this.season.driverStations[this.alliance][this.station];
-    return this.frame.toWorld(ds.x, ds.y, 1.75);
+    return this.frame.toWorld(ds.x, ds.y, 1.85);
   }
 
   /** Begin a practice match or free drive from a clean field. */

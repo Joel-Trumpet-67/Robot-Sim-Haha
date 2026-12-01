@@ -88,6 +88,10 @@ export interface SeasonDefinition {
   autos: AutoRoutine[];
   /** HUD labels for scoring levels (index 0 = level 1), if the season uses levels. */
   levelLabels?: string[];
+  /** Season-specific control reference: [key, action]. */
+  controls?: [string, string][];
+  /** Mini-map shapes (field coords). */
+  minimap?: { fill: string; poly: [number, number][] }[];
 }
 
 /** One step of a scripted autonomous routine (blue-alliance field coordinates). */

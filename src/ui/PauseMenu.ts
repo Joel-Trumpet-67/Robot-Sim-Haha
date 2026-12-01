@@ -34,13 +34,13 @@ export class PauseMenu {
       <div class="pause cut">
         <nav class="pause-nav">
           <h2>PAUSED</h2>
-          <button class="btn block" data-act="resume">Resume <span class="kbd">Esc</span></button>
-          <button class="btn block" data-act="resetRobot">Reset robot <span class="kbd">R</span></button>
-          <button class="btn block" data-act="resetField">Reset game pieces</button>
+          <button class="btn block" data-act="resume"><span class="resume-label">Resume</span> <span class="kbd">Esc</span></button>
+          <button class="btn block in-match" data-act="resetRobot">Reset robot <span class="kbd">R</span></button>
+          <button class="btn block in-match" data-act="resetField">Reset game pieces</button>
           <button class="btn block" data-tab="settings">Settings</button>
           <button class="btn block" data-tab="controls">Controls</button>
           <div style="flex:1"></div>
-          <button class="btn block" data-act="exit">Main menu</button>
+          <button class="btn block in-match" data-act="exit">Main menu</button>
         </nav>
         <div class="pause-body"></div>
       </div>
@@ -60,8 +60,12 @@ export class PauseMenu {
     return !this.root.classList.contains('hidden');
   }
 
-  show(v: boolean) {
+  /** `menu` mode hides in-match actions (opened from the title screen). */
+  show(v: boolean, mode: 'pause' | 'menu' = 'pause', tab?: Tab) {
     this.root.classList.toggle('hidden', !v);
+    this.root.classList.toggle('menu-mode', mode === 'menu');
+    $(this.root, 'h2').textContent = mode === 'menu' ? 'OPTIONS' : 'PAUSED';
+    if (tab) this.tab = tab;
     if (v) {
       this.render();
       $<HTMLButtonElement>(this.root, '[data-act="resume"]').focus();

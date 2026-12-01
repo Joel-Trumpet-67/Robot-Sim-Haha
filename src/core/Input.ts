@@ -79,7 +79,7 @@ export class InputManager {
     window.addEventListener('pointerup', (e) => this.mouseButtons.delete(e.button));
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
-  private actionQueue: InputAction[] = [];
+  private actionQueue: { action: InputAction; pad: boolean }[] = [];
   private padPrev: boolean[] = [];
   private lastSource: DriverInput['source'] = 'keyboard';
   /** When false, driving keys are ignored (menus open). Actions are still delivered. */
@@ -88,7 +88,7 @@ export class InputManager {
   constructor(target: Window = window) {
     target.addEventListener('keydown', (e) => {
       if (isTextField(e.target)) return;
-      if (!e.repeat && KEY_ACTIONS[e.code]) this.actionQueue.push(KEY_ACTIONS[e.code]);
+      if (!e.repeat && KEY_ACTIONS[e.code]) this.actionQueue.push({ action: KEY_ACTIONS[e.code], pad: false });
       if (DRIVE_KEYS.has(e.code)) e.preventDefault();
       this.keys.add(e.code);
       this.lastSource = 'keyboard';
@@ -101,13 +101,13 @@ export class InputManager {
   }
 
   /** Drain discrete actions (edge-triggered) gathered since the last call. */
-  pollActions(): InputAction[] {
+  pollActions(): { action: InputAction; pad: boolean }[] {
     const pad = this.gamepad();
     if (pad) {
       pad.buttons.forEach((b, i) => {
         const was = this.padPrev[i] ?? false;
         if (b.pressed && !was && PAD_ACTIONS[i]) {
-          this.actionQueue.push(PAD_ACTIONS[i]);
+          this.actionQueue.push({ action: PAD_ACTIONS[i], pad: true });
           this.lastSource = 'gamepad';
         }
         this.padPrev[i] = b.pressed;

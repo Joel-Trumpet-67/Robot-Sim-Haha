@@ -127,8 +127,8 @@ function buildAllianceEnd(b: FieldBuilder, alliance: Alliance) {
 
   // Driver station shelves behind the wall (outside the field)
   for (const y of C.DRIVER_STATION_YS) {
-    b.box(wallX - s * 0.42, y, 0.95, 1.0, 0.5, 1.5, heading, b.mat.blackPlastic, vis);
-    b.box(wallX - s * 0.42, y, 0.0, 0.95, 0.42, 1.4, heading, b.mat.steel, vis);
+    b.box(wallX - s * 0.36, y, 0.78, 0.82, 0.36, 1.4, heading, b.mat.blackPlastic, vis);
+    b.box(wallX - s * 0.36, y, 0.0, 0.78, 0.3, 1.3, heading, b.mat.steel, vis);
   }
 
   // SUBWOOFER: hexagonal base with alliance-colored skirt

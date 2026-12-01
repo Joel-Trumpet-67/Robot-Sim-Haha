@@ -1,7 +1,7 @@
 import type { RobotDefinition } from '../../robot/types';
 import type { AutoRoutine, Pose2d, SeasonDefinition } from '../types';
 import * as C from './constants';
-import { buildCrescendoField } from './field';
+import { buildCrescendoField, stageLegs } from './field';
 import { CrescendoMechanisms, type CrescendoMech } from './mechanisms';
 import { NOTE } from './pieces';
 import { CrescendoRules } from './rules';
@@ -125,6 +125,21 @@ export const crescendo2024: SeasonDefinition = {
   // CRESCENDO is mirror-symmetric across the center line.
   forAlliance: (p, a) => (a === 'blue' ? p : { x: C.mirrorX(p.x), y: p.y, heading: Math.PI - p.heading }),
   autos,
+  minimap: [
+    { fill: 'rgba(47,116,255,0.35)', poly: stageLegs('blue') },
+    { fill: 'rgba(255,59,59,0.35)', poly: stageLegs('red') },
+    { fill: 'rgba(47,116,255,0.8)', poly: [[0, C.SPEAKER_Y - 1], [C.SUBWOOFER_DEPTH, C.SPEAKER_Y - 0.48], [C.SUBWOOFER_DEPTH, C.SPEAKER_Y + 0.48], [0, C.SPEAKER_Y + 1]] },
+    { fill: 'rgba(255,59,59,0.8)', poly: [[C.FIELD_LENGTH, C.SPEAKER_Y - 1], [C.FIELD_LENGTH - C.SUBWOOFER_DEPTH, C.SPEAKER_Y - 0.48], [C.FIELD_LENGTH - C.SUBWOOFER_DEPTH, C.SPEAKER_Y + 0.48], [C.FIELD_LENGTH, C.SPEAKER_Y + 1]] },
+    { fill: 'rgba(47,116,255,0.8)', poly: [[C.AMP_X - 0.3, C.FIELD_WIDTH], [C.AMP_X + 0.3, C.FIELD_WIDTH], [C.AMP_X + 0.3, C.FIELD_WIDTH - 0.2], [C.AMP_X - 0.3, C.FIELD_WIDTH - 0.2]] },
+    { fill: 'rgba(255,59,59,0.8)', poly: [[C.mirrorX(C.AMP_X) - 0.3, C.FIELD_WIDTH], [C.mirrorX(C.AMP_X) + 0.3, C.FIELD_WIDTH], [C.mirrorX(C.AMP_X) + 0.3, C.FIELD_WIDTH - 0.2], [C.mirrorX(C.AMP_X) - 0.3, C.FIELD_WIDTH - 0.2]] },
+  ],
+  controls: [
+    ['Space', 'Intake NOTE'],
+    ['K', 'Aim + shoot (SPEAKER / AMP)'],
+    ['J', 'Lob pass to your wing'],
+    ['L', 'Climb / release (STAGE chain)'],
+    ['K', 'While hanging: score TRAP'],
+  ],
   initialPieces() {
     const h = C.NOTE_THICKNESS / 2 + 0.002;
     const pieces = [];

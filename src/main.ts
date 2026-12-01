@@ -6,9 +6,11 @@ import { Simulation, type SessionMode } from './game/Simulation';
 import { initPhysics } from './physics/Physics';
 import { CameraRig, CAMERA_LABELS, CAMERA_MODES } from './render/CameraRig';
 import { Renderer } from './render/Renderer';
-import { SEASONS, loadSeason } from './seasons';
+import type { RobotDefinition } from './robot/types';
+import { SEASONS, loadSeason, seasonInfo } from './seasons';
+import type { SeasonDefinition } from './seasons/types';
 import { Hud, DRIVE_MODE_LABELS } from './ui/Hud';
-import { MainMenu, type MenuSelection } from './ui/MainMenu';
+import { Menus, type MatchSetup } from './ui/Menus';
 import { PauseMenu } from './ui/PauseMenu';
 import { Results, type MatchStats } from './ui/Results';
 
@@ -30,21 +32,21 @@ async function boot() {
   const rig = new CameraRig(renderer.camera, canvas);
   const sound = new Sound();
 
-  let season = await loadSeason(SEASONS[0].id);
-  let selection: MenuSelection = { seasonId: season.id, robotId: season.robots[0].id, alliance: 'blue', station: 1, mode: 'match' };
-  const robotById = (id: string) => season.robots.find((r) => r.id === id) ?? season.robots[0];
-  let sim = new Simulation(season, robotById(selection.robotId), selection.alliance, selection.station, renderer);
+  let season: SeasonDefinition = await loadSeason(SEASONS[0].id);
+  let sim = new Simulation(season, season.robots[0], 'blue', 1, renderer);
   let state: AppState = 'menu';
+  let setup: MatchSetup = { mode: 'match', alliance: 'blue', station: 1, autoId: null, camera: 'driver' };
   let stats: MatchStats = { shots: 0, scored: 0, intakes: 0, topSpeed: 0 };
   let lastClock = -1;
   let endgameAnnounced = false;
   let resultsTimer = 0;
+  let mapTimer = 0;
 
   input.attachMouse(canvas, () => state === 'drive' && !sim.paused && rig.mode !== 'orbit');
 
   const hud = new Hud();
   const pause = new PauseMenu({
-    resume: () => setPaused(false),
+    resume: () => (state === 'menu' ? pause.show(false) : setPaused(false)),
     resetRobot: () => {
       sim.resetRobot();
       setPaused(false);
@@ -55,74 +57,76 @@ async function boot() {
       setPaused(false);
       hud.toast('Game pieces reset');
     },
-    exit: () => enterMenu(),
+    exit: () => enterMenu('title'),
   });
   const results = new Results({
-    again: () => startSession(selection.mode),
-    free: () => startSession('free'),
-    menu: () => enterMenu(),
+    again: () => startSession(),
+    robot: () => enterMenu('robot'),
+    menu: () => enterMenu('title'),
   });
 
-  const rebuildIfNeeded = (s: MenuSelection) => {
-    if (s.seasonId !== sim.season.id) {
-      sim.dispose();
-      sim = new Simulation(season, robotById(s.robotId), s.alliance, s.station, renderer);
-    } else {
-      if (s.robotId !== sim.robotDef.id) sim.setRobot(robotById(s.robotId));
-      if (s.alliance !== sim.alliance || s.station !== sim.station) sim.setStation(s.alliance, s.station);
-    }
+  /** Load a season and rebuild the field (keeps the renderer). */
+  async function switchSeason(id: string) {
+    if (id === sim.season.id) return season;
+    const next = await loadSeason(id);
+    sim.dispose();
+    season = next;
+    sim = new Simulation(season, season.robots[0], setup.alliance, setup.station, renderer);
     rig.driverEye.copy(sim.driverEyeWorld);
-  };
+    sim.showcase();
+    return season;
+  }
 
-  const menu = new MainMenu(
-    SEASONS,
-    season.robots,
-    selection,
-    (s) => {
-      selection = s;
-      rebuildIfNeeded(s);
+  const menus = new Menus(SEASONS, {
+    chooseSeason: (id) => switchSeason(id),
+    previewRobot: (def: RobotDefinition) => {
+      if (def.id !== sim.robotDef.id) sim.setRobot(def);
       sim.showcase();
     },
-    (s) => startDrive(s),
-  );
-  ui.append(menu.root, hud.root, pause.root, results.root);
+    start: (robot, s) => {
+      setup = s;
+      if (robot.id !== sim.robotDef.id) sim.setRobot(robot);
+      sim.setStation(s.alliance, s.station);
+      sim.autoRoutine = s.autoId ? (season.autos.find((a) => a.id === s.autoId) ?? null) : null;
+      rig.setMode(s.camera, cameraTarget());
+      startSession();
+    },
+    openSettings: (tab) => pause.show(true, 'menu', tab),
+  });
+  ui.append(menus.root, hud.root, pause.root, results.root);
 
-  function enterMenu() {
+  function enterMenu(screen: 'title' | 'robot') {
     state = 'menu';
+    clearTimeout(resultsTimer);
     pause.show(false);
     results.hide();
     sim.paused = false;
     input.enabled = false;
     hud.root.classList.add('hidden');
-    menu.root.classList.remove('hidden');
     rig.showcase = true;
     sim.startSession('free');
     sim.showcase();
+    menus.show(screen === 'robot' && menus.season ? 'robot' : 'title');
   }
 
-  function startDrive(s: MenuSelection) {
-    selection = s;
-    rebuildIfNeeded(s);
-    startSession(s.mode);
-  }
-
-  function startSession(mode: SessionMode) {
+  function startSession() {
     clearTimeout(resultsTimer);
     results.hide();
     pause.show(false);
     sim.paused = false;
-    sim.startSession(mode);
+    sim.startSession(setup.mode as SessionMode);
     stats = { shots: 0, scored: 0, intakes: 0, topSpeed: 0 };
     lastClock = -1;
     endgameAnnounced = false;
     state = 'drive';
-    menu.root.classList.add('hidden');
+    menus.hide();
     hud.root.classList.remove('hidden');
     rig.showcase = false;
+    rig.driverEye.copy(sim.driverEyeWorld);
     rig.setMode(rig.mode, cameraTarget());
     input.enabled = true;
     canvas.focus();
-    if (mode === 'free') hud.toast(`${DRIVE_MODE_LABELS[settings.get().driveMode]} · ${CAMERA_LABELS[rig.mode]}`);
+    if (setup.mode === 'free') hud.toast(`${DRIVE_MODE_LABELS[settings.get().driveMode]} · ${CAMERA_LABELS[rig.mode]}`);
   }
 
   function setPaused(p: boolean) {
@@ -144,14 +148,21 @@ async function boot() {
   applySettings();
 
   function handleActions() {
-    for (const a of input.pollActions()) {
+    for (const { action: a, pad } of input.pollActions()) {
       if (state === 'menu') {
-        if (a === 'confirm') startDrive(menu.selection);
+        if (pause.open) {
+          if (a === 'pause' || (pad && a === 'cycleMode')) pause.show(false);
+          continue;
+        }
+        if (!pad) continue; // keyboard navigation is handled by the menus' DOM listeners
+        const nav = { levelUp: 'up', levelDown: 'down', cycleDriveMode: 'left', cycleCamera: 'right', confirm: 'confirm', cycleMode: 'back', pause: 'back' } as const;
+        const d = nav[a as keyof typeof nav];
+        if (d) menus.nav(d);
         continue;
       }
       if (results.open) {
-        if (a === 'confirm') startSession(selection.mode);
-        if (a === 'pause') enterMenu();
+        if (a === 'confirm') startSession();
+        if (a === 'pause') enterMenu('title');
         continue;
       }
       if (a === 'pause') {
@@ -195,15 +206,12 @@ async function boot() {
         case 'level3':
         case 'level4':
           sim.level = Number(a.slice(5));
-          hud.toast(`Level ${sim.level}`);
           break;
         case 'levelUp':
           sim.level = Math.min(4, sim.level + 1);
-          hud.toast(`Level ${sim.level}`);
           break;
         case 'levelDown':
           sim.level = Math.max(1, sim.level - 1);
-          hud.toast(`Level ${sim.level}`);
           break;
       }
     }
@@ -218,11 +226,15 @@ async function boot() {
         case 'score':
           hud.scorePop(`+${e.points} ${e.label}`, e.alliance);
           sound.play(e.points >= 5 ? 'bigScore' : 'score');
-          if (e.alliance === sim.alliance && /Speaker|Amp|Trap/.test(e.label)) stats.scored++;
+          if (e.alliance === sim.alliance && !/Leave|Park|Onstage|Cage|Tower|Level/i.test(e.label)) stats.scored++;
           break;
         case 'shot':
+        case 'place':
           sound.play('shot');
           stats.shots++;
+          break;
+        case 'eject':
+          sound.play('feed');
           break;
         case 'intake':
           sound.play('intake');
@@ -237,6 +249,13 @@ async function boot() {
             hud.splash('AMPLIFIED');
           }
           break;
+        case 'banner':
+          hud.splash(e.text, e.tone === 'red' ? 'red' : '');
+          sound.play('endgame');
+          break;
+        case 'mode':
+          hud.toast(e.label);
+          break;
         case 'climb-start':
           sound.play('climb');
           break;
@@ -247,9 +266,6 @@ async function boot() {
           break;
         case 'climbed':
           hud.toast(e.label ?? 'Climbed!');
-          break;
-        case 'place':
-          sound.play('shot');
           break;
         case 'trap':
           stats.shots++;
@@ -266,7 +282,15 @@ async function boot() {
             sound.play('buzzer');
             hud.splash('MATCH OVER', 'red');
             resultsTimer = window.setTimeout(() => {
-              results.show(sim.alliance, sim.rules.score('blue'), sim.rules.score('red'), stats, `${sim.season.year} ${sim.season.name}`);
+              results.show({
+                alliance: sim.alliance,
+                blue: sim.rules.score('blue'),
+                red: sim.rules.score('red'),
+                stats,
+                title: `${sim.season.year} ${sim.season.name}`,
+                robot: `${sim.robotDef.teamNumber} · ${sim.robotDef.robotName}`,
+                rps: sim.rules.rankingPoints?.(sim.alliance) ?? [],
+              });
             }, 1800);
           }
           break;
@@ -296,14 +320,13 @@ async function boot() {
       speed: t.speed,
       maxSpeed: sim.robot.drivetrain.maxSpeed,
       omega: t.omega,
-      flywheel: lastInput.shoot ? 1 : 0,
+      flywheel: lastInput.shoot && mh.held.length > 0 ? 1 : 0,
       intake: lastInput.intake,
       active: state === 'drive' && !sim.paused,
     });
 
     if (state === 'drive') {
       stats.topSpeed = Math.max(stats.topSpeed, t.speed);
-      // Countdown beeps and endgame warning
       const clock = m.clock;
       if (m.phase === 'pre' && clock !== lastClock) sound.play('beep');
       lastClock = clock;
@@ -312,46 +335,65 @@ async function boot() {
         sound.play('endgame');
         hud.splash('ENDGAME');
       }
-
       hud.update({
         seasonLabel: `${sim.season.year} ${sim.season.name}`,
         alliance: sim.alliance,
+        teamNumber: sim.robotDef.teamNumber,
+        robotName: sim.robotDef.robotName,
         phase: m.endgame ? 'ENDGAME' : PHASE_LABEL[m.phase],
         clockSeconds: clock,
         countdown: m.phase === 'pre' ? clock : null,
         endgame: m.endgame,
         scores: { blue: sim.rules.score('blue').total, red: sim.rules.score('red').total },
         status: sim.rules.status(sim.alliance),
-        holding: mh.held.length > 0,
-        shooter: mh.action,
+        mech: mh,
+        level: sim.level,
+        levelLabels: sim.season.levelLabels,
+        autoBanner: m.phase === 'auto' && sim.auto ? `AUTONOMOUS · ${sim.auto.routine.name}` : null,
         speed: t.speed,
         maxSpeed: sim.robot.drivetrain.maxSpeed,
         heading: t.heading,
-        omega: t.omega,
-        x: t.x,
-        y: t.y,
         driveMode: s.driveMode,
         camera: rig.mode,
-        inputSource: lastInput.source,
         gamepad: input.gamepadConnected(),
         wheels: sim.robot.drivetrain.wheels,
         modules: sim.robot.drivetrain.positions,
         showModules: s.showModuleOverlay,
         brakeLock: lastInput.brakeLock,
         precision: lastInput.precision,
+        controls: sim.season.controls ?? [],
       });
+      mapTimer -= dt;
+      if (mapTimer <= 0) {
+        mapTimer = 0.06;
+        const pieces = [];
+        for (const p of sim.pieces) {
+          if (!p.active) continue;
+          const f = p.fieldPos();
+          pieces.push({ x: f.x, y: f.y, color: p.type.color });
+        }
+        hud.drawMap({
+          length: sim.season.field.length,
+          width: sim.season.field.width,
+          alliance: sim.alliance,
+          robot: sim.robot.pose,
+          robotSize: sim.robotDef.frameLength + 2 * sim.robotDef.bumperThickness,
+          pieces,
+          shapes: sim.season.minimap ?? [],
+        });
+      }
     }
     renderer.render();
     requestAnimationFrame(frame);
   }
 
   rig.driverEye.copy(sim.driverEyeWorld);
-  enterMenu();
+  enterMenu('title');
   requestAnimationFrame(frame);
   bootEl.classList.add('done');
 
   // Debug / test hook.
-  (window as unknown as Record<string, unknown>).__sim = {
+  const hook = {
     get sim() {
       return sim;
     },
@@ -364,9 +406,16 @@ async function boot() {
     get results() {
       return results.open;
     },
+    get menus() {
+      return menus;
+    },
     renderer,
     rig,
+    seasons: SEASONS.map((s) => s.id),
+    info: seasonInfo,
   };
+  (window as unknown as Record<string, unknown>).__sim = hook;
+  (window as unknown as Record<string, unknown>).__loadSeason = (id: string) => switchSeason(id);
 }
 
 boot().catch((err) => {
