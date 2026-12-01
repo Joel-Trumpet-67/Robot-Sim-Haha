@@ -56,6 +56,8 @@ export class ReefscapeMechanisms implements MechanismSystem {
     readonly cfg: ReefMech,
     /** Robot center to bumper face distance (+ a small gap) when touching a structure. */
     private readonly standoff: number,
+    /** Swerve can translate while holding heading; tank drives to the point, then turns. */
+    private readonly holonomic = true,
   ) {
     this.elev = this.elevTarget = cfg.elevator.stow;
   }
@@ -102,9 +104,17 @@ export class ReefscapeMechanisms implements MechanismSystem {
 
   /** Align with a pose: drive assist + returns true when within tolerance. */
   private align(pose: Pose2d, target: Pose2d, tol = 0.045) {
-    this.assist.target = { x: target.x, y: target.y };
-    this.assist.heading = target.heading;
-    return Math.hypot(target.x - pose.x, target.y - pose.y) < tol && Math.abs(wrapAngle(target.heading - pose.heading)) < 0.06;
+    const dist = Math.hypot(target.x - pose.x, target.y - pose.y);
+    const herr = Math.abs(wrapAngle(target.heading - pose.heading));
+    if (this.holonomic) {
+      this.assist.target = { x: target.x, y: target.y };
+      this.assist.heading = target.heading;
+      return dist < tol && herr < 0.06;
+    }
+    // Tank: drive to the point first, then turn in place onto the scoring heading.
+    if (dist > tol + 0.02) this.assist.target = { x: target.x, y: target.y };
+    else this.assist.heading = target.heading;
+    return dist < tol + 0.03 && herr < 0.08;
   }
 
   private release(p: GamePiece, ctx: MechContext, fwd: number, h: number, vFwd: number, vUp: number) {

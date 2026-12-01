@@ -14,8 +14,10 @@ const TAPE = 0.0508;
 
 /** Playable outline (CCW) with coral-station corners and processor pockets. */
 export function perimeterPolygon(): P2[] {
-  const px0 = C.PROCESSOR_X - C.PROCESSOR_W / 2;
-  const px1 = C.PROCESSOR_X + C.PROCESSOR_W / 2;
+  // Perimeter walls overlap 12 cm past each segment end to seal corners, so widen the
+  // pocket by that much on both sides to keep the true 28" opening.
+  const px0 = C.PROCESSOR_X - C.PROCESSOR_W / 2 - 0.13;
+  const px1 = C.PROCESSOR_X + C.PROCESSOR_W / 2 + 0.13;
   const d = C.PROCESSOR_DEPTH;
   return [
     [C.STATION_CUT_X, 0],

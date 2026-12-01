@@ -42,6 +42,7 @@ const autos: AutoRoutine[] = [
     name: '1 CORAL · L1',
     description: 'Drop the preload in the trough of the facing REEF side.',
     start: { x: SX, y: C.CENTER_Y, heading: Math.PI },
+    requires: (r) => (r.mech as ReefMech).levels.includes(1),
     steps: [
       { kind: 'drive', ...face(3), timeout: 3 },
       { kind: 'score', level: 1, timeout: 4 },
@@ -119,7 +120,7 @@ export const reefscape2025: SeasonDefinition = {
   preload: { type: 'coral', count: 1 },
   createRules: () => new ReefscapeRules(),
   robots: [madtown1323, jack2910, maverick4272, hightide4414, panthers5026],
-  createMechanisms: (r) => new ReefscapeMechanisms(r.mech as ReefMech, r.frameLength / 2 + r.bumperThickness + 0.02),
+  createMechanisms: (r) => new ReefscapeMechanisms(r.mech as ReefMech, r.frameLength / 2 + r.bumperThickness + 0.02, r.drivetrain.kind === 'swerve'),
   // REEFSCAPE is rotationally symmetric about the field center.
   forAlliance: (p, a) => (a === 'blue' ? p : rotPose(p)),
   autos,
