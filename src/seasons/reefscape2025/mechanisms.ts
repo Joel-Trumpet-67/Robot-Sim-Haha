@@ -3,6 +3,7 @@ import type { GamePiece } from '../../game/GamePiece';
 import type { DriveAssist, MechanismSystem, MechContext, MechEvent, MechHud, MechInput } from '../../robot/mechanism';
 import { toRobotFrame } from '../../robot/mechanism';
 import type { RobotModel } from '../../robot/RobotModel';
+import { PieceTransfer } from '../../robot/PieceTransfer';
 import type { Pose2d } from '../types';
 import { clamp, wrapAngle } from '../../util/math';
 import { G } from '../../util/units';
@@ -13,6 +14,9 @@ import { bargeSide, cages, faceFrame, nearestFace, processor, scoringPose, slot 
 export interface ReefMech {
   /** Front capture box for CORAL/ALGAE. */
   intake: { xMin: number; xMax: number; halfWidth: number };
+  /** Seconds for an over-bumper intake to deploy or retract; zero for fixed intakes. */
+  intakeDeploySeconds?: number;
+  intakeTransfer?: { storage: { x: number; y: number; h: number }; seconds: number };
   coralGround: boolean;
   algaeGround: boolean;
   algaeReef: boolean;
@@ -38,6 +42,9 @@ type ClimbState = 'none' | 'extending' | 'lifting' | 'hanging' | 'lowering';
 export class ReefscapeMechanisms implements MechanismSystem {
   coral: GamePiece | null = null;
   algae: GamePiece | null = null;
+  private readonly transfer = new PieceTransfer<GamePiece>();
+  private readonly placement = new PieceTransfer<GamePiece>();
+  private pendingPlacement: { key: string; level: number; pos: { x: number; y: number; h: number }; rotation: THREE.Quaternion } | null = null;
   mode: 'coral' | 'algae' = 'coral';
   elev: number;
   private elevTarget: number;
@@ -47,6 +54,7 @@ export class ReefscapeMechanisms implements MechanismSystem {
   private lift = 0;
   private cageDeep = true;
   private intakeRunning = false;
+  private intakeDeploy = 0;
   private placeT = 0;
   private failCd = 0;
   private level = 4;
@@ -77,12 +85,16 @@ export class ReefscapeMechanisms implements MechanismSystem {
   }
 
   reset() {
+    this.transfer.cancel();
+    this.placement.cancel();
+    this.pendingPlacement = null;
     for (const p of [this.coral, this.algae]) if (p) p.held = false;
     this.coral = this.algae = null;
     this.mode = 'coral';
     this.elev = this.elevTarget = this.cfg.elevator.stow;
     this.climbState = 'none';
     this.climbExt = this.lift = 0;
+    this.intakeDeploy = 0;
     this.assist.heading = this.assist.target = null;
     this.placeT = 0;
   }
@@ -95,11 +107,8 @@ export class ReefscapeMechanisms implements MechanismSystem {
     return true;
   }
 
-  private hold(p: GamePiece) {
-    p.deactivate();
-    p.held = true;
-    if (p.type.id === 'coral') this.coral = p;
-    else this.algae = p;
+  private beginHold(p: GamePiece, ctx: MechContext) {
+    this.transfer.begin(p, ctx.pose, ctx.frame, this.cfg.intakeTransfer?.storage ?? { x: 0, y: 0, h: 0.3 }, this.cfg.intakeTransfer?.seconds ?? 0.35);
   }
 
   /** Align with a pose: drive assist + returns true when within tolerance. */
@@ -143,11 +152,36 @@ export class ReefscapeMechanisms implements MechanismSystem {
     this.assist.heading = this.assist.target = null;
     this.elevTarget = cfg.elevator.stow;
     this.action = '';
+    const stored = this.transfer.update(ctx.enabled ? dt : 0, pose, ctx.frame, cfg.intakeTransfer?.storage ?? { x: 0, y: 0, h: 0.3 });
+    if (stored) {
+      stored.finishTransfer();
+      if (stored.type.id === 'coral') this.coral = stored;
+      else this.algae = stored;
+      ev.push({ type: 'intake', label: stored.type.id.toUpperCase() });
+    }
+    const pending = this.pendingPlacement;
+    const placed = this.placement.update(ctx.enabled ? dt : 0, pose, ctx.frame, pending?.pos ?? { x: 0, y: 0, h: 0 });
+    const placementCompleted = placed !== null;
+    if (placed && pending) {
+      const pos = ctx.frame.toWorld(pending.pos.x, pending.pos.y, pending.pos.h);
+      if (ctx.action('place', { key: pending.key, level: pending.level })) {
+        placed.pin(pos, pending.rotation, `coral:${pending.key}`);
+        ev.push({ type: 'place', label: `L${pending.level}` });
+      } else {
+        placed.release();
+        fail(`CORAL placement at L${pending.level} was blocked`);
+      }
+      this.pendingPlacement = null;
+    }
 
     if (input.cycle) {
       this.mode = this.mode === 'coral' ? 'algae' : 'coral';
       ev.push({ type: 'mode', label: `${this.mode.toUpperCase()} mode` });
     }
+    this.intakeRunning = en && input.intake && this.climbState === 'none';
+    const deploySeconds = cfg.intakeDeploySeconds ?? 0;
+    const deployStep = dt <= 0 ? 0 : deploySeconds > 0 ? dt / deploySeconds : 1;
+    this.intakeDeploy = clamp(this.intakeDeploy + (this.intakeRunning ? deployStep : -deployStep), 0, 1);
 
     // ---- Climb (BARGE CAGES) ---------------------------------------------------------------
     if (input.climb && en) {
@@ -185,10 +219,9 @@ export class ReefscapeMechanisms implements MechanismSystem {
     }
 
     // ---- Intake -------------------------------------------------------------------------
-    this.intakeRunning = en && input.intake;
     if (this.intakeRunning) {
       const ic = cfg.intake;
-      if (this.mode === 'coral' && !this.coral) {
+      if (this.intakeDeploy >= 1 && this.mode === 'coral' && !this.coral && !this.transfer.active) {
         this.action = 'Intaking CORAL…';
         for (const p of ctx.pieces) {
           if (!p.active || p.pinned || p.type.id !== 'coral') continue;
@@ -197,12 +230,11 @@ export class ReefscapeMechanisms implements MechanismSystem {
           const ground = f.h < 0.3;
           if ((ground && !cfg.coralGround) || f.h > 1.4) continue;
           if (r.x >= ic.xMin && r.x <= ic.xMax + 0.1 && Math.abs(r.y) <= ic.halfWidth + 0.05) {
-            this.hold(p);
-            ev.push({ type: 'intake', label: 'CORAL' });
+            this.beginHold(p, ctx);
             break;
           }
         }
-      } else if (this.mode === 'algae' && !this.algae) {
+      } else if (this.intakeDeploy >= 1 && this.mode === 'algae' && !this.algae && !this.transfer.active) {
         this.action = 'Intaking ALGAE…';
         let got = false;
         if (cfg.algaeGround) {
@@ -211,8 +243,7 @@ export class ReefscapeMechanisms implements MechanismSystem {
             const f = p.fieldPos();
             const r = toRobotFrame(pose, f.x, f.y);
             if (f.h < 0.6 && r.x >= ic.xMin && r.x <= ic.xMax + 0.25 && Math.abs(r.y) <= ic.halfWidth + 0.1) {
-              this.hold(p);
-              ev.push({ type: 'intake', label: 'ALGAE' });
+              this.beginHold(p, ctx);
               got = true;
               break;
             }
@@ -228,8 +259,7 @@ export class ReefscapeMechanisms implements MechanismSystem {
               this.action = 'Removing ALGAE from the REEF…';
               if (this.align(pose, scoringPose(a, nf.face, 0, this.standoff)) && Math.abs(this.elev - this.elevTarget) < 0.03) {
                 piece.release();
-                this.hold(piece);
-                ev.push({ type: 'intake', label: 'ALGAE' });
+                this.beginHold(piece, ctx);
               }
             } else this.action = 'No ALGAE on this REEF face';
           }
@@ -238,11 +268,14 @@ export class ReefscapeMechanisms implements MechanismSystem {
     }
 
     // ---- Score ---------------------------------------------------------------------------
-    if (input.score && en) this.score(ev, ctx, input.level, fail, dt);
-    else this.placeT = 0;
+    if (this.pendingPlacement) {
+      this.elevTarget = LEVEL_H[this.pendingPlacement.level];
+      this.action = `Placing CORAL L${this.pendingPlacement.level}…`;
+    } else if (input.score && en && !placementCompleted) this.score(ev, ctx, input.level, fail, dt);
+    else if (!input.score) this.placeT = 0;
 
     // ---- Eject (alt) ---------------------------------------------------------------------
-    if (input.alt && en) {
+    if (input.alt && en && !this.pendingPlacement) {
       const p = this.mode === 'coral' ? this.coral : this.algae;
       if (p) {
         this.release(p, ctx, this.standoff, p.type.id === 'coral' ? 0.35 : 0.3, 1.4, 0.3);
@@ -307,15 +340,27 @@ export class ReefscapeMechanisms implements MechanismSystem {
       }
       this.placeT += dt;
       if (this.placeT < cfg.placeTime) return;
-      const pos = ctx.frame.toWorld(target.pos.x, target.pos.y, target.pos.h);
       const axis = new THREE.Vector3(target.axis.x, target.axis.h, -target.axis.y).normalize();
       const q = new THREE.Quaternion().setFromUnitVectors(Y_UP, axis);
       const piece = this.coral;
-      if (ctx.action('place', { key: target.key, level })) {
-        piece.held = false;
-        piece.pin(pos, q, `coral:${target.key}`);
+      const startFwd = this.standoff - 0.18;
+      const start = {
+        x: pose.x + Math.cos(pose.heading) * startFwd,
+        y: pose.y + Math.sin(pose.heading) * startFwd,
+        h: this.elev,
+      };
+      if (
+        this.placement.begin(
+          piece,
+          pose,
+          ctx.frame,
+          target.pos,
+          0.4,
+          { targetSpace: 'field', start },
+        )
+      ) {
+        this.pendingPlacement = { key: target.key, level, pos: target.pos, rotation: q };
         this.coral = null;
-        ev.push({ type: 'place', label: `L${level}` });
       }
       this.placeT = 0;
       return;
@@ -372,7 +417,7 @@ export class ReefscapeMechanisms implements MechanismSystem {
     const t = clamp((this.elev - e.stow) / (e.max - e.stow), 0, 1);
     model.setSlide('elevator', t);
     model.setPivot('arm', t);
-    model.setPivot('intake', this.intakeRunning ? 0 : 1);
+    model.setPivot('intake', 1 - this.intakeDeploy);
     model.spin('intake', this.intakeRunning ? 40 : 0, dt);
     model.spin('effector', this.intakeRunning || this.placeT > 0 ? 30 : 0, dt);
     model.setSlide('climber', this.climbExt);
@@ -382,7 +427,7 @@ export class ReefscapeMechanisms implements MechanismSystem {
 
   hud(): MechHud {
     const held = [];
-    if (this.coral) held.push({ label: 'CORAL', color: '#f3efe2' });
+    if (this.coral || this.pendingPlacement) held.push({ label: 'CORAL', color: '#f3efe2' });
     if (this.algae) held.push({ label: 'ALGAE', color: '#2fd18f' });
     return { held, mode: this.mode.toUpperCase(), action: this.action, level: this.level };
   }

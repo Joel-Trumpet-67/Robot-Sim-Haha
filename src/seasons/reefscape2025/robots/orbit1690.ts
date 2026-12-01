@@ -77,6 +77,7 @@ export const orbit1690 = def2025({
   buildModel,
   mech: {
     intake: frontIntake(FRAME, FRAME, 0.3),
+    intakeDeploySeconds: 0.3,
     coralGround: true,
     algaeGround: false,
     algaeReef: true,

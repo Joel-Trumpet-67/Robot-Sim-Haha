@@ -9,7 +9,8 @@
 | Robot pitch/roll locked | Stability; tipping is out of scope. |
 | Robot colliders: rounded bumper cuboid + superstructure box; no CCD on robots | CCD made robots stick on contact; at 120 Hz robots move < 4 cm/step. |
 | Climbing = body switched to kinematic and lifted | Simple, robust; no joint simulation needed. |
-| Game pieces pooled (`GamePiece.active/held`) | No allocation during play; scored pieces return to pool for human-player feeding. |
+| Game pieces pooled (`GamePiece.active/held`); intake transfers are time-stepped kinematic paths | No allocation during play; scored pieces return to pool for human-player feeding. Captures must travel visibly from intake contact to storage instead of disappearing at a proximity check. |
+| Mechanism transfers support robot-local storage and fixed field targets | A piece must move through an elevator/end effector before reef placement; scoring is committed only when its timed path reaches the target. |
 | Launched pieces "ghost" through robots for 0.3 s | Exit point is inside the robot's collider. |
 | Scoring via geometric volume checks in season rules | Cheaper and more controllable than sensor colliders. |
 | Shooter aim = season `planShot()` target + ballistic low-arc solve + heading controller with bearing-rate feedforward | Accessible "hold to shoot", still physical flight. |

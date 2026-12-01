@@ -164,6 +164,7 @@ export class GamePiece {
     this.active = true;
     this.held = false;
     this.tag = null;
+    this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
     this.body.setEnabled(true);
     this.setVisible(true);
     this.body.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
@@ -200,8 +201,51 @@ export class GamePiece {
   /** Release a pinned piece as a normal dynamic body (e.g. ALGAE knocked off the REEF). */
   release(vel = new THREE.Vector3()) {
     this.unpin();
+    this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    this.body.setEnabled(true);
+    this.active = true;
+    this.held = false;
+    this.collider.setCollisionGroups(SOLID);
     this.body.setLinvel({ x: vel.x, y: vel.y, z: vel.z }, true);
     this.tag = null;
+  }
+
+  /** Begin a visible, non-teleporting move through an intake into robot storage. */
+  beginTransfer() {
+    this.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.collider.setCollisionGroups(GHOST);
+  }
+
+  /** Restore a held piece at its mechanism's visible output before a timed scoring transfer. */
+  beginTransferAt(pos: THREE.Vector3) {
+    this.unpin();
+    this.active = true;
+    this.held = false;
+    this.tag = null;
+    this.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    this.body.setEnabled(true);
+    this.setVisible(true);
+    this.body.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.collider.setCollisionGroups(GHOST);
+    this.capture();
+    this.prevPos.copy(this.currPos);
+    this.prevQuat.copy(this.currQuat);
+  }
+
+  /** Advance an intake transfer by one physics step. */
+  moveTransferTo(pos: THREE.Vector3) {
+    this.body.setNextKinematicTranslation({ x: pos.x, y: pos.y, z: pos.z });
+  }
+
+  /** Finish an intake transfer and mark the piece as stored by its mechanism. */
+  finishTransfer() {
+    this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    this.deactivate();
+    this.held = true;
   }
 
   reset() {
@@ -209,6 +253,7 @@ export class GamePiece {
     this.active = true;
     this.held = false;
     this.tag = null;
+    this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
     this.body.setEnabled(true);
     this.setVisible(true);
     this.ghost = 0;

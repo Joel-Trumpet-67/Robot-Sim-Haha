@@ -119,6 +119,8 @@ export interface BoxSpec {
   frame: number;
   /** Black netting over the top opening. */
   net?: boolean;
+  /** Leave a hopper end open for a gated dumping outlet. */
+  openEnd?: 'front' | 'back';
   /** Chamfered vertical corners (octagonal footprint), size in m. */
   chamfer?: number;
 }
@@ -146,13 +148,14 @@ export function boxHopper(m: RobotModel, s: BoxSpec) {
     p.position.z = z;
     g.add(p);
   }
-  for (const [x, h] of [
-    [s.x0, s.frontH],
-    [s.x1, s.backH],
+  for (const end of [
+    { x: s.x0, height: s.frontH, open: s.openEnd === 'front' },
+    { x: s.x1, height: s.backH, open: s.openEnd === 'back' },
   ]) {
-    const p = plate(roundedRect(0, h / 2, s.width - 2 * c, h, inches(0.3)), [], inches(0.12), s.ends ?? s.sides, 0);
+    if (end.open) continue;
+    const p = plate(roundedRect(0, end.height / 2, s.width - 2 * c, end.height, inches(0.3)), [], inches(0.12), s.ends ?? s.sides, 0);
     p.rotation.y = Math.PI / 2;
-    p.position.set(x, s.floor, 0);
+    p.position.set(end.x, s.floor, 0);
     g.add(p);
   }
   if (c > 0) {
@@ -272,5 +275,25 @@ export function topRollers(m: RobotModel, x: number, h: number, width: number, c
     r.position.set(x + dx, h, 0);
     m.root.add(r);
     m.addRoller('flywheel', r);
+  }
+
+  /** Hinged hopper gate for a gravity-fed dumper (pivot 'dumper'). */
+  export function dumperGate(m: RobotModel, s: { x: number; h: number; width: number; height: number; color: number }) {
+    const gate = new THREE.Group();
+    gate.position.set(s.x, s.h, 0);
+    m.root.add(gate);
+    const panel = plate(roundedRect(0, s.height / 2, s.width, s.height, inches(0.35)), [], inches(0.19), M.anodized(s.color));
+    gate.add(panel);
+    for (const z of [s.width / 2 - inches(1), -s.width / 2 + inches(1)]) {
+      const hinge = new THREE.Mesh(new THREE.CylinderGeometry(inches(0.7), inches(0.7), inches(1.5), 12), M.alu());
+      hinge.rotation.x = Math.PI / 2;
+      hinge.position.set(0, 0, z);
+      gate.add(hinge);
+      const brace = tube(Math.hypot(s.height, inches(2.5)), inches(0.65), inches(0.65), s.color);
+      brace.rotation.z = Math.atan2(s.height, inches(2.5));
+      brace.position.set(-inches(1.25), s.height / 2, z);
+      gate.add(brace);
+    }
+    m.addPivot('dumper', gate, 'z', 1);
   }
 }

@@ -5,12 +5,13 @@ import { M } from '../../../robot/parts';
 import { bumpers, climberTubes, electronics, frame, groundIntake, swerveConfig, swerveModules } from '../../../robot/kit';
 import { ledBar } from '../../../robot/graphics';
 import type { Alliance } from '../../types';
-import { boxHopper, BUMPER_BOTTOM, BUMPER_T, BUMPER_TOP, def2026, frontIntake, hoodShooter, modeledOn } from './common';
+import { boxHopper, BUMPER_BOTTOM, BUMPER_T, BUMPER_TOP, def2026, dumperGate, frontIntake, modeledOn } from './common';
 
 /*
  * Team 2910 Jack in the Bot, 2026 "Re-Blitz" (Einstein finalist, Newton captain). The team's
  * blog describes rebuilding the robot mid-season "from the wheels up"; the match photo shows a low,
- * compact robot with a clear hopper. Details beyond that are approximated.
+ * compact robot with a hopper/dumper. The cited match photo shows no turret; the team source only
+ * documents the rebuild, so the exact dump-gate motion remains an approximation.
  */
 const L = inches(26);
 const W = inches(26);
@@ -26,9 +27,9 @@ function buildModel(alliance: Alliance): RobotModel {
   electronics(m, { deck, battery: [-inches(8), 0, Math.PI / 2], pdh: [inches(7), inches(7)], rio: [inches(7), -inches(7)], radio: [inches(1), inches(8)], wire: GREEN });
   groundIntake(m, { x: L / 2, deck, width: W - inches(1), style: 'under', plateColor: 0xc4c9cf, rollerColors: [GREEN, 0x1e1e1e, 0x1e1e1e] });
   const floor = deck + inches(1.5);
-  boxHopper(m, { x0: L / 2 - inches(2), x1: -L / 2 + inches(1.5), width: W - inches(2.5), floor, frontH: inches(12), backH: inches(12.5), sides: M.polycarb(), frame: 0xc4c9cf });
+  boxHopper(m, { x0: L / 2 - inches(2), x1: -L / 2 + inches(1.5), width: W - inches(2.5), floor, frontH: inches(12), backH: inches(12.5), sides: M.polycarb(), frame: 0xc4c9cf, openEnd: 'back' });
   for (const z of [W / 2 - inches(1.4), -W / 2 + inches(1.4)]) ledBar(m.root, new THREE.Vector3(-L / 2 + inches(2), floor + inches(12.5), z), new THREE.Vector3(L / 2 - inches(2), floor + inches(12), z), GREEN);
-  hoodShooter(m, { x: -inches(2), h: floor + inches(9), yaw: Math.PI, width: inches(9), plate: 0x2060e0, hood: 0x2a2d32, wheel: 0x1e1e1e, turret: { r: inches(6), color: 0x2060e0 } });
+  dumperGate(m, { x: -L / 2 + inches(1.5), h: floor, width: W - inches(5), height: inches(12.5), color: 0x2060e0 });
   climberTubes(m, { x: -inches(2), deck, zs: [W / 2 - inches(3.4), -W / 2 + inches(3.4)], height: inches(13), travel: inches(20), color: COLORS.frame });
   m.setAlliance(alliance);
   m.finalize();
@@ -41,13 +42,13 @@ export const reblitz2910 = def2026({
   teamName: 'Jack in the Bot',
   robotName: 'Re-Blitz',
   location: 'Mill Creek, WA',
-  archetype: 'Rebuilt turret bot',
-  summary: 'Rebuilt from the wheels up mid-season: a compact, low turret robot that defends hard and climbs. #1 seed on Newton and Einstein finalist.',
+  archetype: 'Hopper dumper',
+  summary: 'A compact, low hopper bot with a hinged dumping gate: defends hard and climbs. #1 seed on Newton and Einstein finalist.',
   inspiredBy: modeledOn('2910', 'Re-Blitz'),
   mechanisms: [
     { name: 'Swerve drive', description: 'Compact modules' },
     { name: 'Under-bumper intake', description: 'Full width' },
-    { name: 'Turret shooter', description: 'Compact' },
+    { name: 'Hopper dumper', description: 'Hinged gate at the rear outlet' },
     { name: 'Clear hopper', description: '40 FUEL' },
     { name: 'TOWER climber', description: 'Hooks' },
   ],
@@ -63,7 +64,7 @@ export const reblitz2910 = def2026({
     intake: frontIntake(L, W, 0.32),
     capacity: 40,
     intakeRate: 12,
-    shooter: { mount: 'turret', yaw: Math.PI, x: 0.05, h: 0.48, maxSpeed: 11, rate: 9, range: 5.2, turretRate: 9 },
+    shooter: { kind: 'dumper', mount: 'fixed', yaw: Math.PI, x: 0.25, h: 0.425, maxSpeed: 8, rate: 6, range: 2.8, dumpAngle: 1.05, dumpRate: 2.5 },
     climb: 3,
     climbTime: 1.3,
   },

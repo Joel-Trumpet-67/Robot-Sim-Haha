@@ -3,6 +3,7 @@ import type { GamePiece } from '../../game/GamePiece';
 import type { DriveAssist, MechanismSystem, MechContext, MechEvent, MechHud, MechInput } from '../../robot/mechanism';
 import { toRobotFrame } from '../../robot/mechanism';
 import type { RobotModel } from '../../robot/RobotModel';
+import { PieceTransfer } from '../../robot/PieceTransfer';
 import type { Alliance, Pose2d } from '../types';
 import { clamp, wrapAngle } from '../../util/math';
 import { G } from '../../util/units';
@@ -13,6 +14,7 @@ import { stageLegs } from './field';
 export interface CrescendoMech {
   /** Ground pickup capture box (robot-frame x range; negative x = intake on the back). */
   intake: { xMin: number; xMax: number; halfWidth: number; maxHeight: number };
+  intakeTransfer?: { storage: { x: number; y: number; h: number }; seconds: number };
   shooter: {
     /** 'pivot': fixed yaw, robot turns to aim. 'turret': shooter yaws on its own. */
     mount: 'pivot' | 'turret';
@@ -84,6 +86,7 @@ export function canClimbStage(a: Alliance, pose: Pose2d): boolean {
 
 export class CrescendoMechanisms implements MechanismSystem {
   holding: GamePiece | null = null;
+  private readonly transfer = new PieceTransfer<GamePiece>();
   intakeDown = 0;
   intakeRunning = false;
   pivot: number;
@@ -123,6 +126,7 @@ export class CrescendoMechanisms implements MechanismSystem {
   }
 
   reset() {
+    this.transfer.cancel();
     if (this.holding) this.holding.held = false;
     this.holding = null;
     this.intakeDown = 0;
@@ -200,6 +204,12 @@ export class CrescendoMechanisms implements MechanismSystem {
     this.alliance = ctx.alliance;
     const enabled = ctx.enabled;
     this.cooldown = Math.max(0, this.cooldown - dt);
+    const stored = this.transfer.update(enabled ? dt : 0, pose, ctx.frame, this.cfg.intakeTransfer?.storage ?? { x: 0, y: 0, h: 0.3 });
+    if (stored) {
+      stored.finishTransfer();
+      this.holding = stored;
+      ev.push({ type: 'intake' });
+    }
 
     // ---- Climber -------------------------------------------------------------------------
     const c = this.cfg.climber;
@@ -241,7 +251,7 @@ export class CrescendoMechanisms implements MechanismSystem {
     // ---- Intake ---------------------------------------------------------------------------
     this.intakeRunning = enabled && input.intake && !this.holding && this.climb === 'stowed';
     this.intakeDown = clamp(this.intakeDown + (this.intakeRunning ? dt * 6 : -dt * 4), 0, 1);
-    if (this.intakeRunning && this.intakeDown > 0.6) {
+    if (this.intakeRunning && !this.transfer.active && this.intakeDown > 0.6) {
       const ic = this.cfg.intake;
       for (const p of ctx.pieces) {
         if (!p.active || p.pinned) continue;
@@ -249,10 +259,7 @@ export class CrescendoMechanisms implements MechanismSystem {
         if (f.h > ic.maxHeight) continue;
         const r = toRobotFrame(pose, f.x, f.y);
         if (r.x >= ic.xMin && r.x <= ic.xMax && Math.abs(r.y) <= ic.halfWidth) {
-          p.deactivate();
-          p.held = true;
-          this.holding = p;
-          ev.push({ type: 'intake' });
+          this.transfer.begin(p, pose, ctx.frame, this.cfg.intakeTransfer?.storage ?? { x: 0, y: 0, h: 0.3 }, this.cfg.intakeTransfer?.seconds ?? 0.35);
           break;
         }
       }
