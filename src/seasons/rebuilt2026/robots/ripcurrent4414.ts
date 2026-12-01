@@ -152,6 +152,7 @@ function buildModel(alliance: Alliance): RobotModel {
     width: IN(6.5),
     camera: true,
     chain: true,
+    hoodRoller: 0x15171a,
     deckY: IN(15.6),
   });
 

@@ -364,7 +364,9 @@ export function intakeModel(m: RobotModel, spec: IntakeSpec, index: number, look
     arm.rotation.z = ang;
     car.add(arm);
     for (const z of [plateZ, -plateZ]) {
-      const p = plate([[-s.back, -IN(0.6)], [IN(1.6), -IN(1.3)], [IN(1.6), IN(1.0)], [IN(0.2), s.h], [-s.back, s.h]], [], IN(0.25), look.plate);
+      const slots: P2[][] = [];
+      for (let k = 0; k < Math.floor((s.back - IN(2)) / IN(3.2)); k++) slots.push(roundedRect(-s.back + IN(2.2) + k * IN(3.2), s.h * 0.45, IN(2.2), Math.max(IN(0.6), s.h * 0.42), IN(0.25), true));
+      const p = plate([[-s.back, -IN(0.6)], [IN(1.6), -IN(1.3)], [IN(1.6), IN(1.0)], [IN(0.2), s.h], [-s.back, s.h]], slots, IN(0.25), look.plate);
       p.position.z = z;
       arm.add(p);
       if (s.racks) {
@@ -578,12 +580,32 @@ export function drumShooterModel(m: RobotModel, sh: DrumShooter & ShooterBase, l
     board.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]);
     g.add(board);
   }
-  // Motors behind the side plates
+  // Motors behind the side plates, driving the drum by a belt run on the outside of one plate.
   for (const z of [pz + IN(0.2), -pz - IN(0.2)]) {
     const k = motor(IN(1.2), IN(2.3));
     k.rotation.x = z > 0 ? Math.PI / 2 : -Math.PI / 2;
     k.position.set(du - IN(3), dy - IN(3), z);
     g.add(k);
+  }
+  const beltSide = -(look.flywheel?.side ?? 1);
+  const bz = beltSide * (pz + IN(0.45));
+  const pulleys: P2[] = [[du, dy], [du - IN(3), dy - IN(3)], ...(look.feeders ?? []).map((f) => [du + f.at[0], dy + f.at[1]] as P2)];
+  for (const [px, py] of pulleys) {
+    const pul = zCylinder(IN(0.9), IN(0.5), M.anodized(0x8d949c), 16);
+    pul.position.set(px, py, bz);
+    g.add(pul);
+  }
+  for (let i = 1; i < pulleys.length; i++) {
+    const [ax, ay] = pulleys[0];
+    const [bx, by] = pulleys[i];
+    const len = Math.hypot(bx - ax, by - ay);
+    for (const off of [IN(0.85), -IN(0.85)]) {
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(len, IN(0.12), IN(0.4)), M.plastic(0x141516, 0.8));
+      const ang = Math.atan2(by - ay, bx - ax);
+      belt.position.set((ax + bx) / 2 - Math.sin(ang) * off, (ay + by) / 2 + Math.cos(ang) * off, bz);
+      belt.rotation.z = ang;
+      g.add(belt);
+    }
   }
   return g;
 }
@@ -605,6 +627,10 @@ export interface TurretLook {
   deckY: number;
   /** Top plate lattice spokes (1323 blue lattice). */
   spokes?: THREE.Material;
+  /** Roller at the hood lip (e.g. 4414's hood roller). */
+  hoodRoller?: number;
+  /** Backspin kicker wheel behind the flywheel (2056's dual 2" stealth wheels). */
+  kicker?: number;
 }
 
 /** Turret shooter: fixed ring + rotating assembly (driver 'turret' = robot-frame yaw), hood driver 'hood'. */
@@ -679,6 +705,24 @@ export function turretShooterModel(m: RobotModel, sh: TurretShooter & ShooterBas
     const hp = plate(arcBand(rin - IN(0.5), rin + IN(0.9), Math.PI / 2 - 0.05, Math.PI / 2 + 1.2, 10), [], IN(0.12), look.hood, 0);
     hp.position.z = z;
     hood.add(hp);
+  }
+  // Belts running over the hood side plates (hood drive).
+  for (const z of [W / 2 + IN(0.3), -W / 2 - IN(0.3)]) {
+    const belt = plate(arcBand(rin + IN(0.95), rin + IN(1.15), Math.PI / 2, Math.PI / 2 + 1.15, 10), [], IN(0.25), M.plastic(0x101112, 0.8), 0);
+    belt.position.z = z;
+    hood.add(belt);
+  }
+  if (look.hoodRoller !== undefined) {
+    const hr = roller(IN(0.7), W - IN(0.3), look.hoodRoller);
+    hr.position.set(Math.cos(Math.PI / 2 + 0.15) * (rin - IN(0.6)), Math.sin(Math.PI / 2 + 0.15) * (rin - IN(0.6)), 0);
+    hood.add(hr);
+    m.addRoller('hoodRoller', hr);
+  }
+  if (look.kicker !== undefined) {
+    const k = roller(IN(1), W * 0.6, look.kicker, 2, look.kicker);
+    k.position.set(wf - sh.wheelR - IN(1.4), hy - IN(1.2), 0);
+    yawG.add(k);
+    m.addRoller('feeder', k);
   }
   const h = sh.hood;
   const toAngle = (f: number) => ('fixed' in h ? h.fixed : h.min + (h.max - h.min) * f);

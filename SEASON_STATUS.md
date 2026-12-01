@@ -36,13 +36,20 @@
   (25 s each; the AUTO winner is off in 1 and 3), then END GAME 30 s, with a 3 s grace. Scored
   FUEL is re-released from the HUB exits. TOWER: AUTO L1 15, TELEOP L1/L2/L3 10/20/30.
   RPs: ENERGIZED, SUPERCHARGED, TRAVERSAL. Outpost feed. AUTO-winner banner. HUB light pulse.
-- Mechanisms: hopper capacity, multi-ball intake, turret/fixed shooter at a fire rate with a
-  rim-clearing descending arc, pass, TOWER climb to L1–L3.
+- Mechanisms (physical FUEL handling, `src/robot/mech` + `mechanisms.ts`): intakes really deploy
+  (slapdown pivot, rack-and-pinion slide, four-bar) and take a FUEL only when it touches the
+  deployed roller; it rides over the roller into the hopper, is stored as a visible ball in a
+  close-packed hopper (box bins, dye-rotor rings, sloped/lifting floors, intake-mounted
+  extensions, nets that dome over a heap), flows to the feeder lanes and leaves the real shooter
+  exit as a physics body. Drum ("dumper") shooters turn the robot; turrets rotate within their
+  real travel; hoods adjust with distance (7769's static hood rises to shoot). Shoot-on-the-move
+  compensates translation. A heaped net makes the robot too tall for the TRENCH.
 - Field (rebuilt from manual figures): alliance-colored TRENCH/BUMP/HUB barrier row, black HUB
   with season panel, lit top angles, hex opening and net; ladder TOWER on its wall; DEPOT and
   OUTPOST per the figures; TOWER/DEPOT/OUTPOST/driver stations re-measured from the top view.
-- Roster (12 real 2026 robots): Daly champions 4414, 1323, 4065, 1538; Newton finalists 2910
-  Re-Blitz, 2046, 868; Einstein 254, 6800 Downpour, 1690 Kepler, 1678 Limestone, 2056.
-  Most are TRENCH-height box hoppers, as in the photos.
+- Roster: exactly the owner's ten reference robots (docs/ROBOT_REFERENCES.md evidence manifest):
+  4414 RIPCURRENT, 254 Overload, 7769 CHUNK, 1323 MadTown, 2056 Desperate Measures, 1690 Kepler,
+  1678 Limestone, 2910 Re•Blitz, 6329 Roman II, 5000 Icarus 2.0. Turrets: 4414, 1323, 2056, 1690,
+  5000. Dumpers/drums (no turret): 254, 7769, 1678, 2910, 6329. Climbers: 1678 (L1), 7769.
 - Autos (20 s): Preload, Depot Run, Neutral Raid (over the BUMP), Preload + TOWER L1.
 - Verified by `scripts/checks/rebuilt-roster.js` (all pass).

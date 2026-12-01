@@ -23,7 +23,8 @@ and commit after every meaningful milestone (never leave large uncommitted work)
 - `src/render`: renderer/lights/arena, camera rig, procedural textures
 - `src/field`: season-agnostic field kit (FieldBuilder: carpet+tape, perimeter, boxes, prisms, trusses)
 - `src/robot`: Robot (Rapier body + drivetrain + model), drivetrain physics (motor model,
-  swerve kinematics, wheel-contact solver), part library (`parts.ts`), robot kit
+  swerve kinematics, wheel-contact solver), part library (`parts.ts`), robot kit,
+  mechanism components (`mech/`: axes, intake kinematics, hopper storage, feeder lanes)
 - `src/seasons/<season>`: everything game-specific: constants, field, pieces, rules,
   mechanisms, robot roster. The engine never imports a specific season (only the registry).
 - `src/game`: Simulation (world, robot, pieces, match, rules), Match clock, GamePiece pool
@@ -52,3 +53,8 @@ and commit after every meaningful milestone (never leave large uncommitted work)
   media and not an exact reproduction. Team names and robot names only, no sponsor logos.
 - Field elements follow the official manual figures (`docs/VISUAL_AUDIT.md`); shared field detail
   helpers live in `src/field/details.ts`, robot graphics helpers in `src/robot/graphics.ts`.
+- **Mechanical authenticity** (owner's top rule): model each robot's REAL mechanisms (turret only if
+  it has one, dumper vs. turret, intake type and motion, hopper, climber only if confirmed). Game
+  pieces never teleport: capture on roller contact, carried along the mechanism, released through
+  the real exit (`GamePiece.carry()`, `src/robot/mech`). Define mechanism geometry once and use it
+  for both the model and the simulation. Mark unverified details as assumed in the manifest.

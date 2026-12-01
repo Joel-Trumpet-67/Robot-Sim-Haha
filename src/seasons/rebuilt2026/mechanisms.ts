@@ -77,9 +77,6 @@ export interface RebuiltMech {
 }
 
 const LIFT = [0, 0.16, 0.66, 1.13];
-/** Preferred launch angles (steep first: clears the HUB rim and drops in). */
-const SCORE_ANGLES = [1.16, 1.08, 1.24, 1.0, 1.3, 0.92, 1.36, 0.84, 0.76];
-const PASS_ANGLES = [0.8, 0.72, 0.9, 0.62, 1.0, 1.1];
 
 function speedForAngle(d: number, rise: number, ang: number) {
   const den = 2 * Math.cos(ang) ** 2 * (d * Math.tan(ang) - rise);
@@ -315,8 +312,16 @@ export class RebuiltMechanisms implements MechanismSystem {
     const vy = ctx.velocity.y;
     const fixed = 'fixed' in sh.hood ? sh.hood.fixed : null;
     const range = 'fixed' in sh.hood ? null : sh.hood;
-    const cands = fixed !== null ? [fixed] : (pass ? PASS_ANGLES : SCORE_ANGLES).filter((a) => a >= range!.min - 1e-6 && a <= range!.max + 1e-6);
-    if (range && !cands.length) cands.push(pass ? range.min : (range.min + range.max) / 2);
+    // Adjustable hoods track distance continuously (steep up close, flatter far away), like the
+    // teams' distance → hood-angle maps; fall back to nearby angles if the preferred one can't clear.
+    let cands: number[];
+    if (fixed !== null) cands = [fixed];
+    else {
+      const pref = clamp(pass ? 0.8 : 1.38 - (d - 1.2) * 0.085, range!.min, range!.max);
+      cands = [pref];
+      for (let k = 1; k <= 8; k++) cands.push(pref - k * 0.045, pref + k * 0.045);
+      cands = cands.filter((a) => a >= range!.min - 1e-6 && a <= range!.max + 1e-6);
+    }
     let best: Aim | null = null;
     for (const ang of cands) {
       const s = speedForAngle(d, rise, ang);

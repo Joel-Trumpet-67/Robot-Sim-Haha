@@ -6,9 +6,10 @@ driving, all 35 roster robots and their autos, rules, full match, results). Depl
 
 ## Seasons
 CRESCENDO 2024, REEFSCAPE 2025 and REBUILT 2026 are all playable and complete for single-robot play
-(see SEASON_STATUS.md). 35 real Championship robots (11/12/12), each modeled from public photos
-with a reference record in docs/ROBOT_REFERENCES.md. REEFSCAPE and REBUILT fields rebuilt from
-the official manual figures (docs/VISUAL_AUDIT.md).
+(see SEASON_STATUS.md). Real Championship robots only: 11 (2024) and 12 (2025) modeled from public
+photos, and the owner's ten 2026 reference robots rebuilt from team CAD/binders/photos with their
+real mechanisms and physical FUEL handling (evidence manifest in docs/ROBOT_REFERENCES.md).
+REEFSCAPE and REBUILT fields rebuilt from the official manual figures (docs/VISUAL_AUDIT.md).
 
 ## Working systems
 - **Engine:** season plugin contract (`src/seasons/types.ts`, `src/robot/mechanism.ts`) and lazy
@@ -18,7 +19,11 @@ the official manual figures (docs/VISUAL_AUDIT.md).
   sector gears, LED bars), plus season helpers in `seasons/*/robots/common.ts` (`def2024/25/26`,
   box-truss arms, lattice towers, box hoppers, hood shooters).
 - **Autonomous:** routine engine. Mechanism drive assists (auto-align; tank-aware in REEFSCAPE).
-- **Pieces:** pooled, instanced (FUEL), pinning (CORAL on branches, REEF ALGAE), stale-contact-safe.
+- **Pieces:** pooled, instanced (FUEL), pinning (CORAL on branches, REEF ALGAE), stale-contact-safe,
+  and `carried` (inside a robot mechanism: never teleported, released through the real exit).
+- **Mechanism components (`src/robot/mech`):** profiled axes, turret wrap, intake kinematics
+  (slapdown / rack-and-pinion / four-bar), hopper storage with flowing close-packed slots, feeder
+  lanes with staging. Used by all ten REBUILT robots; geometry is shared with the models.
 - **UI:** title, season select (SVG art), robot select (3D preview), match setup with an auto
   picker, HUD (scorebug, robot panel, capacity bar, level selector, minimap, banners), results
   with RPs.

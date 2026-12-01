@@ -2,7 +2,7 @@
 
 Every roster robot must be a real FRC robot from that season. This file records why each was
 selected (Championship result from The Blue Alliance) and the references used to model it.
-Status: `modeled` = in the game and checked against references; `pending` = selected, not yet modeled.
+Status (2024/2025 tables): `modeled` = in the game and checked against references. The 2026 section is a per-robot evidence manifest.
 Game capabilities (climb level, hopper capacity, shooter type when hidden in photos) are approximations
 unless a cited source states them; each note says which visible features the model reproduces.
 
@@ -43,20 +43,84 @@ team websites/blogs where noted. Robot names only where a source states them.
 | 4946 The Alpha Dogs | - | Einstein (Galileo captain) | Tall gray elevator; green wheels on the end effector; clear polycarb. Modeled: gray elevator, clear panels, black cable carriers, green compliant-wheel end effector. | [TBA](https://www.thebluealliance.com/team/4946/2025) [photo](https://i.imgur.com/9KeTIez.jpeg) [photo](https://i.imgur.com/9KeTIezm.jpg) | modeled |
 | 8044 Denham Venom | - | Einstein (Archimedes captain) | Black elevator robot with blue LEDs; black coral funnel on top. Modeled: square black tower frame with diagonal brace, black compliant rollers, blue LEDs, black funnel. | [TBA](https://www.thebluealliance.com/team/8044/2025) [photo](https://i.imgur.com/QqstXPi.jpeg) [photo](https://i.imgur.com/QqstXPim.jpg) | modeled |
 
-## 2026
+## 2026 — evidence manifest (owner's reference pack, final versions only)
 
-| Team | Robot name | Result | Observed design (from photos/sources) | References | Status |
-|---|---|---|---|---|---|
-| 4414 HighTide | - | Champion (Daly captain) | Low box robot; teal truss-pattern (triangular lattice) side panels over clear polycarb; full-width hopper. Modeled (2026): chamfered low box, teal truss panels over clear polycarb, black graphic end panels, turret ring on top. | [TBA](https://www.thebluealliance.com/team/4414/2026) [photo](https://i.imgur.com/0DqbRg6.jpeg) [photo](https://i.imgur.com/0DqbRg6m.jpg) | modeled |
-| 1323 MadTown Robotics | - | Champion (Daly) | Black side panels with sponsor graphics and MADTOWN ROBOTICS text; blue tube turret/shooter frame on top. Modeled (2026): glossy black graphic side panels, blue truss turret frame set into the top. | [TBA](https://www.thebluealliance.com/team/1323/2026) [photo](https://i.imgur.com/R6IoG5z.jpeg) [photo](https://i.imgur.com/R6IoG5zm.jpg) | modeled |
-| 4065 Nerds of Prey | - | Champion (Daly) | Low base with a clear hopper and green LEDs. (The tall blue uprights in the photo are the field TOWER, not the robot.) Modeled: low clear hopper with green LEDs, front shooter; no mast. | [TBA](https://www.thebluealliance.com/team/4065/2026) [photo](https://i.imgur.com/9vbAFQD.jpeg) [photo](https://i.imgur.com/9vbAFQDm.jpg) | modeled |
-| 1538 The Holy Cows | - | Champion (Daly) | Box hopper robot (dark panels) with side gray triangle bracket; large fuel load visible. Modeled: tinted hopper walls, gray triangulated bracket. Drivetrain not visible (swerve assumed); back shooter assumed. | [TBA](https://www.thebluealliance.com/team/1538/2026) [photo](https://i.imgur.com/9snwOWT.jpeg) [photo](https://i.imgur.com/9snwOWTm.jpg) | modeled |
-| 2910 Jack in the Bot | Re•Blitz | Einstein finalist (Newton captain, #1 seed) | Low compact robot (photo far away). Rebuilt mid-season "from the wheels up" for defense (team blog). Modeled (2026): low compact clear-hopper robot. Photo is distant: turret and details approximated. | [TBA](https://www.thebluealliance.com/team/2910/2026) [photo](https://i.imgur.com/2UoIQrs.jpeg) [photo](https://i.imgur.com/2UoIQrsm.jpg) [CAD](https://cad.onshape.com/api/thumbnails/d/28894ad47d9c63a665e2a36b/w/078272beb4618ea6cffc78e0/s/300x300')) [blog](https://frcteam2910.org/2026/05/03/we-rebuilt-our-robot-then-we-went-to-einstein/) | modeled |
-| 2046 Bear Metal | - | Einstein finalist (Newton) | Low robot with a top flywheel shooter and clear hopper. Modeled: clear hopper under a wide black hooded shooter. | [TBA](https://www.thebluealliance.com/team/2046/2026) [photo](https://i.imgur.com/PmSkPeg.jpeg) [photo](https://i.imgur.com/PmSkPegm.jpg) | modeled |
-| 868 TechHOUNDS | - | Einstein finalist (Newton) | Clear hopper walls with TechHOUNDS graphics; gray frame. Modeled: clear walls with blue lettering, yellow inner panel, silver posts, black lid over a back shooter. | [TBA](https://www.thebluealliance.com/team/868/2026) [photo](https://i.imgur.com/BtiNJOw.jpeg) [photo](https://i.imgur.com/BtiNJOwm.jpg) | modeled |
-| 254 The Cheesy Poofs | - | Einstein (Curie) | Tall tinted-black polycarb box; top shooter; blue lower trim. Modeled (2026): glossy tinted-black box with blue trim and a netted top. Shooter not visible (back hood assumed). | [TBA](https://www.thebluealliance.com/team/254/2026) [photo](https://i.imgur.com/5UpB1Jk.jpeg) [photo](https://i.imgur.com/5UpB1Jkm.jpg) | modeled |
-| 6800 Valor | Downpour | Einstein (Curie captain) | Black + gold; wedge profile (low front, tall back); DOWNPOUR graphic. Modeled: black/gold wedge, black truss plates, gold V emblem, DOWNPOUR lettering, netted hopper. | [TBA](https://www.thebluealliance.com/team/6800/2026) [photo](https://i.imgur.com/KGjbFfs.jpeg) [photo](https://i.imgur.com/KGjbFfsm.jpg) [CAD](https://cad.onshape.com/api/thumbnails/d/15cd41462dc24ff986a4e549/w/1b79a7ae373e0026664ccfff/s/300x300')) | modeled |
-| 1690 Orbit | Kepler | Einstein (Galileo) | Low wedge with clear panels; blue LEDs; KEPLER graphic. Modeled (2026): low clear wedge on a silver frame, blue LEDs, back turret with a blue LED ring. | [TBA](https://www.thebluealliance.com/team/1690/2026) [photo](https://i.imgur.com/jJiksKT.jpeg) [photo](https://i.imgur.com/jJiksKTm.jpg) [CAD](https://cad.onshape.com/api/thumbnails/d/d09a47dbfc1b125f63a78ac7/w/d71d2275472653904f9b717a/s/300x300')) | modeled |
-| 1678 Citrus Circuits | Limestone | Einstein (Milstein captain) | Clear box hopper with black sponsor side panels and LIMESTONE text; flywheels on top. (TBA caption: "1678 2026 Robot: Limestone") Modeled (2026): clear box, black LIMESTONE side panels, twin black top rollers, bungee cords. | [TBA](https://www.thebluealliance.com/team/1678/2026) [photo](https://i.imgur.com/JEanj2h.jpeg) [photo](https://i.imgur.com/JEanj2hm.jpg) [CAD](https://cad.onshape.com/api/thumbnails/d/acdaaf42764a293a9452326d/w/f887ef4c6a254c09c73344c3/s/300x300')) | modeled |
-| 2056 OP Robotics | - | Einstein (Hopper captain) | Low robot with silver triangulated side plates and netting over the hopper. (The blue structure behind it is the field TOWER.) Modeled (2026): low, silver triangulated side plates, netted hopper, blue LEDs, sticker panel. | [TBA](https://www.thebluealliance.com/team/2056/2026) [photo](https://i.imgur.com/B7R1cNB.jpeg) [photo](https://i.imgur.com/B7R1cNBm.jpg) | modeled |
+The 2026 roster is exactly the ten robots of the owner's reference pack
+(`2026 REBUILT — Robot Reference Pack`), modeled in its implementation order. Each entry lists the
+version modeled, the sources used, what is **confirmed** by a source, and what is **assumed**
+(nothing is marked confirmed because it merely looks plausible). Every robot handles FUEL
+physically: a ball is taken only when it touches the deployed intake roller, rides the intake
+path into the hopper, flows to the feeder and leaves the shooter's real exit as a physics body.
 
+Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc2026-rebuilt-dashboard/)
+(index of CAD/binders/BtB transcripts; used to find primary sources), Statbotics 2026 EPA
+(tower points ≈ 0 for all ten teams, so climbers are modeled only where a source confirms one).
+
+**Corrections to the pack found while verifying primary sources**
+- *7769 hood*: the pack says the hood is fixed and must not be animated. The team's coach
+  (CD #521008 post 5) wrote "when our hood was up in shooting position, it would react against
+  the trench" and that the hood has "a static surface instead of rollers". Modeled: a static
+  (roller-less) hood surface at one fixed launch angle that **raises into its shooting position**
+  and is down for the trench. No continuous angle adjustment.
+- *7769 "2.75-inch shooter path"*: the release post says "a 2.75 width shooter" — 2.75 FUEL wide
+  (a 2.75" path could not pass a 5.91" ball). Modeled as one wide chamber, two streams.
+
+### 1. 4414 HighTide — RIPCURRENT (Championship winner)
+- **Version:** 2026 competition robot. **Sources:** [interactive tech binder](https://2026.team4414.com/) (CAD renders: robot, intake, dye rotor, shooter, turret; notes), [reveal](https://www.youtube.com/watch?v=9VpVZiApRFw), [BtB](https://www.youtube.com/watch?v=XM7l9Z1HiDs), [TBA](https://www.thebluealliance.com/team/4414/2026).
+- **Confirmed:** 25" x 32" swerve on custom WCP X2-based modules, chamfered rear corners; structural bumpers double as hopper walls; intake/extending hopper "deploys at the beginning of the match between ~1.3" wide bumper gaps and stays down via steel latches", racks visible in CAD; 2 x X60 + X44 bottom bar, left/right decoupled; "dye rotor" bowl that constantly spins slowly the opposite way to agitate, Dolphin Fin ramp; single turret (55.7:1) with 3" copper flywheel(s), dual GT2 belts on the hood + hood roller, Limelight on the turret; extending hopper holds 85+ under the trench, 100+ with the net over the bump.
+- **Modeled:** extending hopper on racks latched out at enable; dye rotor (ring of FUEL that orbits) feeding the center column; turret on teal lattice beams; copper flywheel; hood; camera; capacity 85 (heaped net above that blocks the trench).
+- **Assumed:** turret travel ±200° (not published); rotor speeds; BPS 14; shooter exact geometry. No climber (none documented).
+
+### 2. 254 The Cheesy Poofs — Overload (Curie champion)
+- **Sources:** [team254.com/frc/2026](https://www.team254.com/frc/2026/) (spec list + official image), [reveal thread](https://www.chiefdelphi.com/t/team-254-presents-overload/516252), BtB transcript via the dashboard.
+- **Confirmed:** MK5n swerve; full-width linearly deploying (rack-and-pinion) intake; net hopper 70+ with a pivoting belt-driven floor linked to the intake ("pulling the intake in while shooting lifts the floor"; the intake stows under the floor); full-width drum shooter with an adjustable (articulating) hood; triangle of compression (drum, bottom feeder roller, top hood roller); "bumper hopper" 8" polycarbonate walls on the bumpers + carbon hoop + net; ~25-28 BPS; does not shoot on the move.
+- **Modeled:** all of the above; the floor pivots with the intake ('lift' = 1 − intake deploy); intake retracts while shooting; 4 lanes; robot turns to dump out the back; OVERLOAD name on the walls.
+- **Assumed:** exact dimensions (28" x 26.5"), hood range 49-79°, drum diameter. No climber.
+
+### 3. 7769 The CREW — CHUNK (Michigan champion)
+- **Sources:** [CAD + tech slides release](https://www.chiefdelphi.com/t/frc-7769-cad-tech-slides-chunk/521008) (CAD image; coach answers posts 5-20), [BtB](https://www.youtube.com/watch?v=6BrndIrOmgU), [match photo](https://i.imgur.com/pAzO1fI.jpeg).
+- **Confirmed:** linear intake on polycarbonate rack arms (WCP 10dp racks), each side driven independently; hopper ~70 max (50-60 in play), 105T timing-belt floor; indexer: powered top rollers over a static lower surface; 4" stealth shooting wheels; static (roller-less) hood surface that is up in the shooting position; has a climber; black CHUNK panels.
+- **Modeled:** as confirmed; wide 2-stream chamber; hood rises to shoot; capacity 56 (modeled volume); single telescoping climber tube.
+- **Assumed:** dimensions (28" x 26"), launch angle 64°, BPS 18, climber position and level (Level 1).
+
+### 4. 1323 MadTown Robotics (World Champion) — LOW CONFIDENCE
+- **Sources:** [TBA team page + studio photos](https://www.thebluealliance.com/team/1323/2026) ([photo](https://i.imgur.com/R6IoG5z.jpeg), [photo](https://i.imgur.com/afnr2QW.jpeg)); FRC StratAnalyst video (secondary, via the dashboard).
+- **Confirmed (photos):** smoked-black hopper walls with team graphics ("MADTOWN ROBOTICS"), blue lattice turret ring with a camera, black link plates and carbon rollers at the intake end, net over the hopper. **Secondary source only:** dye-rotor/drum turret shooter, four-bar ground intake.
+- **Modeled:** four-bar intake, dye rotor under a turret, net hopper; deliberately conservative.
+- **Assumed:** swerve, all dimensions, turret range ±180°, capacity, rates. No climber.
+
+### 5. 2056 OP Robotics — Desperate Measures (Hopper champion)
+- **Version:** competition robot (not V1 "Desperate Times"). **Sources:** [technical binder + drawing packages](https://www.chiefdelphi.com/t/team-2056-op-robotics-2026-technical-binder-release/525183) ([binder PDF](https://2056.ca/wp-content/uploads/2026/10/OPR26-B-2056-Technical-Binder.pdf)), BtB, binder photos.
+- **Confirmed:** MK5n R1, 25.5" x 29.5"; linear-extending two-roller intake (2" silicone rollers, polycarbonate side arms, 2x1 bash bar); active roller floor (1.5" rollers), 2025 barge net; dual-belt singulator + kicker; turret on an 8" ID bearing, ±185° with an energy chain; 4" Fairlane flywheel (2 x X60), dual 2" stealth kicker; hood 73.5°→39.5° continuously variable on its own motor; intake retract (held) to empty the hopper while shooting.
+- **Modeled:** all of the above; intake carries the white front wall; capacity 62.
+- **Assumed:** turret position on the deck, BPS 12. Binder mentions climber plates but ~0 tower EPA: no climber.
+
+### 6. 1690 Orbit — KEPLER (Galileo champion)
+- **Sources:** [reveal](https://www.chiefdelphi.com/t/orbit-1690-2026-robot-reveal-kepler/515277), [CAD release](https://www.chiefdelphi.com/t/frc-orbit-1690-2026-robot-cad-release/520673), BtB transcript via the dashboard, reveal/BtB images.
+- **Confirmed:** 29.5" x 24.5" (wide side = intake), MK5 swerve; rack-and-pinion intake with two silicone rollers + static bottom kicker, front extrusion; clear walls + net (~60); roller floor of 11 rollers → two vertical belts + kicker roller → C ramp; turret with 640° travel tucked toward the back corner, printed energy chain; LED ring; climbing not a focus.
+- **Modeled:** all of the above; capacity 48 (modeled low hopper + net heap).
+- **Assumed:** hood range, BPS 13. No climber.
+
+### 7. 1678 Citrus Circuits — Limestone (Milstein champion)
+- **Sources:** [robot page](https://www.citruscircuits.org/2026-robot) (detailed subsystem text), [CAD + code](https://www.chiefdelphi.com/t/1678-citrus-circuits-2026-cad-and-robot-code-release/521535), BtB, photos.
+- **Confirmed:** 27" x 27" MK5n; full-width slapdown (X60 pivot), 2" silicone carbon roller + 1.25" kicker bar, 2x1 crash bar, SRPP plates; roller floor (dead-axle + flex rollers, steeper toward the shooter) → ball tunnel; full-width 3.5" grip-taped drum mechanically linked to three hood rollers, hood on an X44 jackshaft; horizontal hopper extension moved by the intake plate (slanted slots), vertical extension on the climber; climbs TOWER Level 1.
+- **Modeled:** all of the above (vertical extension rises with the climber); capacity 44 (not published).
+- **Assumed:** arm geometry, hood range, BPS 24.
+
+### 8. 2910 Jack in the Bot — Re•Blitz (Newton champion, Einstein finalist)
+- **Version:** final Worlds dumper (not "Blitz"). **Sources:** [Re•Blitz tech binder + CAD](https://www.chiefdelphi.com/t/2910-cad-and-tech-binder-release-2026/521705) (CAD renders), [team article](https://frcteam2910.org/2026/05/03/we-rebuilt-our-robot-then-we-went-to-einstein/), [BtB](https://www.youtube.com/watch?v=tKCFKqK_sXs), [Einstein photo](https://www.chiefdelphi.com/uploads/default/original/4X/a/3/8/a381d4698fcc264f7bf9b9dca2f7fb35d2751692.jpeg).
+- **Confirmed:** 27.5" x 27" MK5n R1; front over-the-bumper slap-down intake (2" main roller under a 2x2 bash bar, two 1.25" lower rollers), 4 FUEL wide; its pivot motion passively deploys the one-piece light-tint hopper at the start of the match (latched), and retracting it compacts FUEL while shooting; 15° powered floor of 10 x 1.25" rollers, indexing roller with nine 2.25" compliant wheels; 4" aluminum drum + 1.5" hood rollers, integrated brass flywheel; 4 wide; 30+ (34 max) BPS; no turret; climbing is a "Won't".
+- **Modeled:** all of the above; capacity 45 (binder target ≥ 50; modeled closed-top volume).
+- **Assumed:** arm geometry, hood range.
+
+### 9. 6329 The Bucks' Wrath — Roman II
+- **Version:** rebuilt Roman II (not the turret Roman I). **Sources:** [reveal + CAD release for both versions](https://www.chiefdelphi.com/t/6329-bucks-wrath-robot-reveal-2026-roman/515342) (posts 9-19), BtB transcript via the dashboard, [Roman II teaser](https://www.youtube.com/watch?v=YicqSVNQHUs), BtB pit photo.
+- **Confirmed:** four-bar intake with long arms that fold on impact, custom silicone wheels, agitator; roller floor pivoting about the intake shaft; double feed roller around a UHMW lower hood; wide aluminum drum (printed segments, grip tape); adjustable hood on a sector gear that lowers for the trench; net hopper ~60-70; ~23 BPS; purple/clear.
+- **Modeled:** all of the above; capacity 58 (modeled).
+- **Assumed:** swerve type, dimensions, hood range. No climber.
+
+### 10. 5000 Hammerheads — Icarus 2.0
+- **Sources:** [tech binder site](https://logandelaar1.github.io/Tech-Binder/), [Open Alliance thread](https://www.chiefdelphi.com/t/frc-5000-hammerheads-2026-build-thread-open-alliance/507502) ([Icarus 2.0 photo](https://www.chiefdelphi.com/uploads/default/original/4X/9/9/0/990f3c39fdfc36f44c1a0f829fb5b8ed86958621.jpeg)), Fusion CAD + GitHub code.
+- **Confirmed:** MK5n R1; dual compact side intakes with rack-and-pinion deployment (SRPP racks), dead-axle 2" rollers, SRPP hopper walls and sewn half-box fuel nets; coaxial dye rotor in a low bowl (1.3" off the floor) with hook + feed; low "inverted pancake" turret (~3" tall, 18" ring gear, 45:1), hood 6.4°→48°; black top plate, black lattice, red bumpers.
+- **Modeled:** all of the above; the intake on the side of travel deploys; capacity 38 (not published).
+- **Assumed:** turret travel ±200°, launch-angle range, BPS 9. No climber.

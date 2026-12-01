@@ -135,6 +135,7 @@ function buildModel(alliance: Alliance): RobotModel {
     hood: M.plastic(0x111214, 0.4),
     width: IN(6),
     camera: false,
+    hoodRoller: 0x1b1c1f,
     deckY: IN(15.6),
   });
 

@@ -156,6 +156,7 @@ function buildModel(alliance: Alliance): RobotModel {
     camera: true,
     chain: true,
     led: 0xff3030,
+    kicker: 0x1b1c1f,
     deckY: IN(15.4),
   });
 

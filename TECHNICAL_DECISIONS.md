@@ -27,6 +27,10 @@
 | Rosters are real Championship robots, each with a reference record (`docs/ROBOT_REFERENCES.md`) | Owner's rule: no invented designs on real team numbers. Models reproduce what photos show; unverifiable capabilities are marked as approximations. |
 | Field elements follow the official manual figures; visual geometry may differ from the (unchanged) gameplay colliders only by a few cm | Keeps the tested rules/shot planners stable while the fields read like the real ones (REBUILT barrier row, REEFSCAPE barge). NET shots were changed to lob over the real rail. |
 | Season helper builders (`def2024/25/26`, box hoppers, truss arms, hood shooters) over per-robot copies | Each robot stays a hand-designed file, but shared parts keep 35 models consistent and compact. |
+| Game pieces inside robots are `carried` (no physics) and moved along robot-frame paths; physics resumes at the real exit | Fully physical hoppers (dozens of balls inside a velocity-driven robot body) are unstable and slow. Carried pieces never teleport: capture requires roller contact, every step is speed-limited, release is a physics launch from the mechanism's exit. |
+| Mechanism geometry is defined once (spec objects in `src/robot/mech`) and used by both the model builder and the simulation | The roller a ball touches, the path it rides and the exit it leaves from are exactly where the model draws them. |
+| Hopper storage = close-packed slots that flow toward the feed; nets dome over heaped FUEL and the robot collider grows with the heap | Visible, believable storage at the teams' published capacities; a heaped robot can't use the TRENCH (as 4414's binder notes). |
+| Shot solve compensates robot translation, not rotation | Feeding the robot's own spin back into the aim fought the heading controller (oscillation). The launch still inherits the real spin. |
 
 ## Dependencies
 three 0.187, @dimforge/rapier3d-compat 0.19.3, vite 7, typescript 5.9, vitest 4. `.npmrc` sets
