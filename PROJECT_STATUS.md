@@ -6,13 +6,17 @@ driving, all rosters and autos, rules, full match, results).
 
 ## Seasons
 CRESCENDO 2024, REEFSCAPE 2025 and REBUILT 2026 are all playable and complete for single-robot play
-(see SEASON_STATUS.md). 15 robots in total: 5 per season, distinct designs, labeled "inspired by".
+(see SEASON_STATUS.md). 35 real Championship robots (11/12/12), each modeled from public photos
+with a reference record in docs/ROBOT_REFERENCES.md. REEFSCAPE and REBUILT fields rebuilt from
+the official manual figures (docs/VISUAL_AUDIT.md).
 
 ## Working systems
 - **Engine:** season plugin contract (`src/seasons/types.ts`, `src/robot/mechanism.ts`) and lazy
   season chunks.
 - **Drivetrains:** swerve and WCD tank on the shared wheel-contact solver.
-- **Robot kit:** `src/robot/kit.ts` + `parts.ts`, plus season-specific helpers in `seasons/*/robots/common.ts`.
+- **Robot kit:** `src/robot/kit.ts` + `parts.ts` + `graphics.ts` (team panels, smoked polycarb,
+  sector gears, LED bars), plus season helpers in `seasons/*/robots/common.ts` (`def2024/25/26`,
+  box-truss arms, lattice towers, box hoppers, hood shooters).
 - **Autonomous:** routine engine. Mechanism drive assists (auto-align; tank-aware in REEFSCAPE).
 - **Pieces:** pooled, instanced (FUEL), pinning (CORAL on branches, REEF ALGAE), stale-contact-safe.
 - **UI:** title, season select (SVG art), robot select (3D preview), match setup with an auto

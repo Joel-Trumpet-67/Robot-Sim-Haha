@@ -9,13 +9,14 @@ assets copied from it. It's built with Three.js, the Rapier physics engine and T
 ## What's in it
 Three complete, playable FRC seasons on one shared engine (physics, drivetrains, rendering,
 UI). Each has its own field, game pieces, scoring rules from the official manual,
-mechanisms, a 5-robot roster, and autonomous routines:
+mechanisms, a roster of real Championship robots (11–12 per season, modeled from public photos;
+see `docs/ROBOT_REFERENCES.md`), and autonomous routines:
 
-| Season | Highlights | Roster (fan interpretations, labeled "inspired by") |
+| Season | Highlights | Roster (real robots, modeled from photos) |
 | --- | --- | --- |
-| **2024 CRESCENDO** | NOTES in the SPEAKER/AMP, AMPLIFY, STAGE climb + TRAP, 15 s AUTO | Kestrel (original), 254 Vortex, 1690, 4522, 321 (tank) |
-| **2025 REEFSCAPE** | CORAL on REEF L1–L4 (auto-align), ALGAE de-reef → PROCESSOR/NET, DEEP/SHALLOW CAGE | 1323, 2910, 4272, 4414, 5026 (tank) |
-| **2026 REBUILT** | FUEL into an ACTIVE HUB (shift schedule), BUMPS, TRENCHES, TOWER L1–L3, 20 s AUTO | 4414, 1323, 4065, 1538 (tank), 2910 Re•Blitz |
+| **2024 CRESCENDO** | NOTES in the SPEAKER/AMP, AMPLIFY, STAGE climb + TRAP, 15 s AUTO | 1690, 4522 AXL, 9432, 321, 254 Vortex, 1323, 294, 1189, 6328, 2056 Low Key, 987 |
+| **2025 REEFSCAPE** | CORAL on REEF L1–L4 (auto-align), ALGAE de-reef → PROCESSOR/NET, DEEP/SHALLOW CAGE | 1323, 2910, 4272, 5026, 1690, 4414, 5166, 2056, 118, 1768, 4946, 8044 |
+| **2026 REBUILT** | FUEL into an ACTIVE HUB (shift schedule), BUMPS, TRENCHES, TOWER L1–L3, 20 s AUTO | 4414, 1323, 4065, 1538, 2910 Re-Blitz, 2046, 868, 254, 6800 Downpour, 1690 Kepler, 1678 Limestone, 2056 |
 
 The rest of the package:
 - **Match flow:** countdown, AUTO, delay, TELEOP, ENDGAME, a results screen with ranking points,

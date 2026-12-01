@@ -7,7 +7,7 @@ Status key: ✅ done · 🔜 next · ⏳ later
 - ✅ 3D arena: lighting, shadows, environment reflections, stands
 - ✅ CRESCENDO field: perimeter with SOURCE corners, alliance walls, SPEAKERS + SUBWOOFERS,
   AMPS, STAGES (legs, truss, chains, core, TRAP), tape markings, 11 NOTES
-- ✅ Kestrel (Team 24601): L2 Kraken swerve robot with animated modules
+- ✅ First robot (since replaced by the real-robot rosters): swerve with animated modules
 - ✅ Physics-based swerve: motor curve, traction circle, steering slew, X-lock
 - ✅ Collisions with field and NOTES (pushable)
 - ✅ Field / robot / camera-relative driving, gyro zero, precision mode

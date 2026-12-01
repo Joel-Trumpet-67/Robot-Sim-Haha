@@ -1,87 +1,74 @@
-import { inches } from '../../../util/units';
-import { MOTORS } from '../../../robot/drivetrain/MotorModel';
-import type { TankConfig } from '../../../robot/drivetrain/TankDrivetrain';
+import { inches, LB } from '../../../util/units';
 import { RobotModel } from '../../../robot/RobotModel';
-import { bumpers, climberTubes, electronics, frame, groundIntake, led, shooter, tankDrive, towers } from '../../../robot/kit';
-import type { RobotDefinition } from '../../../robot/types';
+import { M, plate } from '../../../robot/parts';
+import { bumpers, climberTubes, electronics, frame, groundIntake, swerveConfig, swerveModules } from '../../../robot/kit';
+import { smoked } from '../../../robot/graphics';
 import type { Alliance } from '../../types';
-import type { RebuiltMech } from '../mechanisms';
-import { BUMPER_BOTTOM, BUMPER_TOP, hopper } from './common';
+import { boxHopper, BUMPER_BOTTOM, BUMPER_T, BUMPER_TOP, def2026, frontIntake, hoodShooter, modeledOn, TRENCH_FIT } from './common';
 
 /*
- * Inspired by Team 1538 The Holy Cows on the 2026 Championship-winning alliance. Our
- * interpretation: simple and effective: a low West Coast tank that fits under the TRENCH,
- * a fixed rear shooter, and the muscle to play defense. Fan-made, not a replica.
+ * Team 1538 The Holy Cows, 2026 (Championship winner, Daly). From the match photo: a box hopper
+ * with dark tinted polycarbonate walls holding a large FUEL load and a gray triangulated bracket
+ * on the side. Drivetrain is not visible in the reference; modeled as swerve.
  */
 const L = inches(28);
 const W = inches(26);
-const BUMPER_T = inches(3.5);
-const COLORS = { primary: 0x111111, accent: 0xf2f2f2, frame: 0x3a3f46 };
-const drivetrain: TankConfig = {
-  kind: 'tank',
-  trackWidth: W - inches(4.5),
-  wheelbase: L - inches(5),
-  dropCenter: 0.004,
-  driveMotor: MOTORS.krakenX60,
-  motorsPerSide: 2,
-  driveRatio: 6.5,
-  wheelRadius: inches(2),
-  driveCurrentLimit: 80,
-  wheelMu: 1.2,
-  maxOmega: 1.7 * Math.PI,
-};
+const GRAY = 0x9aa1a9;
+const COLORS = { primary: 0xe8e8e8, accent: GRAY, frame: 0x1b1d21 };
+const drivetrain = swerveConfig(L, W, { driveRatio: 6.75 });
 
 function buildModel(alliance: Alliance): RobotModel {
   const m = new RobotModel();
-  const deck = frame(m, { length: L, width: W, color: COLORS.frame, cross: [inches(5), -inches(5)], pan: 0x5a5f66 });
-  bumpers(m, { length: L, width: W, thickness: BUMPER_T, bottom: BUMPER_BOTTOM, top: BUMPER_TOP, number: '1538', split: true, numbers: ['left', 'right', 'back', 'front'] });
-  tankDrive(m, { trackWidth: drivetrain.trackWidth, wheelbase: drivetrain.wheelbase, wheelR: drivetrain.wheelRadius, dropCenter: drivetrain.dropCenter, hub: 0xffffff });
-  electronics(m, { deck, battery: [0, 0, Math.PI / 2], pdh: [-inches(9), inches(6)], rio: [-inches(9), -inches(6)], radio: [inches(8), -inches(7)], wire: 0xffffff });
-  groundIntake(m, { x: L / 2, deck, width: W - inches(1), style: 'over', plateColor: COLORS.accent, rollerColors: [0x111111, 0xf2f2f2, 0x111111], reach: inches(11) });
-  hopper(m, { x0: inches(8), x1: -inches(8), width: W - inches(5), floor: deck + inches(1), height: inches(9), color: COLORS.accent });
-  towers(m, -inches(9), inches(13), deck, inches(14), COLORS.frame);
-  shooter(m, { pivotX: -inches(9), pivotH: inches(13), length: inches(8), width: inches(12), yaw: Math.PI, plateColor: COLORS.accent, wheelColors: [0x111111, 0xf2f2f2], rows: 2 });
-  climberTubes(m, { x: inches(3), deck, zs: [W / 2 - inches(2.6), -W / 2 + inches(2.6)], height: inches(12), travel: inches(8), color: COLORS.accent });
-  for (const z of [W / 2 + inches(0.05), -W / 2 - inches(0.05)]) led(m, 0, BUMPER_TOP + inches(0.4), z, L - inches(8), 0xffffff);
+  const deck = frame(m, { length: L, width: W, color: 0x1b1d21, cross: [inches(4), -inches(6)], pan: 0x15171b });
+  bumpers(m, { length: L, width: W, thickness: BUMPER_T, bottom: BUMPER_BOTTOM, top: BUMPER_TOP, number: '1538', numbers: ['left', 'right', 'front', 'back'] });
+  swerveModules(m, drivetrain.modules, { style: 'mk4i', wheelR: drivetrain.wheelRadius, hub: GRAY, housing: 0x15171b });
+  electronics(m, { deck, battery: [inches(8), 0, Math.PI / 2], pdh: [-inches(9), inches(7)], rio: [-inches(9), -inches(7)], radio: [inches(2), inches(8)], wire: 0xd8432b });
+  groundIntake(m, { x: L / 2, deck, width: W - inches(1), style: 'under', plateColor: GRAY, rollerColors: [0x1e1e1e, GRAY, 0x1e1e1e] });
+  const floor = deck + inches(1.5);
+  boxHopper(m, { x0: L / 2 - inches(2), x1: -L / 2 + inches(1.5), width: W - inches(2.5), floor, frontH: inches(14.5), backH: inches(14.5), sides: smoked(), frame: 0x1b1d21 });
+  // Gray triangulated side bracket
+  for (const z of [W / 2 - inches(0.9), -W / 2 + inches(0.9)]) {
+    const t = plate([[-inches(9), floor], [inches(7), floor], [-inches(1), floor + inches(11)]], [[[-inches(6), floor + inches(1)], [-inches(1), floor + inches(8.5)], [inches(4), floor + inches(1)]]], inches(0.19), M.anodized(GRAY));
+    t.position.z = z;
+    m.root.add(t);
+  }
+  hoodShooter(m, { x: -L / 2 + inches(5), h: floor + inches(9.5), yaw: Math.PI, width: inches(11), plate: GRAY, hood: 0x2a2d32, wheel: 0x1e1e1e });
+  climberTubes(m, { x: -inches(2), deck, zs: [W / 2 - inches(3.4), -W / 2 + inches(3.4)], height: inches(13), travel: inches(20), color: COLORS.frame });
   m.setAlliance(alliance);
   m.finalize();
   return m;
 }
 
-export const holycows1538: RobotDefinition<RebuiltMech> = {
-  id: 'holycows-1538-26',
-  season: 'rebuilt-2026',
+export const holycows1538 = def2026({
+  id: 'holycows-1538',
   teamNumber: '1538',
   teamName: 'The Holy Cows',
-  robotName: 'Trench Tank',
+  robotName: '2026 robot',
   location: 'San Diego, CA',
-  archetype: 'Simple but effective',
-  summary: 'A low West Coast tank that slips under the TRENCH, empties a 24-FUEL hopper out the back, and shoves opponents off their lines.',
-  inspiredBy: "Inspired by Team 1538 The Holy Cows on the 2026 Championship-winning alliance. Fan-made interpretation, not a replica.",
+  archetype: 'Big-hopper bot',
+  summary: 'A dark-walled box that carries a huge FUEL load and empties it out the back; low enough for the TRENCH. Championship winner.',
+  inspiredBy: modeledOn('1538'),
   mechanisms: [
-    { name: '6-wheel tank drive', description: '4 Krakens, defense-ready' },
-    { name: 'Over-bumper intake', description: 'Wide FUEL roller' },
-    { name: 'Fixed rear shooter', description: 'Turn your back to the HUB and fire' },
-    { name: '24-FUEL hopper', description: 'Low bin, fits under the TRENCH' },
-    { name: 'LEVEL 1 climber', description: 'Short hooks' },
+    { name: 'Swerve drive', description: 'Modeled as swerve (not visible in reference)' },
+    { name: 'Under-bumper intake', description: 'Full width' },
+    { name: 'Tinted hopper', description: 'Large FUEL load' },
+    { name: 'Back shooter', description: 'Fixed hood' },
+    { name: 'TOWER climber', description: 'LEVEL 1 hooks' },
   ],
-  ratings: { speed: 6, scoring: 7, auto: 6, endgame: 6, defense: 9 },
+  ratings: { speed: 8, scoring: 8, auto: 7, endgame: 5, defense: 8 },
   drivetrain,
   frameLength: L,
   frameWidth: W,
-  bumperThickness: BUMPER_T,
-  bumperBottom: BUMPER_BOTTOM,
-  bumperTop: BUMPER_TOP,
-  height: inches(21.5),
-  mass: 63,
+  height: TRENCH_FIT,
+  mass: 122 * LB + 15 * LB,
   colors: COLORS,
   buildModel,
   mech: {
-    intake: { xMin: L / 2 + BUMPER_T - 0.06, xMax: L / 2 + BUMPER_T + 0.3, halfWidth: W / 2 - inches(1) },
-    capacity: 24,
-    intakeRate: 10,
-    shooter: { mount: 'fixed', yaw: Math.PI, x: 0.3, h: 0.46, maxSpeed: 10, rate: 7, range: 4.5 },
+    intake: frontIntake(L, W, 0.3),
+    capacity: 40,
+    intakeRate: 11,
+    shooter: { mount: 'fixed', yaw: Math.PI, x: 0.3, h: 0.46, maxSpeed: 10.5, rate: 8, range: 4.6 },
     climb: 1,
     climbTime: 1.4,
   },
-};
+});

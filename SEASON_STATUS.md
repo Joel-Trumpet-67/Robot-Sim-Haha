@@ -5,8 +5,8 @@
   hood), SUBWOOFER, AMP, STAGE (truss legs, chains, core, TRAP), tape, 11 NOTES.
 - Rules: LEAVE, SPEAKER/AMP auto/teleop/amplified, AMPLIFICATION (2 banked → 10 s / 4 notes),
   PARK, ONSTAGE, TRAP, human-player SOURCE feed, MELODY/ENSEMBLE RP progress.
-- Roster (5): Kestrel (original), Vortex/254 (turret + elevator), 1690-inspired (front-firing
-  long range), 4522 AXL-inspired (elevator shooter, endgame), 321-inspired (WCD tank defense).
+- Roster (11 real 2024 robots): Daly champions 1690, 4522 AXL, 9432, 321; Einstein finalists 254
+  Vortex, 1323, 294, 1189; Einstein 6328, 2056 Low Key, 987 (1678 skipped: no usable photo).
 - Autos: Leave, Preload+Leave, 2-Note, 4-Note Wing (22 pts), Center Raid (17 pts). Verified
   for every eligible robot by `scripts/checks/crescendo-roster.js`.
 
@@ -19,8 +19,12 @@
 - Mechanisms: CORAL/ALGAE modes (T), level 1–4, auto-align to the nearest branch (swerve: hold
   heading while translating; tank: drive to point, then turn), ALGAE blocking + de-reefing,
   PROCESSOR roll-in, NET lob, deep/shallow climb.
-- Roster (5): 1323 (L4 cycler), 2910 (elevator + arm all-rounder), 4272 (station-fed consistent),
-  4414 (ALGAE launcher), 5026 (WCD tank, L1/L2 + defense). All inspired-by, labeled.
+- Field (rebuilt from manual figures): charcoal REEF bases with AprilTags and the L1 trough
+  channel, alliance-lit cores; BARGE truss with gray plates, NET hammocks, alliance ribs, three
+  lattice towers (mid-field tower is solid), CAGES on chains; sheet-metal PROCESSOR/STATIONS.
+  NET shots now lob over the rail.
+- Roster (12 real 2025 robots): champions 1323, 2910, 4272, 5026; Johnson finalists 1690, 4414,
+  5166; division captains 2056, 118, 1768, 4946, 8044.
 - Autos: Leave, 1 CORAL L1, 1 CORAL L4, 2 CORAL L4 (17 pts), 3 CORAL L4 (24 pts).
 - Verified by `scripts/checks/reefscape-roster.js` (all pass).
 
@@ -34,7 +38,11 @@
   RPs: ENERGIZED, SUPERCHARGED, TRAVERSAL. Outpost feed. AUTO-winner banner. HUB light pulse.
 - Mechanisms: hopper capacity, multi-ball intake, turret/fixed shooter at a fire rate with a
   rim-clearing descending arc, pass, TOWER climb to L1–L3.
-- Roster (5): 4414 (48-FUEL turret, L3), 1323 (12/s turret, L2), 4065 (21" trench runner),
-  1538 (low tank, defense), 2910 Re•Blitz (armored all-rounder, L3).
+- Field (rebuilt from manual figures): alliance-colored TRENCH/BUMP/HUB barrier row, black HUB
+  with season panel, lit top angles, hex opening and net; ladder TOWER on its wall; DEPOT and
+  OUTPOST per the figures; TOWER/DEPOT/OUTPOST/driver stations re-measured from the top view.
+- Roster (12 real 2026 robots): Daly champions 4414, 1323, 4065, 1538; Newton finalists 2910
+  Re-Blitz, 2046, 868; Einstein 254, 6800 Downpour, 1690 Kepler, 1678 Limestone, 2056.
+  Most are TRENCH-height box hoppers, as in the photos.
 - Autos (20 s): Preload, Depot Run, Neutral Raid (over the BUMP), Preload + TOWER L1.
 - Verified by `scripts/checks/rebuilt-roster.js` (all pass).

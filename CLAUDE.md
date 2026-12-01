@@ -40,8 +40,15 @@ and commit after every meaningful milestone (never leave large uncommitted work)
 ## Robot visual quality rules (owner's top priority)
 - Keep the established modeling style: procedural parts from `src/robot/parts.ts` (drilled
   2x1 tube, pocketed plates, rounded fabric bumpers, lathed tires, motors, rollers).
-- Same geometry density as Kestrel (CRESCENDO). Do NOT simplify into primitive boxes, do NOT
-  go hyper-real/CAD-like. Incremental improvement only.
+- Same geometry density as the CRESCENDO roster (e.g. 254 Vortex). Do NOT simplify into primitive
+  boxes, do NOT go hyper-real/CAD-like. Incremental improvement only.
 - Each robot must be a distinct engineering design (frame, drivetrain, intake, scorer,
   climber, colors, number), not the same model recolored.
-- Robots "inspired by" real teams must say so; never claim an exact reproduction.
+- **Real robots only** (owner's rule): every roster robot is an actual robot from that season
+  (Einstein / division winners and captains first). No invented designs, no real team number on a
+  made-up robot. Each needs a row in `docs/ROBOT_REFERENCES.md` (result, observed design, photo/
+  CAD links, what the model reproduces, which capabilities are assumed) before it ships.
+- Model from photos/videos/CAD; the card text (`modeledOn()`) says it is modeled from public
+  media and not an exact reproduction. Team names and robot names only, no sponsor logos.
+- Field elements follow the official manual figures (`docs/VISUAL_AUDIT.md`); shared field detail
+  helpers live in `src/field/details.ts`, robot graphics helpers in `src/robot/graphics.ts`.
