@@ -116,7 +116,7 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
     ball contact at 93 % of the diameter (foam squeeze), the floor slope, the funnel edge rounding (40 mm) and
     sector taper (0.2 rad). *Intake:* FUEL that touches the running intake is taken in and carried along its path; it joins the loose
     FUEL once it is inside the hopper and above its floor, and the heap is pushed aside as it comes, so the intake
-    never refuses FUEL while the hopper has room (checked in the browser: a strip of FUEL driven through takes the
+    takes it in while the hopper has room (a ball waits a step only behind the queue or a heap ball right at its start; checked in the browser: a strip of FUEL driven through takes the
     stored count 22 → 53 → 69 → 79, then the hopper holds at 79, "Hopper full", and takes no more). *Open:* the
     intake's entry points are not measured against the CAD; the path runs under the front corners of the hopper
     floor before it rises into the heap (joins happen only above the floor, so nothing jumps). The binder's 85+ is
