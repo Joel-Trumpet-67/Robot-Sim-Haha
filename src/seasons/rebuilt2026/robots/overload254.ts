@@ -2,6 +2,7 @@ import { LB } from '../../../util/units';
 import { RobotModel } from '../../../robot/RobotModel';
 import { bumpers, electronics, frame, swerveConfig, swerveModules } from '../../../robot/kit';
 import { smoked } from '../../../robot/graphics';
+import { plate } from '../../../robot/parts';
 import type { Alliance } from '../../types';
 import type { RebuiltMech } from '../mechanisms';
 import {
@@ -15,7 +16,7 @@ import {
   wallXY,
   wallZY,
 } from './common';
-import { GEAR_PLATE, HEAD_X1, hightideIntake, MM, ROLLER_TOP, STACK, standardFit } from './hightideIntake';
+import { GEAR_PLATE, HEAD_X0, HEAD_X1, hightideIntake, MM, ROLLER_TOP, STACK, standardFit, topY, toM } from './hightideIntake';
 
 /*
  * Team 254 The Cheesy Poofs, 2026 "Overload" (Curie champion). Sources: team254.com/frc/2026
@@ -58,6 +59,13 @@ const FRONT_PANEL_X = HEAD_X1 + 3.18 / 2; // mm, drawing frame (deployed): 1/8" 
 const FRONT_PANEL_HALF = INTAKE.fit.rackZ + STACK + 1.5 + GEAR_PLATE + 2; // mm
 const FRONT_PANEL_TOP = PANEL_TOP * 1000 - INTAKE.shift[1]; // mm, deployed
 
+// Black polycarbonate side panels on the intake (owner), riding on the slide just outside the
+// heads, from the front panel back past the front ends of the fixed side panels (1" overlap when
+// deployed; stowed they slide inside them). Assumed: bottom edge along the top of the racks, dropping
+// to the roller top along the heads to meet the front panel; top level with the front panel.
+const INTAKE_SIDE_X0 = (PANEL_X1 - IN(1)) * 1000 - INTAKE.dx; // mm, drawing frame (deployed)
+const INTAKE_SIDE_Z = FRONT_PANEL_HALF + 3.18 / 2; // mm
+
 // Rebuild step by step (owner): no hopper, feeder or shooter yet, so no FUEL is taken; the
 // deployed scoop's bars still push FUEL physically.
 const mech: RebuiltMech = {
@@ -81,6 +89,20 @@ function buildModel(alliance: Alliance): RobotModel {
   // HighTide intake (racks, scoop, compression roller, rack drives) + the riding front panel.
   const { slide } = INTAKE.build(m, 0);
   wallZY(slide, -MM(FRONT_PANEL_HALF), MM(FRONT_PANEL_HALF), MM(ROLLER_TOP), MM(FRONT_PANEL_TOP), MM(FRONT_PANEL_X), panel);
+  const sideOutline = toM([
+    [INTAKE_SIDE_X0, topY(INTAKE_SIDE_X0) + 3],
+    [HEAD_X0 - 20, topY(HEAD_X0 - 20) + 3],
+    [HEAD_X0, ROLLER_TOP],
+    [FRONT_PANEL_X, ROLLER_TOP],
+    [FRONT_PANEL_X, FRONT_PANEL_TOP],
+    [INTAKE_SIDE_X0, FRONT_PANEL_TOP],
+  ]);
+  for (const z of [INTAKE_SIDE_Z, -INTAKE_SIDE_Z]) {
+    const sp = plate(sideOutline, [], IN(0.12), panel, 0);
+    sp.position.z = MM(z);
+    sp.userData.noShadow = true;
+    slide.add(sp);
+  }
   m.setAlliance(alliance);
   m.finalize();
   return m;
@@ -94,13 +116,13 @@ export const overload254 = def2026({
   location: 'San Jose, CA',
   archetype: '4-wide dumper with articulating hood',
   summary:
-    'Being rebuilt one subsystem at a time: so far the MK5n swerve chassis, HighTide’s rack-and-pinion compression intake with a black polycarbonate front panel, and the black polycarbonate side panels. No hopper or shooter yet, so it can’t hold or score FUEL. Curie champion.',
+    'Being rebuilt one subsystem at a time: so far the MK5n swerve chassis, HighTide’s rack-and-pinion compression intake with black polycarbonate front and side panels, and the black polycarbonate side panels. No hopper or shooter yet, so it can’t hold or score FUEL. Curie champion.',
   inspiredBy: modeledOn('254', 'Overload'),
   mechanisms: [
     { name: 'MK5n swerve', description: 'Chassis' },
     { name: 'HighTide intake', description: '4414’s rack-and-pinion compression intake · 220 mm stroke' },
     { name: 'Side panels', description: 'Black polycarbonate on the bumpers' },
-    { name: 'Front panel', description: 'Black polycarbonate above the intake roller · rides out with it' },
+    { name: 'Intake panels', description: 'Black polycarbonate front and sides · ride out with the intake' },
   ],
   ratings: { speed: 9, scoring: 10, auto: 10, endgame: 1, defense: 7 },
   drivetrain,
