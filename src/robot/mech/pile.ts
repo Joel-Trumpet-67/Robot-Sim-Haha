@@ -234,6 +234,22 @@ export class Pile {
   }
 
   /**
+   * Whether a loose ball may join the heap at p: inside the walls and under the ceiling (5 mm of slack: an entry a few
+   * mm past a wall is pushed in by within()), at or above every surface (floor, rotor disc, funnels) and clear of the
+   * columns. A ball joins only from there, so it never starts inside a surface or a column and gets pushed out of it.
+   */
+  joinable(p: THREE.Vector3, values: Record<string, number>) {
+    const s = this.spec;
+    const r = this.r;
+    const slack = 0.005;
+    if (p.x < s.back + r - slack || p.x > this.frontX(values) - r + slack || Math.abs(p.z) > s.halfW - r + slack || p.y > s.top - r + slack) return false;
+    const sf = this.surface(p.x, p.z);
+    if ((p.y - sf.h) / Math.hypot(1, sf.gx, sf.gz) < r) return false;
+    for (const c of s.columns) if (this.columnDist(p, c) < r) return false;
+    return true;
+  }
+
+  /**
    * The point nearest `at` where a ball center can sit inside the walls and under the ceiling (written to
    * `out`). An intake's entry can sit a few mm past a wall's ball-center limit (its roller is wider than the
    * hopper's free width): the ball is pushed in to the limit.
@@ -248,9 +264,12 @@ export class Pile {
     );
   }
 
-  /** Whether a ball center at p is at least a ball spacing (2·rc) from every other ball in `balls`. */
-  apart(p: THREE.Vector3, balls: Iterable<Carried>, self?: Carried) {
-    const min2 = (2 * this.rc) ** 2;
+  /**
+   * Whether a ball center at p is at least a ball spacing (2·rc) from every other ball in `balls`. A `margin` (m) lets
+   * it sit that much closer: a deeper overlap would be shoved apart in one step, so callers keep it small.
+   */
+  apart(p: THREE.Vector3, balls: Iterable<Carried>, self?: Carried, margin = 0) {
+    const min2 = (2 * this.rc - margin) ** 2;
     for (const b of balls) if (b !== self && b.pos.distanceToSquared(p) < min2) return false;
     return true;
   }

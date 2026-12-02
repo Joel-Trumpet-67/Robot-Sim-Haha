@@ -16,21 +16,21 @@ drives under).
 
 FUEL in its hopper is physical (`src/robot/mech/pile.ts`, opted into with `HopperSpec.pile`): balls fall,
 settle, roll down the funnels and sloped floor onto the dye rotor, are carried round by its spin and
-fins to the kicker inlet, and slosh when the robot accelerates or turns. Other robots still use the
+fins to the kicker inlet, and slosh when the robot accelerates or turns. FUEL that touches the running
+intake is taken in and goes into the hopper until it holds 79. Other robots still use the
 lattice (`HopperSpec.bins`) until they are rebuilt.
 
 Assumed (not in the binder): rotor center at the robot center, rotor r 250 mm (disc 242 mm), hopper
-floor 100 mm, floor slope about 0.2 (11°), turret bearing deck 410 mm, wall top 555 mm, net 715 mm.
+floor 100 mm, floor slope about 0.2 (11°), turret bearing deck 410 mm, wall top 555 mm, net 715 mm,
+and the intake's entry points (open decision 1).
 
 **Open decisions for the owner:**
-1. Capacity vs. the binder (85+ under the TRENCH). Fed through the intake's mouth, the physical pile stops at
-   about 32 FUEL: the heap reaches the mouth (about 300 mm up at the front, where the intake's entry points
-   sit). About 15 more wait in the intake's path, then the intake refuses FUEL ("Intake jammed" on the HUD):
-   48 in all. The heap stays at about 0.41 m, under the 555 mm wall top, so the robot still passes under the
-   TRENCH (checked). The earlier "59" came from placing balls by hand above the mouth, which the intake cannot
-   feed. The entry points (`INTAKE.entry` in `src/seasons/rebuilt2026/robots/ripcurrent4414.ts`) are not
-   measured: if the real mouth is higher or further back, the capacity rises. Choose: measure the mouth on the
-   CAD (it decides the limit), or accept 48 and show that limit on the HUD.
+1. Intake mouth and capacity. The intake's entry points (`INTAKE.entry` in `src/seasons/rebuilt2026/robots/ripcurrent4414.ts`)
+   are not measured against the CAD. The path runs under the hopper's front corners (the floor is 100 mm and rises
+   toward the side walls) before it rises into the heap, so a ball joins the heap only once it is above the floor.
+   The hopper holds 79 FUEL (the modeled capacity), below the binder's 85+ under the TRENCH. Choose: measure the
+   mouth on the CAD and move the entry points (and the floor, if the CAD shows it), or accept this geometry and
+   state it on the robot's card.
 2. Not modeled: the 1.5" bottom roller and the real kicker (omni wheels, ramp, "dolphin fin").
 
 Workflow for the next robots: `docs/REBUILD_PLAYBOOK.md`.

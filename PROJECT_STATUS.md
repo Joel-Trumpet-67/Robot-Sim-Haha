@@ -1,7 +1,7 @@
 # Project status
 
 **Live:** https://joel-trumpet-67.github.io/Robot-Sim-Haha/
-**Health:** green. Typecheck clean, 82 unit/geometry tests, and a 443-check three-season smoke test (menu flow,
+**Health:** green. Typecheck clean, 85 unit/geometry tests, REBUILT roster 171/171 after the latest intake change, and a 443-check three-season smoke test (last full run, before that change; menu flow,
 driving, every roster robot and its autos, REBUILT per-robot mechanism checks, rules, full match,
 results). Deployed to GitHub Pages.
 

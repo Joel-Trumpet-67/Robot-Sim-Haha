@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { capturePath } from '../src/robot/mech/intake';
 import { Pile, type PileEnv } from '../src/robot/mech/pile';
 import { carried, Hopper, type Carried } from '../src/robot/mech/storage';
 import { rebuilt2026 } from '../src/seasons/rebuilt2026';
@@ -23,6 +24,8 @@ const def = rebuilt2026.robots.find((r) => r.teamNumber === '4414')!;
 const spec = (def.mech as RebuiltMech).hopper.pile!;
 const pile = new Pile(spec, FUEL_R);
 const restOnDisc = spec.disc!.y + FUEL_R;
+/** The intake deployed: the hopper's front wall is out at its deployed position. */
+const deployed = { intake0: 1 };
 
 /** Drop `n` balls in one at a time from spread-out points above the pile, letting each settle a little. */
 function fill(n: number) {
@@ -122,7 +125,7 @@ describe('Hopper pile mode', () => {
     expect(h.count).toBe(0);
   });
 
-  it('an intake ball keeps its place and speed; it waits at the entry while the spot is taken', () => {
+  it('an intake ball keeps its place and speed, and joins the pile even where a ball is; the pile pushes them apart', () => {
     const h = hopper();
     const at = new THREE.Vector3(0.25, 0.3, 0);
     const a = carried({} as never, at);
@@ -130,7 +133,9 @@ describe('Hopper pile mode', () => {
     expect(a.pos.distanceTo(at), 'no jump into the hopper').toBeLessThan(1e-9);
     expect(a.vel!.x).toBeCloseTo(-3.5);
     const b = carried({} as never, at.clone());
-    expect(h.enter(b, at, {}), 'the spot is taken: the ball waits at the entry').toBe(false);
+    expect(h.enter(b, at, {}, new THREE.Vector3(-3.5, 0, 0)), 'the intake is not refused while the hopper has room').toBe(true);
+    for (let i = 0; i < 120; i++) h.step(STEP, still);
+    expect(a.pos.distanceTo(b.pos), 'the pile pushes the two apart').toBeGreaterThan(2 * pile.rc * 0.96);
   });
 
   it('the rotor feeds preloaded FUEL to the kicker inlet', () => {
@@ -216,5 +221,34 @@ describe('4414 physical FUEL: the intake queue and the entry', () => {
     expect(h.enter(c, at, {}, new THREE.Vector3(-3.5, 0, 0))).toBe(true);
     expect(c.pos.z).toBeCloseTo(spec.halfW - FUEL_R, 6);
     expect(h.count).toBe(1);
+  });
+
+  it('a ball joins the heap only inside the walls, above the floor and clear of the columns', () => {
+    expect(pile.joinable(new THREE.Vector3(0.25, 0.3, 0), deployed), 'in the heap').toBe(true);
+    expect(pile.joinable(new THREE.Vector3(0.5, 0.13, 0.25), deployed), 'under the floor edge').toBe(false);
+    expect(pile.joinable(new THREE.Vector3(0.25, 0.3, spec.halfW + 0.05), deployed), 'outside the side wall').toBe(false);
+    expect(pile.joinable(new THREE.Vector3(0, 0.3, 0), deployed), 'inside the kicker tube').toBe(false);
+  });
+
+  it('the 4414 intake path ends where a ball may join the heap (inside the walls, above the floor)', () => {
+    const intake = (def.mech as RebuiltMech).intakes[0];
+    for (const z of [-0.3, -0.2, 0, 0.2, 0.3]) {
+      const path = capturePath(intake, 1, new THREE.Vector3(0.75, FUEL_R, z), FUEL_R);
+      expect(pile.joinable(path[path.length - 1], deployed), `path end for a ball at z ${z}`).toBe(true);
+    }
+  });
+
+  it('a ball moving through the heap at the intake speed shoves the heap aside; no ball jumps faster than the speed cap', () => {
+    const balls = fill(40);
+    run(pile, balls, 1);
+    const moving = new THREE.Vector3(0.45, 0.3, 0);
+    let worst = 0;
+    for (let i = 0; i < 12; i++) {
+      const before = balls.map((b) => b.pos.clone());
+      moving.x -= 3.5 * STEP;
+      pile.step(balls, STEP, still, [moving]);
+      balls.forEach((b, k) => (worst = Math.max(worst, b.pos.distanceTo(before[k]))));
+    }
+    expect(worst, 'largest step (m); the speed cap is 6 m/s, 0.05 m a step').toBeLessThan(0.05);
   });
 });

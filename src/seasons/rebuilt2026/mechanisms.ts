@@ -11,12 +11,17 @@ import { clamp, wrapAngle } from '../../util/math';
 import { G } from '../../util/units';
 import * as C from './constants';
 
-/** The velocity a ball leaves a path with: along its last segment, at the intake's speed (m/s). */
-function exitVelocity(path: Polyline, speed: number): THREE.Vector3 {
-  const p = path.pts;
-  const v = p[p.length - 1].clone().sub(p[Math.max(0, p.length - 2)]);
+/** The velocity a ball has at arc length s of a path: along the path there, at the intake's speed (m/s). */
+function travelVelocity(path: Polyline, s: number, speed: number): THREE.Vector3 {
+  const v = path.at(s, new THREE.Vector3()).sub(path.at(Math.max(0, s - 0.02), new THREE.Vector3()));
   return v.lengthSq() < 1e-12 ? v.set(0, 0, 0) : v.normalize().multiplyScalar(speed);
 }
+
+/**
+ * How far (m) a FUEL may start on top of a heap ball: a capture waits while a heap ball is closer than the ball
+ * spacing less this. A deeper overlap would shove that ball a whole spacing in one step.
+ */
+const CAPTURE_OVERLAP = 0.03;
 import { hubCenter } from './rules';
 
 /*
@@ -139,8 +144,6 @@ export class RebuiltMechanisms implements MechanismSystem {
   private readonly values: Record<string, number> = {};
   private readonly tmp = new THREE.Vector3();
   private readonly tmp2 = new THREE.Vector3();
-  /** FUEL touches the intake but the entry is backed up: the intake cannot take it in. */
-  private jammed = false;
 
   constructor(
     readonly cfg: RebuiltMech,
@@ -228,12 +231,24 @@ export class RebuiltMechanisms implements MechanismSystem {
   }
 
   /**
-   * Whether a carried ball can sit at p (robot frame) without touching another carried ball. Only the
-   * physical pile enforces this: the lattice never blocks, so the other robots keep their behaviour.
+   * Whether a carried ball can sit at p (robot frame) without touching another ball on its way in: the intake queue
+   * and the feeder. The heap never blocks it (a ball meeting the heap pushes it aside, and joins once above the
+   * floor), and the lattice never blocks, so the other robots keep their behaviour.
    */
   private roomAt(p: THREE.Vector3, self?: Carried) {
+    if (!this.hopper.pile) return true;
+    return this.hopper.pile.apart(p, this.queue(), self);
+  }
+
+  /** Whether a FUEL may start its path at p: no heap ball is closer than the ball spacing less CAPTURE_OVERLAP (pile mode). */
+  private startClear(p: THREE.Vector3) {
     const pile = this.hopper.pile;
-    return !pile || pile.apart(p, this.all(), self);
+    return !pile || pile.apart(p, this.hopper.items, undefined, CAPTURE_OVERLAP);
+  }
+
+  private *queue(): Generator<Carried> {
+    for (const t of this.transits) yield t.c;
+    for (const t of this.feeder.items) yield t.c;
   }
 
   private *all(): Generator<Carried> {
@@ -518,7 +533,6 @@ export class RebuiltMechanisms implements MechanismSystem {
     this.expandAxis.step(dt);
     this.intaking = wantIntake;
     const room = this.capacity - this.stored;
-    this.jammed = false;
     if (wantIntake && room > 0) {
       const spec = cfg.intakes[this.activeIntake];
       const u = this.deploy[this.activeIntake].pos;
@@ -532,11 +546,8 @@ export class RebuiltMechanisms implements MechanismSystem {
           const r = toRobotFrame(pose, f.x, f.y);
           const local = this.tmp.set(r.x, f.h - this.climbLift, -r.y);
           if (!touchesRoller(spec, u, local, C.FUEL_R)) continue;
-          // The entry must be clear: FUEL is not taken in while the queue has backed up to the roller.
-          if (!this.roomAt(local)) {
-            this.jammed = true;
-            continue;
-          }
+          // The queue ahead must have room, and no heap ball may sit right at the roller's start: otherwise the FUEL waits a moment.
+          if (!this.roomAt(local) || !this.startClear(local)) continue;
           // Record how far the ball was from the roller surface when taken (it must be touching).
           this.stats.maxCaptureGap = Math.max(this.stats.maxCaptureGap, rollerGap(spec, u, local, C.FUEL_R));
           this.stats.captures++;
@@ -553,20 +564,31 @@ export class RebuiltMechanisms implements MechanismSystem {
       }
     }
 
-    // Balls riding the intake rollers into the hopper. A ball moves only into clear space, so balls that
-    // wait at the entry (the heap fills the mouth, or the hopper is full) queue behind the one ahead
-    // instead of stacking on it. Front-most first: the ball with the least path left.
+    // Balls riding the intake rollers into the hopper. A FUEL that touches the running intake is carried along its path and
+    // joins the loose FUEL once it is inside the hopper and above its floor (the path passes under the floor's front edge
+    // first). It joins from where it is, and the heap carries it on for that step, so it moves one step's worth. Nothing is
+    // placed inside a surface, so nothing jumps. The queue ahead makes a ball wait; a full hopper holds it at the mouth.
+    // Front-most first.
     this.transits.sort((a, b) => a.path!.length - a.s - (b.path!.length - b.s));
     for (let i = 0; i < this.transits.length; i++) {
       const t = this.transits[i];
       const spec = cfg.intakes[this.activeIntake] ?? cfg.intakes[0];
+      const pile = this.hopper.pile;
+      if (pile && (t.s >= t.path!.length || this.hopper.joinable(t.c.pos, this.values))) {
+        if (this.hopper.enter(t.c, t.c.pos, this.values, travelVelocity(t.path!, t.s, spec.speed))) {
+          this.transits.splice(i, 1);
+          i--;
+          continue;
+        }
+      }
       const next = Math.min(t.s + spec.speed * dt, t.path!.length);
       t.path!.at(next, this.tmp2);
-      if (!this.roomAt(this.tmp2, t.c)) continue; // blocked: the ball waits where it is
+      if (!this.roomAt(this.tmp2, t.c)) continue; // another ball is in the way for a moment: wait a step
+      if (pile && this.hopper.full && this.hopper.joinable(this.tmp2, this.values)) continue; // full: hold it at the mouth
       t.s = next;
       t.c.pos.copy(this.tmp2);
-      // Into the hopper (if there is no room, the ball waits at the entry).
-      if (t.s >= t.path!.length && this.hopper.enter(t.c, t.path!.pts[t.path!.pts.length - 1], this.values, exitVelocity(t.path!, spec.speed))) {
+      // Lattice: into the hopper at the path's end (a full lattice holds the ball here).
+      if (!pile && t.s >= t.path!.length && this.hopper.enter(t.c, t.c.pos, this.values, travelVelocity(t.path!, t.s, spec.speed))) {
         this.transits.splice(i, 1);
         i--;
       }
@@ -664,7 +686,7 @@ export class RebuiltMechanisms implements MechanismSystem {
 
     if (!this.action) {
       if (!this.capacity) this.action = this.intaking ? 'Intake out · rollers running (no hopper on this build yet)' : 'Space: run the intake';
-      else if (this.intaking) this.action = this.stored >= this.capacity ? 'Hopper full' : this.jammed ? `Intake jammed · ${this.stored}/${this.capacity}` : `Intaking FUEL · ${this.stored}/${this.capacity}`;
+      else if (this.intaking) this.action = this.stored >= this.capacity ? 'Hopper full' : `Intaking FUEL · ${this.stored}/${this.capacity}`;
       else this.action = this.stored ? `K: shoot ${this.stored} FUEL into your HUB` : 'Space: intake FUEL';
     }
     return ev;

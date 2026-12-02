@@ -112,15 +112,15 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
     and turns slide the pile (pseudo-forces in the robot frame). Checked in unit tests: 16 preloaded FUEL
     reach the inlet in 8 s, a ball dropped on the back funnel rolls to the rotor, a 40-ball pile does not
     overlap visibly, and no ball moves more than 6 cm in one step while the heap sloshes. Checked in the
-    browser: the largest one-step move of carried FUEL is 30 mm (limit 70 mm). *Assumed:* fin pitch 0.44 rad,
+    browser: the largest one-step move of carried FUEL is 38–48 mm (limit 70 mm), and in unit tests a ball driven through the heap at the intake speed never moves more than the 5 cm speed cap. *Assumed:* fin pitch 0.44 rad,
     ball contact at 93 % of the diameter (foam squeeze), the floor slope, the funnel edge rounding (40 mm) and
-    sector taper (0.2 rad). *Queue:* FUEL the intake has taken in waits along its path and never overlaps (a
-    ball moves only into clear space; a loose ball is pushed off a queued one). *Open:* fed through the mouth,
-    the pile stops at about 32 FUEL because the heap reaches the intake's mouth (about 300 mm up at the front;
-    the entry points are not measured). About 15 more wait in the intake's path, then the intake refuses FUEL
-    ("Intake jammed"): 48 in all, against the binder's 85+ under the TRENCH. The heap top stays at about 0.41 m,
-    under the 555 mm wall top, so the robot still passes under the TRENCH (checked). An earlier "59" came from
-    placing balls by hand above the mouth, which the intake cannot feed (owner's decision, see NEXT_STEPS.md).
+    sector taper (0.2 rad). *Intake:* FUEL that touches the running intake is taken in and carried along its path; it joins the loose
+    FUEL once it is inside the hopper and above its floor, and the heap is pushed aside as it comes, so the intake
+    never refuses FUEL while the hopper has room (checked in the browser: a strip of FUEL driven through takes the
+    stored count 22 → 53 → 69 → 79, then the hopper holds at 79, "Hopper full", and takes no more). *Open:* the
+    intake's entry points are not measured against the CAD; the path runs under the front corners of the hopper
+    floor before it rises into the heap (joins happen only above the floor, so nothing jumps). The binder's 85+ is
+    not reached: 79 is the modeled capacity (owner's decision, see NEXT_STEPS.md).
   - *Dye rotor, kicker, turret, shooter (binder pages, simplified by the owner):* the rotor spins
     FUEL to the center, a kicker tube lifts it into the turret. Turret (binder "Turret."): flat
     truss arm wall to wall with a teardrop loop around the bearing, shoulder-bolt bearing stack,

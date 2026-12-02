@@ -208,21 +208,25 @@ export class Hopper {
   }
 
   /**
-   * A ball arrives from the intake at `at` (robot frame), moving at `vel`. Lattice: it joins the load
-   * (slots move to make room). Pile: it stays where it came in (no jump) and carries on from there; if
-   * the heap fills that spot, it waits at the entry (false).
+   * A ball arrives from the intake at `at` (robot frame), moving at `vel`. Lattice: it joins the load (slots
+   * move to make room; a full lattice makes it wait at the entry). Pile: it joins the loose FUEL where it is,
+   * at its speed, and the pile's contacts push the heap aside; nothing is refused while the hopper has room.
    */
   enter(c: Carried, at: THREE.Vector3, values: Record<string, number>, vel?: THREE.Vector3): boolean {
     if (this.full) return false;
     if (!this.pile) return this.add(c);
     // The entry can sit a few mm past a wall's ball-center limit: the ball is pushed in to the limit.
     const p = this.pile.within(at, values, this.entry);
-    if (!this.pile.fits(p, this.items, values)) return false;
     c.pos.copy(p);
     c.prev.copy(p);
     c.vel = vel ? vel.clone() : new THREE.Vector3();
     this.items.push(c);
     return true;
+  }
+
+  /** Pile: whether a ball at p may join the loose FUEL now (see Pile.joinable). The caller then joins it with enter(). */
+  joinable(p: THREE.Vector3, values: Record<string, number>): boolean {
+    return this.pile ? this.pile.joinable(p, values) : true;
   }
 
   /** A ball already in the hopper at the start (a preload): it settles at the nearest free spot at or above its start. */
