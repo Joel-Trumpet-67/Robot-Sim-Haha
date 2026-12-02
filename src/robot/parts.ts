@@ -88,6 +88,23 @@ export const roundedRect = (cx: number, cy: number, w: number, h: number, r: num
   return cw ? pts.reverse() : pts;
 };
 
+/**
+ * Rectangle centered on the origin with rounded +x corners and chamfered -x corners (leg `c`),
+ * e.g. a frame or bumper outline with chamfered rear corners. Counter-clockwise unless `cw`.
+ */
+export const chamferRect = (w: number, h: number, r: number, c: number, cw = false): P2[] => {
+  const hx = w / 2;
+  const hy = h / 2;
+  const pts: P2[] = [];
+  const arc = (cx: number, cy: number, a0: number) => {
+    for (let k = 0; k <= 4; k++) pts.push([cx + Math.cos(a0 + (k / 4) * (Math.PI / 2)) * r, cy + Math.sin(a0 + (k / 4) * (Math.PI / 2)) * r]);
+  };
+  arc(hx - r, hy - r, 0);
+  pts.push([-hx + c, hy], [-hx, hy - c], [-hx, -hy + c], [-hx + c, -hy]);
+  arc(hx - r, -hy + r, -Math.PI / 2);
+  return cw ? pts.reverse() : pts;
+};
+
 /** Triangle pocket (clockwise), for truss-style lightening. */
 export const triPocket = (a: P2, b: P2, c: P2): P2[] => [a, c, b];
 
@@ -156,12 +173,21 @@ export function motor(r = inches(1.2), len = inches(2.4), body = 0x16181b, cap =
   return g;
 }
 
-/** Rounded bumper ring with fabric texture. Returns the mesh; its material is tinted per alliance. */
-export function bumperRing(outerL: number, outerW: number, thickness: number, height: number, bottom: number, color: number): THREE.Mesh {
-  const bev = Math.min(0.018, height * 0.2);
+/**
+ * Rounded bumper ring with fabric texture. Returns the mesh; its material is tinted per alliance.
+ * `chamfer` > 0: the rear (-x) corners are chamfered, with that leg on the OUTER outline.
+ */
+export function bumperRing(outerL: number, outerW: number, thickness: number, height: number, bottom: number, color: number, chamfer = 0): THREE.Mesh {
+  // Bevel at most 30% of the ring's thickness (a thin backing ring would otherwise invert).
+  const bev = Math.min(0.018, height * 0.2, thickness * 0.3);
   const r = 0.035;
-  const outer = roundedRect(0, 0, outerL - 2 * bev, outerW - 2 * bev, r);
-  const inner = roundedRect(0, 0, outerL - 2 * thickness + 2 * bev, outerW - 2 * thickness + 2 * bev, 0.005, true);
+  // Offsetting a 45° chamfer inward by d shortens its leg by d(2 - √2).
+  const leg = (d: number) => Math.max(0.001, chamfer - d * (2 - Math.SQRT2));
+  const outer = chamfer > 0 ? chamferRect(outerL - 2 * bev, outerW - 2 * bev, r, leg(bev)) : roundedRect(0, 0, outerL - 2 * bev, outerW - 2 * bev, r);
+  const inner =
+    chamfer > 0
+      ? chamferRect(outerL - 2 * thickness + 2 * bev, outerW - 2 * thickness + 2 * bev, 0.005, leg(thickness - bev), true)
+      : roundedRect(0, 0, outerL - 2 * thickness + 2 * bev, outerW - 2 * thickness + 2 * bev, 0.005, true);
   const shape = new THREE.Shape(outer.map(([x, y]) => new THREE.Vector2(x, y)));
   shape.holes.push(new THREE.Path(inner.map(([x, y]) => new THREE.Vector2(x, y))));
   const geo = new THREE.ExtrudeGeometry(shape, { depth: height - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 4, curveSegments: 6 });

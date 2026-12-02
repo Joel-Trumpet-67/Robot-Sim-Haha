@@ -1,7 +1,7 @@
 # Project status
 
 **Live:** https://joel-trumpet-67.github.io/Robot-Sim-Haha/
-**Health:** green. Typecheck clean, 60 unit/geometry tests, and a 443-check three-season smoke test (menu flow,
+**Health:** green. Typecheck clean, 61 unit/geometry tests, and a 443-check three-season smoke test (menu flow,
 driving, every roster robot and its autos, REBUILT per-robot mechanism checks, rules, full match,
 results). Deployed to GitHub Pages.
 
@@ -10,6 +10,7 @@ CRESCENDO 2024, REEFSCAPE 2025 and REBUILT 2026 are all playable and complete fo
 (see SEASON_STATUS.md). Real Championship robots only: 11 (2024) and 12 (2025) modeled from public
 photos, and the owner's ten 2026 reference robots rebuilt from team CAD/binders/photos with their
 real mechanisms and physical FUEL handling (evidence manifest in docs/ROBOT_REFERENCES.md).
+4414 is being rebuilt from the team CAD one subsystem at a time: so far drivetrain + intake only.
 REEFSCAPE and REBUILT fields rebuilt from the official manual figures (docs/VISUAL_AUDIT.md).
 
 ## Working systems

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { inches } from '../util/units';
-import { M, bumperRing, circle, motor, plate, roundedRect, spinner, tube, tubeBetween, wheel, zCylinder, type P2 } from './parts';
+import { M, bumperRing, chamferRect, circle, motor, plate, roundedRect, spinner, tube, tubeBetween, wheel, zCylinder, type P2 } from './parts';
 import { RobotModel, numberTexture } from './RobotModel';
 import { MOTORS } from './drivetrain/MotorModel';
 import type { SwerveConfig } from './drivetrain/SwerveDrivetrain';
@@ -52,6 +52,8 @@ export interface FrameSpec {
   crossLight?: number[];
   /** Belly pan color (null = none). */
   pan?: number | null;
+  /** Chamfered rear (-x) corners: leg length on the frame outline. */
+  chamferRear?: number;
 }
 
 /** Perimeter frame of 2x1 tube with cross members and belly pan. Returns the deck height. */
@@ -62,14 +64,24 @@ export function frame(m: RobotModel, s: FrameSpec): number {
   const hw = s.width / 2;
   const t = inches(2) / 2;
   const col = s.color;
-  R.add(tubeBetween(-hl, hw - t, hl, hw - t, railY, inches(1), inches(2), col));
-  R.add(tubeBetween(-hl, -hw + t, hl, -hw + t, railY, inches(1), inches(2), col));
+  const c = s.chamferRear ?? 0;
+  // Side rails stop at the rear chamfers; a diagonal rail closes each chamfered corner.
+  const sideEnd = c > 0 ? -hl + c : -hl;
+  R.add(tubeBetween(sideEnd, hw - t, hl, hw - t, railY, inches(1), inches(2), col));
+  R.add(tubeBetween(sideEnd, -hw + t, hl, -hw + t, railY, inches(1), inches(2), col));
   R.add(tubeBetween(hl - t, -hw + 2 * t, hl - t, hw - 2 * t, railY, inches(1), inches(2), col));
-  R.add(tubeBetween(-hl + t, -hw + 2 * t, -hl + t, hw - 2 * t, railY, inches(1), inches(2), col));
+  const rearHalf = c > 0 ? hw - c : hw - 2 * t;
+  R.add(tubeBetween(-hl + t, -rearHalf, -hl + t, rearHalf, railY, inches(1), inches(2), col));
+  if (c > 0) {
+    // Centerline 1" inside the chamfer line, ends running into the side and rear rails.
+    const k = t * (Math.SQRT2 - 1);
+    for (const z of [1, -1]) R.add(tubeBetween(-hl + c + k, z * (hw - t), -hl + t, z * (hw - c - k), railY, inches(1), inches(2), col));
+  }
   for (const x of s.cross ?? []) R.add(tubeBetween(x, -hw + 2 * t, x, hw - 2 * t, railY, inches(1), inches(2), col));
   for (const x of s.crossLight ?? []) R.add(tubeBetween(x, -hw + 2 * t, x, hw - 2 * t, railY, inches(1), inches(1), col));
   if (s.pan !== null) {
-    const pan = plate(roundedRect(0, 0, s.length - inches(1), s.width - inches(1), inches(0.5)), [], inches(0.09), M.plastic(s.pan ?? 0x1c1f24, 0.7), 0);
+    const outline = c > 0 ? chamferRect(s.length - inches(1), s.width - inches(1), inches(0.5), c - inches(0.5) * (2 - Math.SQRT2)) : roundedRect(0, 0, s.length - inches(1), s.width - inches(1), inches(0.5));
+    const pan = plate(outline, [], inches(0.09), M.plastic(s.pan ?? 0x1c1f24, 0.7), 0);
     pan.rotation.x = -Math.PI / 2;
     pan.position.y = railY - inches(0.55);
     R.add(pan);
@@ -90,6 +102,8 @@ export interface BumperSpec {
   numbers?: ('left' | 'right' | 'back' | 'front')[];
   /** Split corners (separate bumper segments). */
   split?: boolean;
+  /** Chamfered rear corners: chamfer leg on the bumper's inner outline (the frame it wraps). */
+  chamferRear?: number;
 }
 
 /** Rounded fabric bumpers (alliance-colored) with stitching and team-number decals. */
@@ -98,11 +112,13 @@ export function bumpers(m: RobotModel, s: BumperSpec) {
   const outerL = s.length + 2 * s.thickness;
   const outerW = s.width + 2 * s.thickness;
   const h = s.top - s.bottom;
-  const ring = bumperRing(outerL, outerW, s.thickness, h, s.bottom, 0x1d4fbf);
+  // Outer chamfer leg: the inner one grown by the thickness (45° chamfer).
+  const ch = s.chamferRear ? s.chamferRear + s.thickness * (2 - Math.SQRT2) : 0;
+  const ring = bumperRing(outerL, outerW, s.thickness, h, s.bottom, 0x1d4fbf, ch);
   m.registerBumperMaterial(ring.material as THREE.MeshStandardMaterial);
   R.add(ring);
   // Stitch line: a thin dark band around the middle of the fabric.
-  const stitch = bumperRing(outerL + 0.003, outerW + 0.003, 0.004, 0.004, s.bottom + h * 0.5 - 0.002, 0x0d0f12);
+  const stitch = bumperRing(outerL + 0.003, outerW + 0.003, 0.004, 0.004, s.bottom + h * 0.5 - 0.002, 0x0d0f12, ch ? ch + 0.0015 * (2 - Math.SQRT2) : 0);
   stitch.material = M.plastic(0x0d0f12, 0.9);
   R.add(stitch);
   if (s.split) {
@@ -131,7 +147,7 @@ export function bumpers(m: RobotModel, s: BumperSpec) {
   for (const side of s.numbers ?? ['left', 'right', 'back']) {
     if (side === 'right') place(0, outerW / 2 + 0.003, 0, Math.min(0.5, s.length * 0.62));
     if (side === 'left') place(0, -outerW / 2 - 0.003, Math.PI, Math.min(0.5, s.length * 0.62));
-    if (side === 'back') place(-outerL / 2 - 0.003, 0, -Math.PI / 2, Math.min(0.5, s.width * 0.62));
+    if (side === 'back') place(-outerL / 2 - 0.003, 0, -Math.PI / 2, Math.min(0.5, s.width * 0.62, (outerW - 2 * ch) * 0.8));
     if (side === 'front') place(outerL / 2 + 0.003, 0, Math.PI / 2, Math.min(0.5, s.width * 0.62));
   }
 }

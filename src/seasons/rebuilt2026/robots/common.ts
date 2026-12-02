@@ -26,7 +26,9 @@ export const TRENCH_FIT = inches(21.5);
 export const modeledOn = (team: string, name?: string) =>
   `Modeled on Team ${team}'s 2026 robot${name ? ` ${name}` : ''} from the team's CAD, technical binder and photos (sources in docs/ROBOT_REFERENCES.md). Simplified for the game; not an exact reproduction.`;
 
-export function def2026(d: Omit<RobotDefinition<RebuiltMech>, 'season' | 'bumperThickness' | 'bumperBottom' | 'bumperTop'>): RobotDefinition<RebuiltMech> {
+type BumperFields = 'bumperThickness' | 'bumperBottom' | 'bumperTop';
+/** Season defaults for the bumper; a robot built from its own CAD may give its measured values. */
+export function def2026(d: Omit<RobotDefinition<RebuiltMech>, 'season' | BumperFields> & Partial<Pick<RobotDefinition<RebuiltMech>, BumperFields>>): RobotDefinition<RebuiltMech> {
   return { season: 'rebuilt-2026', bumperThickness: BUMPER_T, bumperBottom: BUMPER_BOTTOM, bumperTop: BUMPER_TOP, ...d };
 }
 

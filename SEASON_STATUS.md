@@ -49,7 +49,13 @@
   OUTPOST per the figures; TOWER/DEPOT/OUTPOST/driver stations re-measured from the top view.
 - Roster: exactly the owner's ten reference robots (docs/ROBOT_REFERENCES.md evidence manifest):
   4414 RIPCURRENT, 254 Overload, 7769 CHUNK, 1323 MadTown, 2056 Desperate Measures, 1690 Kepler,
-  1678 Limestone, 2910 Re•Blitz, 6329 Roman II, 5000 Icarus 2.0. Turrets: 4414, 1323, 2056, 1690,
-  5000. Dumpers/drums (no turret): 254, 7769, 1678, 2910, 6329. Climbers: 1678 (L1), 7769.
-- Autos (20 s): Preload, Depot Run, Neutral Raid (over the BUMP), Preload + TOWER L1.
+  1678 Limestone, 2910 Re•Blitz, 6329 Roman II, 5000 Icarus 2.0. Turrets: 1323, 2056, 1690, 5000.
+  Dumpers/drums (no turret): 254, 7769, 1678, 2910, 6329. Climbers: 1678 (L1), 7769.
+- **4414 is being rebuilt from the team CAD, one subsystem at a time** (owner's request). So far:
+  drivetrain + the CAD intake: double polycarbonate racks on a 5° slide (306.1 mm stroke) held
+  by fixed gearbox plates; the L scoop with low/high bars skims 1.1 mm over the bumper. No hopper
+  or shooter yet: the scoop pushes FUEL but takes none, and the scoring autos are hidden for it.
+  Next: hopper, dye rotor, turret/shooter, each from the CAD.
+- Autos (20 s): Preload, Depot Run, Neutral Raid (over the BUMP), Preload + TOWER L1 (all need a
+  shooter; the TOWER auto also needs a climber).
 - Verified by `scripts/checks/rebuilt-roster.js` (all pass).

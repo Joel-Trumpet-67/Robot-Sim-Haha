@@ -13,6 +13,27 @@
   const load = (n) => { for (let i = 0; i < n; i++) { const q = S.takeFromPool('fuel'); if (!q || !S.robot.mech.preload(q)) break; } };
   const CY = 8.0696 / 2;
   const HUB = { x: 0.0254 * (158.6 + 23.5), y: CY };
+  // Closest FUEL surface to any enabled intake collider (bar), in meters (negative = overlap).
+  const barGap = () => {
+    const R = S.robot;
+    const c = Math.cos(R.pose.heading);
+    const sn = Math.sin(R.pose.heading);
+    let worst = 1;
+    for (const bar of R.mech.contacts ?? []) {
+      if (!bar.on) continue;
+      const bx = R.pose.x + bar.x * c;
+      const by = R.pose.y + bar.x * sn;
+      for (const p of S.pieces) {
+        if (!p.active || p.carried) continue;
+        const f = p.fieldPos();
+        const lat = -(f.x - bx) * sn + (f.y - by) * c;
+        if (Math.abs(lat) > bar.halfLength) continue;
+        const along = (f.x - bx) * c + (f.y - by) * sn;
+        worst = Math.min(worst, Math.hypot(along, f.h - bar.y) - (bar.r + 0.075));
+      }
+    }
+    return worst;
+  };
   const t0 = performance.now();
   S.startSession('free');
   run(1);
@@ -23,23 +44,50 @@
     const M = () => S.robot.mech;
     const m = def.mech;
     const tag = `${def.teamNumber} ${def.robotName}`;
-    check(M().stored === 8 && S.pieces.filter((p) => p.carried).length === 8, `${tag}: 8 preloaded FUEL carried visibly in the hopper`);
+    const pre = Math.min(8, M().capacity);
+    check(M().stored === pre && S.pieces.filter((p) => p.carried).length === pre, `${tag}: ${pre} preloaded FUEL carried visibly in the hopper`);
     check(M().deploy.every((a) => a.pos === 0), `${tag}: intake starts stowed`);
     // Deploy (stationary)
     S.robot.reset({ x: 8.27 - 1.7, y: CY, heading: 0 });
     run(0.7, { intake: true });
     check(M().deploy[0].pos > 0.95, `${tag}: intake deploys (${m.intakes[0].motion.kind}, ${M().deploy[0].pos.toFixed(2)})`);
-    // Physical capture from the NEUTRAL ZONE block
-    const s0 = M().stored;
-    run(2.5, { x: 0.3, intake: true });
-    const st = M().stats;
-    check(M().stored - s0 >= 6, `${tag}: intakes FUEL by contact (${M().stored}/${M().capacity})`);
-    check(st.maxCaptureGap <= 0.013, `${tag}: FUEL taken only when touching the roller (gap ≤ ${(st.maxCaptureGap * 1000).toFixed(1)} mm)`);
-    check(st.maxStep < 0.07, `${tag}: carried FUEL moves continuously (largest step ${(st.maxStep * 1000).toFixed(0)} mm)`);
-    check(S.pieces.filter((p) => p.carried).length === M().stored, `${tag}: every stored FUEL is visible inside the robot`);
-    run(1.3);
+    if (M().capacity > 0) {
+      // Physical capture from the NEUTRAL ZONE block
+      const s0 = M().stored;
+      run(2.5, { x: 0.3, intake: true });
+      const st = M().stats;
+      check(M().stored - s0 >= 6, `${tag}: intakes FUEL by contact (${M().stored}/${M().capacity})`);
+      check(st.maxCaptureGap <= 0.013, `${tag}: FUEL taken only when touching the roller (gap ≤ ${(st.maxCaptureGap * 1000).toFixed(1)} mm)`);
+      check(st.maxStep < 0.07, `${tag}: carried FUEL moves continuously (largest step ${(st.maxStep * 1000).toFixed(0)} mm)`);
+      check(S.pieces.filter((p) => p.carried).length === M().stored, `${tag}: every stored FUEL is visible inside the robot`);
+    } else {
+      // Being rebuilt without a hopper: the deployed scoop's bars and roller are physical and
+      // push FUEL; nothing is taken.
+      let worst = 1;
+      for (let i = 0; i < 300; i++) {
+        run(1 / 120, { x: 0.3, intake: true });
+        worst = Math.min(worst, barGap());
+      }
+      check(M().stored === 0 && !S.pieces.some((p) => p.carried), `${tag}: no hopper yet, so no FUEL is taken`);
+      check(M().contacts.length === m.intakes[0].bars.length && M().contacts.every((c) => c.on), `${tag}: deployed scoop bars + roller are physical (${M().contacts.length} colliders)`);
+      check(worst > -0.02, `${tag}: deployed scoop pushes FUEL without overlapping it (closest ${(worst * 1000).toFixed(0)} mm)`);
+    }
+    // Released: the intake stays out for its hold time, then retracts over its deploy time.
+    run(Math.max(1.3, (m.intakes[0].holdTime ?? 0.35) + m.intakes[0].deployTime + 0.2));
     const latch = m.intakes[0].latch;
     check(latch ? M().deploy[0].pos > 0.99 : M().deploy[0].pos < 0.05, `${tag}: intake ${latch ? 'stays latched out' : 'retracts when released'}`);
+    if (!m.shooter) {
+      S.robot.reset({ x: 2.6, y: CY + 1.0, heading: Math.PI / 2 });
+      run(0.5, { shoot: true });
+      check(M().stats.shots === 0 && /No shooter/.test(M().hud().action ?? ''), `${tag}: no shooter on this build (HUD: "${M().hud().action}")`);
+      S.robot.reset({ x: 3.5, y: CY + 1.5, heading: 0 });
+      run(2.2, { x: 1 });
+      check(S.robot.pose.x > 5.4, `${tag}: drives over the BUMP (x=${S.robot.pose.x.toFixed(2)})`);
+      S.robot.reset({ x: 3.3, y: 0.8, heading: 0 });
+      run(2.2, { x: 1 });
+      check(S.robot.pose.x > 5.4, `${tag}: TRENCH passes under (height ${(def.height / 0.0254).toFixed(1)}", x=${S.robot.pose.x.toFixed(2)})`);
+      continue;
+    }
     // Shooting: turret robots aim the turret, dumpers turn the robot.
     S.robot.reset({ x: 2.6, y: CY + 1.0, heading: Math.PI / 2 });
     load(16);
@@ -98,8 +146,9 @@
     }
     S.autoRoutine = null;
   }
-  // A full net heap makes the robot too tall for the TRENCH (4414: "85+ under the trench, 100+ over the bump").
-  S.setRobot(S.season.robots[0]);
+  // A full net heap makes a netted robot too tall for the TRENCH.
+  const netted = S.season.robots.filter((r) => r.mech.hopper.capacity >= 60).find((r) => { S.setRobot(r); return S.robot.model.hasDriver('heap'); });
+  if (netted) S.setRobot(netted);
   S.startSession('free');
   S.robot.reset({ x: 3.3, y: 0.8, heading: 0 });
   load(80);
@@ -116,24 +165,11 @@
   let worst = 1;
   for (let i = 0; i < 240; i++) {
     run(1 / 120, { x: 0.3, intake: true });
-    const M = S.robot.mech;
-    const bar = M.contacts[0];
-    const c = Math.cos(S.robot.pose.heading);
-    const sn = Math.sin(S.robot.pose.heading);
-    const bx = S.robot.pose.x + bar.x * c;
-    const by = S.robot.pose.y + bar.x * sn;
-    for (const p of S.pieces) {
-      if (!p.active) continue;
-      const f = p.fieldPos();
-      const lat = -(f.x - bx) * sn + (f.y - by) * c;
-      if (Math.abs(lat) > bar.halfLength) continue;
-      const along = (f.x - bx) * c + (f.y - by) * sn;
-      worst = Math.min(worst, Math.hypot(along, f.h - bar.y) - (bar.r + 0.075));
-    }
+    worst = Math.min(worst, barGap());
   }
   check(S.robot.mech.stored === S.robot.mech.capacity && worst > -0.02, `full robot's intake roller pushes FUEL without overlapping it (closest ${(worst * 1000).toFixed(0)} mm)`);
   // HUB shift schedule: blue wins AUTO → blue HUB inactive in SHIFT 1, active in SHIFT 2.
-  S.setRobot(S.season.robots[0]);
+  S.setRobot(S.season.robots.find((r) => r.mech.shooter));
   S.autoRoutine = S.season.autos[0];
   S.startSession('match');
   run(3.05 + 20 + 3.05 + 15);

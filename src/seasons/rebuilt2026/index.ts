@@ -21,6 +21,8 @@ const W = C.FIELD_WIDTH;
 const CY = C.CENTER_Y;
 const rotPose = (p: Pose2d): Pose2d => ({ x: L - p.x, y: W - p.y, heading: p.heading + Math.PI });
 const climbs = (r: RobotDefinition) => (r.mech as RebuiltMech).climb > 0;
+/** Scoring autos need a shooter (a robot being rebuilt subsystem by subsystem may not have one yet). */
+const shoots = (r: RobotDefinition) => !!(r.mech as RebuiltMech).shooter;
 const LANE_Y = (bumpLanes()[1][0] + bumpLanes()[1][1]) / 2;
 
 const autos: AutoRoutine[] = [
@@ -29,6 +31,7 @@ const autos: AutoRoutine[] = [
     name: 'Preload',
     description: 'Empty the 8 preloaded FUEL into the HUB.',
     start: { x: 2.9, y: CY + 1.3, heading: 0 },
+    requires: shoots,
     steps: [{ kind: 'score', hold: 4 }],
   },
   {
@@ -36,6 +39,7 @@ const autos: AutoRoutine[] = [
     name: 'Depot Run',
     description: 'Preload, then sweep the DEPOT and shoot again.',
     start: { x: 3.4, y: CY + 1.3, heading: 0 },
+    requires: shoots,
     steps: [
       { kind: 'score', hold: 3 },
       { kind: 'drive', x: 1.5, y: C.DEPOT_Y, heading: Math.PI, timeout: 3 },
@@ -50,6 +54,7 @@ const autos: AutoRoutine[] = [
     name: 'Neutral Raid',
     description: 'Preload, cross the BUMP, harvest the NEUTRAL ZONE, and come back to shoot.',
     start: { x: 3.4, y: LANE_Y, heading: 0 },
+    requires: shoots,
     steps: [
       { kind: 'score', hold: 2.5 },
       { kind: 'drive', x: 6.0, y: LANE_Y, heading: 0, timeout: 3 },
@@ -64,7 +69,7 @@ const autos: AutoRoutine[] = [
     name: 'Preload + TOWER L1',
     description: 'Shoot the preload, then climb the TOWER for 15 AUTO points.',
     start: { x: 3.4, y: CY - 1.4, heading: 0 },
-    requires: climbs,
+    requires: (r) => climbs(r) && shoots(r),
     steps: [
       { kind: 'score', hold: 3 },
       { kind: 'drive', x: C.RUNG_X + 0.52, y: C.TOWER_Y, heading: Math.PI, timeout: 4 },

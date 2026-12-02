@@ -1,172 +1,534 @@
 import * as THREE from 'three';
 import { LB } from '../../../util/units';
 import { RobotModel } from '../../../robot/RobotModel';
-import { M } from '../../../robot/parts';
+import { bumperRing, circle, M, motor, plate, zCylinder, type P2 } from '../../../robot/parts';
 import { bumpers, electronics, frame, swerveConfig, swerveModules } from '../../../robot/kit';
-import { smoked } from '../../../robot/graphics';
+import type { IntakeSpec } from '../../../robot/mech/intake';
 import type { Alliance } from '../../types';
-import type { RebuiltMech, ShooterBase, TurretShooter } from '../mechanisms';
-import {
-  BUMPER_BOTTOM,
-  BUMPER_T,
-  BUMPER_TOP,
-  def2026,
-  dyeRotorModel,
-  IN,
-  intakeModel,
-  linear,
-  modeledOn,
-  netTop,
-  textOn,
-  TRENCH_FIT,
-  trussPlate,
-  turretShooterModel,
-  wallXY,
-  wallZY,
-} from './common';
+import type { RebuiltMech } from '../mechanisms';
+import { def2026, IN, linear, modeledOn } from './common';
 
 /*
- * Team 4414 HighTide, 2026 "RIPCURRENT" (Championship winner, Daly captain). Source: the team's
- * interactive technical binder (2026.team4414.com: CAD renders + notes), reveal and BtB.
- *   25" x 32" swerve on custom WCP X2-based modules, chamfered rear corners · structural bumpers
- *   that double as hopper walls · front intake on an EXTENDING HOPPER that slides out on racks
- *   through gaps in the bumper at the start of the match and stays out (steel latches) · large
- *   "dye rotor" bowl that agitates slowly and single-files FUEL up the center column · a compact
- *   TURRET on a teal lattice beam: 3" copper flywheel, belt-driven hood with roller, Limelight on
- *   the turret. Extending hopper holds 85+ under the trench. Turret travel limits not published
- *   (±200° assumed). No climber modeled (none documented; ~0 TOWER EPA).
+ * Team 4414 HighTide, 2026 "RIPCURRENT" (Championship winner). REBUILD IN PROGRESS, one subsystem
+ * at a time from the team CAD: so far only the DRIVETRAIN and the INTAKE (owner's request).
+ * Sources: the owner's side-view drawing measured from the team CAD (dimensions below, mm) and
+ * the technical binder's "Intake." page (2026.team4414.com). See docs/ROBOT_REFERENCES.md.
+ *
+ *   Drivetrain: 25" (along the intake) x 32" frame, chamfered rear corners, WCP X2-based swerve.
+ *   Structural bumper: 1" backing from the frame edge (317.5 mm) to 342 mm, fabric face at
+ *   438 mm, top 156 mm, bottom 41 mm (CAD drawing).
+ *   Intake (binder + CAD): per side, two 1/4" polycarbonate 10DP racks laminated together (they
+ *   act as leaf springs), driven by one Kraken X44 per side at a 10T pinion. The racks are tilted
+ *   5° nose-down and carry the head with the roller drive (2x Kraken X60). A 1/4" L-shaped scoop
+ *   plate per side holds the low bar (under/in front of the roller) and the high bar. Stroke
+ *   306.1 mm along the 5° rack: coming in, the 5° rise (26.7 mm) lifts the scoop over the
+ *   bumper with ~1 mm to spare. The racks run through fixed gearbox plates on the frame rails
+ *   (pinion below the teeth, a guide pin in the rack's slot), so the slide is always held.
+ * Assumed (not in the drawing): rack length behind the teeth, pinion / guide-pin positions, the
+ * roller drive belt on the outside of the head, roller hub details, colors.
  */
-const L = IN(32);
-const W = IN(25);
-const HL = L / 2;
-const HW = W / 2;
+const MM = (v: number) => v / 1000;
+const DEG5 = (5 * Math.PI) / 180;
+const T5 = Math.tan(DEG5);
+const C5 = Math.cos(DEG5);
+const S5 = Math.sin(DEG5);
+
+// ---- Measured from the CAD drawing (mm, robot frame, intake fully out; x toward the intake) --
+const FRAME_HL = 317.5; // 25" frame along the intake axis
+const FRAME_HW = 406.4; // 32" across
+const BACKING_T = 342 - FRAME_HL; // structural bumper backing
+const FOAM_T = 438 - 342; // bumper face at 438
+const BUMPER_TOP = 156;
+const BUMPER_BOTTOM = 41;
+const STROKE = 306.1; // along the rack
+/** Stowed = deployed + SHIFT (the slide comes in along the 5° rack: back and up). */
+const SHIFT: P2 = [-STROKE * C5, STROKE * S5];
+const ROLLER: P2 = [588, 175];
+const ROLLER_R = 28.6;
+const LOW_BAR: P2 = [620.6, 148.5];
+const HIGH_BAR: P2 = [637.2, 189.7];
+const BAR_R = 6.35; // 1/2" bars
+/** Scoop plate: 17.5 mm wide L with full-round ends, rear end on the rear mount hole. */
+const SCOOP_REAR: P2 = [501, 169.5];
+const SCOOP_HW = 8.75;
+const SCOOP_HOLES: P2[] = [
+  [502, 170.1],
+  [514.4, 167.3],
+];
+// Rack-arm edges. All are parallel to the 5° slide, so they stay put in space while it moves.
+const tipY = (x: number) => 156.2 + (500 - x) * T5; // tooth tips = bottom edge of the arm
+const topY = (x: number) => 258.4 + (500 - x) * T5; // top of the rack strip
+const headY = (x: number) => 279.9 + (530 - x) * T5; // top of the head
+const slotY = (x: number) => 208.1 + (484.8 - x) * T5; // guide slot centerline (12.6 wide)
+const TEETH_END = 459.5;
+const HEAD_X0 = 514; // step up from the strip to the head
+const HEAD_X1 = 643.5; // front edge of the head
+const NOTCH: P2 = [617, 203]; // clearance cut for the scoop's short leg and the high bar
+const MOTOR_BORE: P2 = [586.6, 238.1]; // Kraken X60 (bolt circle r 25.4)
+const HEAD_HOLES: P2[] = [
+  [529.3, 273.6],
+  [554.6, 271.3],
+  [579.9, 269.4],
+  [605.2, 267.0],
+  [630.6, 264.7],
+  [630.6, 240.0],
+  [630.6, 227.3],
+  [630.6, 214.7],
+  [561.7, 210.6],
+  [537.7, 172.8],
+];
+// ---- Assumed: where the slide is held (must clear the stroke: teeth end at 459.5, slot at 485)
+const RACK_REAR = 80; // rear end of the racks when deployed (stowed: -225)
+const PINION_X = 121; // 10T 10DP pinion under the racks
+const PIN_X = 160; // guide pin riding in the slot
+const SLOT_REAR = 140;
+const SLOT_FRONT = 479;
+const RACK_Z = 375; // center of each side's rack pair (two 1/4" plates, 0.3 mm apart)
+const RACK_PLATE = 6.35;
+const STACK = RACK_PLATE + 0.15; // half the doubled rack's thickness
+const SCOOP_T = 6.35;
+// Scoop plate bolted to the racks' OUTER face: its bars cross the rack plane through the notch
+// (high bar) and under the rounded corner (low bar), which is what those cut-outs are for.
+const SCOOP_Z = RACK_Z + STACK + 0.2 + SCOOP_T / 2;
+const GEAR_PLATE = 4.76;
+const GEAR_Z_IN = RACK_Z - STACK - 1.5 - GEAR_PLATE / 2;
+const GEAR_Z_OUT = RACK_Z + STACK + 1.5 + GEAR_PLATE / 2;
+const ROLLER_HALF = RACK_Z - STACK - 3; // roller ends just inside the racks
+const OUT_Z = SCOOP_Z + SCOOP_T / 2 + 5; // roller drive belt, outside the scoop
+
+const L = MM(2 * FRAME_HL);
+const W = MM(2 * FRAME_HW);
+const CHAMFER = IN(3.4);
 const TEAL = 0x17a9b8;
 const COLORS = { primary: TEAL, accent: 0x111214, frame: 0x111214 };
-const drivetrain = swerveConfig(L, W, { driveRatio: 7.67 });
-const ROTOR = { x: -IN(3.5), z: 0 };
+const FRONT_INSET = IN(2.625);
+const REAR_INSET = IN(3.6); // rear modules sit inside the chamfered corners
+const drivetrain = swerveConfig(L, W, {
+  driveRatio: 7.67,
+  modules: [
+    { x: L / 2 - FRONT_INSET, y: W / 2 - FRONT_INSET },
+    { x: L / 2 - FRONT_INSET, y: -W / 2 + FRONT_INSET },
+    { x: -L / 2 + REAR_INSET, y: W / 2 - REAR_INSET },
+    { x: -L / 2 + REAR_INSET, y: -W / 2 + REAR_INSET },
+  ],
+});
 
-const SHOOTER: TurretShooter & ShooterBase = {
-  kind: 'turret',
-  turret: { x: ROTOR.x, z: ROTOR.z, home: Math.PI, min: -(200 * Math.PI) / 180, max: (200 * Math.PI) / 180, rate: 7 },
-  wheel: [IN(2.6), IN(18.2)],
-  wheelR: IN(1.5),
-  feedIn: [[ROTOR.x, IN(6.5), ROTOR.z]],
-  columnTop: IN(15.2),
-  hood: { min: 0.84, max: 1.36, rate: 4, stow: 1.36 },
-  maxSpeed: 12.5,
-  spinUp: 0.45,
-  range: 7.2,
+const m2 = (p: P2): P2 => [MM(p[0]), MM(p[1])];
+const ROLLER_DEPLOYED = m2(ROLLER);
+const ROLLER_STOWED = m2([ROLLER[0] + SHIFT[0], ROLLER[1] + SHIFT[1]]);
+
+const INTAKE: IntakeSpec = {
+  side: 1,
+  motion: linear(ROLLER_STOWED, ROLLER_DEPLOYED),
+  width: MM(2 * ROLLER_HALF),
+  rollerR: MM(ROLLER_R),
+  deployTime: 0.6,
+  speed: 3.5,
+  // Where captured FUEL would go once the hopper is rebuilt (unused while capacity is 0).
+  entry: [
+    [-0.08, 0.06],
+    [-0.2, 0.1],
+  ],
+  holdTime: 0.5,
+  // The scoop's bars and the roller are the physical parts that meet FUEL when deployed.
+  bars: [
+    { at: m2(LOW_BAR), r: MM(BAR_R) },
+    { at: ROLLER_DEPLOYED, r: MM(ROLLER_R) },
+    { at: m2(HIGH_BAR), r: MM(BAR_R) },
+  ],
 };
 
 const mech: RebuiltMech = {
-  intakes: [
-    {
-      side: 1,
-      motion: linear([HL - IN(3), IN(9.6)], [HL + IN(12.25), IN(3.2)]),
-      width: W - IN(1.5),
-      rollerR: IN(1),
-      deployTime: 0.6,
-      speed: 4.2,
-      entry: [
-        [-IN(2), IN(6.5)],
-        [-IN(7), IN(7.2)],
-      ],
-      latch: true,
-    },
-  ],
-  hopper: {
-    bins: [
-      // Balls riding the dye rotor, the pile above it, and the extended front section.
-      { kind: 'ring', x: ROTOR.x, z: ROTOR.z, r0: IN(3.2), r1: IN(12.2), floor: IN(4.2), top: IN(4.2) + 2 * IN(2.955) + IN(0.4) },
-      { kind: 'box', x0: ROTOR.x + IN(12.2), x1: HL - IN(0.9), z0: -HW - IN(1.4), z1: HW + IN(1.4), floor0: IN(4.4), floor1: IN(4.4), top: IN(10.4) },
-      { kind: 'box', x0: -HL - IN(0.6), x1: ROTOR.x - IN(12.2), z0: -HW - IN(1.4), z1: HW + IN(1.4), floor0: IN(6.2), floor1: IN(6.2), top: IN(10.4) },
-      { kind: 'box', x0: -HL - IN(0.6), x1: HL - IN(0.9), z0: -HW - IN(1.4), z1: HW + IN(1.4), floor0: IN(9.9), floor1: IN(9.9), top: IN(26.5) },
-      // Extension section: rides on the intake (defined stowed; deployed = + (15.25", -6.4")).
-      { kind: 'box', x0: HL - IN(16.15), x1: HL - IN(5.45), z0: -IN(11.7), z1: IN(11.7), floor0: IN(12), floor1: IN(12), top: IN(27.4), ride: { key: 'intake0', dx: IN(15.25), dy: -IN(6.4) } },
-    ],
-    feed: [ROTOR.x, IN(4.2), ROTOR.z],
-    capacity: 85,
-    flow: 2.0,
-    pack: 0.93,
-  },
-  feeder: { lanes: 1, laneSpacing: 0, bps: 14 },
-  shooter: SHOOTER,
-  rotor: { idle: -1.1, feed: 7 },
+  intakes: [INTAKE],
+  // No hopper, feeder or shooter yet: the robot is being rebuilt one subsystem at a time.
+  hopper: { bins: [], feed: [0, 0.1, 0], capacity: 0, flow: 1 },
+  feeder: { lanes: 0, laneSpacing: 0, bps: 0 },
   climb: 0,
   climbTime: 1,
 };
 
+// ---------------------------------------------------------------------------------------------
+// Outline helpers (mm)
+
+type Corner = [number, number, number];
+
+/** Polygon with filleted corners [x, y, r] (r = 0: sharp); convex and concave corners alike. */
+function rounded(corners: Corner[], seg = 4): P2[] {
+  const out: P2[] = [];
+  const n = corners.length;
+  for (let i = 0; i < n; i++) {
+    const [px, py, r] = corners[i];
+    if (!r) {
+      out.push([px, py]);
+      continue;
+    }
+    const [ax, ay] = corners[(i + n - 1) % n];
+    const [bx, by] = corners[(i + 1) % n];
+    const ul = Math.hypot(ax - px, ay - py);
+    const vl = Math.hypot(bx - px, by - py);
+    const ux = (ax - px) / ul;
+    const uy = (ay - py) / ul;
+    const vx = (bx - px) / vl;
+    const vy = (by - py) / vl;
+    const half = Math.acos(Math.max(-1, Math.min(1, ux * vx + uy * vy))) / 2;
+    if (half > Math.PI / 2 - 1e-3) {
+      out.push([px, py]);
+      continue;
+    }
+    const d = Math.min(r / Math.tan(half), ul * 0.5, vl * 0.5);
+    const rr = d * Math.tan(half);
+    const bl = Math.hypot(ux + vx, uy + vy);
+    const cx = px + ((ux + vx) / bl) * (rr / Math.sin(half));
+    const cy = py + ((uy + vy) / bl) * (rr / Math.sin(half));
+    const a0 = Math.atan2(py + uy * d - cy, px + ux * d - cx);
+    let da = Math.atan2(py + vy * d - cy, px + vx * d - cx) - a0;
+    while (da > Math.PI) da -= 2 * Math.PI;
+    while (da < -Math.PI) da += 2 * Math.PI;
+    for (let k = 0; k <= seg; k++) out.push([cx + Math.cos(a0 + (da * k) / seg) * rr, cy + Math.sin(a0 + (da * k) / seg) * rr]);
+  }
+  return out;
+}
+
+const toM = (pts: P2[]): P2[] => pts.map(([x, y]) => [MM(x), MM(y)]);
+const hole = (c: P2, r: number, n = 12) => circle(MM(c[0]), MM(c[1]), MM(r), n);
+
+/** Stadium hole (clockwise) from a to b with radius r (mm in, meters out). */
+function stadium(a: P2, b: P2, r: number): P2[] {
+  const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const pts: P2[] = [];
+  for (let k = 0; k <= 8; k++) {
+    const t = ang - Math.PI / 2 + (k / 8) * Math.PI;
+    pts.push([b[0] + Math.cos(t) * r, b[1] + Math.sin(t) * r]);
+  }
+  for (let k = 0; k <= 8; k++) {
+    const t = ang + Math.PI / 2 + (k / 8) * Math.PI;
+    pts.push([a[0] + Math.cos(t) * r, a[1] + Math.sin(t) * r]);
+  }
+  return toM(pts.reverse());
+}
+
+/** Belt loop around two pulleys in the x/y plane (mm), as a thin ring. */
+function belt(a: P2, ra: number, b: P2, rb: number, t: number, width: number, mat: THREE.Material): THREE.Mesh {
+  const hull = (r1: number, r2: number) => {
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const phi = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const al = Math.acos(Math.max(-1, Math.min(1, (r1 - r2) / d)));
+    const pts: P2[] = [];
+    for (let k = 0; k <= 12; k++) {
+      const q = phi + al + ((2 * Math.PI - 2 * al) * k) / 12;
+      pts.push([a[0] + Math.cos(q) * r1, a[1] + Math.sin(q) * r1]);
+    }
+    for (let k = 0; k <= 12; k++) {
+      const q = phi - al + (2 * al * k) / 12;
+      pts.push([b[0] + Math.cos(q) * r2, b[1] + Math.sin(q) * r2]);
+    }
+    return toM(pts);
+  };
+  return plate(hull(ra + t, rb + t), [hull(ra, rb).reverse()], MM(width), mat, 0);
+}
+
+/** Spur gear outline (CCW, mm in, meters out): n teeth on pitch radius rp. */
+function gear(n: number, rp: number, add: number, ded: number): P2[] {
+  const pts: P2[] = [];
+  const pol = (r: number, a: number): P2 => [Math.cos(a) * r, Math.sin(a) * r];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * 2 * Math.PI;
+    const s = (2 * Math.PI) / n;
+    pts.push(pol(rp - ded, a), pol(rp - ded, a + s * 0.16), pol(rp + add, a + s * 0.34), pol(rp + add, a + s * 0.56), pol(rp - ded, a + s * 0.74));
+  }
+  return toM(pts);
+}
+
+/** Rack arm outline (deployed, mm): 10DP teeth along the bottom, slot, raised head with the notch. */
+function rackOutline(): P2[] {
+  // Local frame along the rack: origin at the rear end on the tip line, u forward, v up.
+  const oy = tipY(RACK_REAR);
+  const at = (u: number, v: number, r = 0): Corner => [RACK_REAR + u * C5 + v * S5, oy - u * S5 + v * C5, r];
+  const H = (topY(0) - tipY(0)) * C5; // strip height across the rack (≈ 101.8)
+  const pitch = Math.PI * 2.54; // 10 DP circular pitch (7.98)
+  const root = 5.72; // whole depth (addendum 2.54 + dedendum 3.18)
+  const flank = 2.08; // 20° flank run
+  const tip = 2.14;
+  const gap = pitch - 2 * flank - tip;
+  const uEnd = (TEETH_END - RACK_REAR) / C5;
+  const pts: Corner[] = [at(0, 0, 3)];
+  let u = 5;
+  pts.push(at(u, 0));
+  while (u + pitch <= uEnd) {
+    pts.push(at(u + flank, root), at(u + flank + gap, root), at(u + 2 * flank + gap, 0), at(u + pitch, 0));
+    u += pitch;
+  }
+  pts.push(
+    [NOTCH[0], tipY(NOTCH[0]), 14],
+    [NOTCH[0], NOTCH[1], 4],
+    [HEAD_X1, NOTCH[1], 4],
+    [HEAD_X1, headY(HEAD_X1), 6],
+    [HEAD_X0, headY(HEAD_X0), 7],
+    [HEAD_X0, topY(HEAD_X0), 9],
+    at(0, H, 4),
+  );
+  return toM(rounded(pts));
+}
+
+function rackHoles(): P2[][] {
+  const holes: P2[][] = [stadium([SLOT_REAR, slotY(SLOT_REAR)], [SLOT_FRONT, slotY(SLOT_FRONT)], 6.3), hole(MOTOR_BORE, 17.7, 28), hole(ROLLER, 14.3, 20)];
+  for (const a of [25, 145, 205, 325]) {
+    const q = (a * Math.PI) / 180;
+    holes.push(hole([MOTOR_BORE[0] + Math.cos(q) * 25.4, MOTOR_BORE[1] + Math.sin(q) * 25.4], 2.4, 10));
+  }
+  for (const h of HEAD_HOLES) holes.push(hole(h, 2.5, 10));
+  return holes;
+}
+
+/** Scoop plate (deployed, mm): long leg from the rear mount to the low bar, short leg up to the high bar. */
+function scoopOutline(): P2[] {
+  const A = SCOOP_REAR;
+  const B = LOW_BAR;
+  const Cc = HIGH_BAR;
+  const h = SCOOP_HW;
+  const unit = (p: P2, q: P2): P2 => {
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    return [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+  };
+  const d1 = unit(A, B);
+  const n1: P2 = [-d1[1], d1[0]];
+  const d2 = unit(B, Cc);
+  const n2: P2 = [-d2[1], d2[0]];
+  const ang = (v: P2) => Math.atan2(v[1], v[0]);
+  const arc = (c: P2, a0: number, a1: number, k = 8): Corner[] => {
+    while (a1 < a0) a1 += 2 * Math.PI;
+    return Array.from({ length: k + 1 }, (_, i) => {
+      const a = a0 + ((a1 - a0) * i) / k;
+      return [c[0] + Math.cos(a) * h, c[1] + Math.sin(a) * h, 0] as Corner;
+    });
+  };
+  // Inner corner: the long leg's top edge meets the short leg's inner edge (filleted).
+  const p: P2 = [A[0] + n1[0] * h, A[1] + n1[1] * h];
+  const q: P2 = [B[0] + n2[0] * h, B[1] + n2[1] * h];
+  const cross = d1[0] * d2[1] - d1[1] * d2[0];
+  const t = ((q[0] - p[0]) * d2[1] - (q[1] - p[1]) * d2[0]) / cross;
+  const inner: Corner = [p[0] + d1[0] * t, p[1] + d1[1] * t, 14];
+  return toM(
+    rounded([
+      ...arc(A, ang(n1), ang(n1) + Math.PI),
+      ...arc(B, ang([-n1[0], -n1[1]]), ang([-n2[0], -n2[1]]), 6),
+      ...arc(Cc, ang([-n2[0], -n2[1]]), ang([-n2[0], -n2[1]]) + Math.PI),
+      inner,
+    ]),
+  );
+}
+
+/** Fixed gearbox plate on the frame rail (mm): holds the pinion and the guide pin. */
+function gearboxOutline(): P2[] {
+  const x0 = 62;
+  const x1 = 176;
+  const rail = 69.85;
+  return toM(
+    rounded([
+      [x0, rail, 2],
+      [x1, rail, 2],
+      [x1, slotY(x1) + 20, 8],
+      [x0, slotY(x0) + 20, 8],
+    ]),
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Model
+
+function intakeModel(m: RobotModel) {
+  const R = m.root;
+  const rackMat = M.plastic(0x16181c, 0.3); // black polycarbonate racks
+  const scoopMat = M.anodized(0x4a4f57);
+  const darkAl = M.anodized(0x2b2e33);
+  const gearboxMat = M.anodized(TEAL);
+  const hubMat = M.plastic(0x15171a, 0.6); // 3D printed
+  const steel = M.anodized(0x9aa1a9);
+  const clearPc = new THREE.MeshPhysicalMaterial({ color: 0xe6eef5, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
+
+  // Everything that slides, built in the deployed position and shifted back along the rack.
+  const slide = new THREE.Group();
+  R.add(slide);
+
+  const rack = plate(rackOutline(), rackHoles(), MM(RACK_PLATE), rackMat, 0.0006);
+  const scoop = plate(scoopOutline(), SCOOP_HOLES.map((h) => hole(h, 2.4, 10)), MM(SCOOP_T), scoopMat, 0.0008);
+  for (const s of [1, -1]) {
+    // Doubled racks (two 1/4" plates, a hair apart).
+    for (const dz of [-(STACK - RACK_PLATE / 2), STACK - RACK_PLATE / 2]) {
+      const p = rack.clone();
+      p.position.z = s * MM(RACK_Z + dz);
+      slide.add(p);
+    }
+    const sp = scoop.clone();
+    sp.position.z = s * MM(SCOOP_Z);
+    slide.add(sp);
+    // Scoop mount bolts through scoop + racks.
+    const z0 = RACK_Z - STACK - 1.5;
+    const z1 = SCOOP_Z + SCOOP_T / 2 + 1.5;
+    for (const h of SCOOP_HOLES) {
+      const b = zCylinder(MM(2.4), MM(z1 - z0), steel, 6);
+      b.position.set(MM(h[0]), MM(h[1]), s * MM((z0 + z1) / 2));
+      slide.add(b);
+      for (const z of [z0, z1]) {
+        const head = zCylinder(MM(4.2), MM(2.5), steel, 6);
+        head.position.set(MM(h[0]), MM(h[1]), s * MM(z));
+        slide.add(head);
+      }
+    }
+    // Roller drive: Kraken X60 inside the head, belt down to the roller on the outside.
+    const k = motor(IN(1.18), IN(2.6));
+    k.rotation.x = -s * (Math.PI / 2);
+    k.position.set(MM(MOTOR_BORE[0]), MM(MOTOR_BORE[1]), s * MM(RACK_Z - STACK));
+    slide.add(k);
+    // Motor pulley (with a hub spoke so its spin shows); turned over so it runs the same way as
+    // the roller.
+    const mp = new THREE.Group();
+    mp.add(zCylinder(MM(9), MM(9), darkAl, 16), zCylinder(MM(3), MM(14), M.alu(), 6));
+    const key = new THREE.Mesh(new THREE.BoxGeometry(MM(14), MM(2.2), MM(9.6)), M.plastic(0x15171a, 0.5));
+    mp.add(key);
+    mp.position.set(MM(MOTOR_BORE[0]), MM(MOTOR_BORE[1]), s * MM(OUT_Z));
+    mp.rotation.y = Math.PI;
+    slide.add(mp);
+    m.addRoller('intake', mp);
+    const bl = belt(MOTOR_BORE, 9, ROLLER, 14, 1.6, 8, M.rubber());
+    bl.position.z = s * MM(OUT_Z);
+    slide.add(bl);
+    // Flanged bearings for the roller's stub axle in the head (inner face).
+    const brg = zCylinder(MM(15.5), MM(1.5), M.alu(), 18);
+    brg.position.set(MM(ROLLER[0]), MM(ROLLER[1]), s * MM(RACK_Z - STACK - 0.75));
+    slide.add(brg);
+  }
+
+  // Low and high bars between the scoop plates (bolt heads outside).
+  for (const c of [LOW_BAR, HIGH_BAR]) {
+    const bar = zCylinder(MM(BAR_R), MM(2 * SCOOP_Z + SCOOP_T), M.alu(), 14);
+    bar.position.set(MM(c[0]), MM(c[1]), 0);
+    slide.add(bar);
+    for (const s of [1, -1]) {
+      const cap = zCylinder(MM(5.2), MM(2.5), steel, 6);
+      cap.position.set(MM(c[0]), MM(c[1]), s * MM(SCOOP_Z + SCOOP_T / 2 + 1.25));
+      slide.add(cap);
+    }
+  }
+
+  // Roller: clear 1/8" wall polycarbonate tube on 3D printed stub-axle hubs (the hub spokes show
+  // it spinning), hex stubs through the scoop plates and racks, driven pulley outside. It sits on
+  // top of the FUEL and pulls it back under itself, so it turns the other way from an
+  // over-the-bumper roller: the group is turned over (rotation.y = π) to reverse the shared spin.
+  const roller = new THREE.Group();
+  roller.position.set(MM(ROLLER[0]), MM(ROLLER[1]), 0);
+  roller.rotation.y = Math.PI;
+  roller.add(zCylinder(MM(ROLLER_R), MM(2 * ROLLER_HALF), clearPc, 28));
+  const hubHoles = [0, 1, 2, 3, 4].map((i) => {
+    const a = (i / 5) * Math.PI * 2;
+    return hole([Math.cos(a) * 14, Math.sin(a) * 14], 6, 10);
+  });
+  const hub = plate(circle(0, 0, MM(ROLLER_R - 3.3), 24).reverse(), hubHoles, MM(22), hubMat, 0.0008);
+  for (const s of [1, -1]) {
+    const hb = hub.clone();
+    hb.position.z = s * MM(ROLLER_HALF - 11);
+    roller.add(hb);
+    const stub = zCylinder(MM(6.35), MM(OUT_Z + 6 - (ROLLER_HALF - 12)), M.alu(), 6);
+    stub.position.z = s * MM((ROLLER_HALF - 12 + OUT_Z + 6) / 2);
+    roller.add(stub);
+    const pul = new THREE.Group();
+    pul.add(zCylinder(MM(14), MM(8), darkAl, 20));
+    for (const f of [-4.6, 4.6]) {
+      const fl = zCylinder(MM(16.5), MM(1.2), darkAl, 20);
+      fl.position.z = MM(f);
+      pul.add(fl);
+    }
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(MM(22), MM(3), MM(10.5)), M.alu());
+    pul.add(spoke);
+    pul.position.z = s * MM(OUT_Z);
+    roller.add(pul);
+  }
+  slide.add(roller);
+  m.addRoller('intake', roller);
+
+  // ---- Fixed on the frame: one rack drive per side (Kraken X44 at a 10T pinion + guide pin) --
+  const pinionY = tipY(PINION_X) + 2.54 / C5 - 12.7 / C5; // pitch circle on the rack's pitch line
+  const pinY = slotY(PIN_X);
+  const gb = plate(gearboxOutline(), [hole([PINION_X, pinionY], 7.2, 12), hole([PIN_X, pinY], 3.2, 10), toM(rounded([[78, 88, 6], [110, 88, 6], [110, 150, 6], [78, 150, 6]])).reverse(), toM(rounded([[132, 88, 6], [158, 88, 6], [158, 150, 6], [132, 150, 6]])).reverse()], MM(GEAR_PLATE), gearboxMat, 0.0007);
+  const pinionGeo = plate(gear(10, 12.7, 2.54, 3.18), [hole([0, 0], 6.35, 6)], MM(2 * STACK + 1.2), steel, 0.0005);
+  const pinions: THREE.Object3D[] = [];
+  for (const s of [1, -1]) {
+    for (const z of [GEAR_Z_IN, GEAR_Z_OUT]) {
+      const p = gb.clone();
+      p.position.z = s * MM(z);
+      R.add(p);
+    }
+    const pin = pinionGeo.clone();
+    pin.position.set(MM(PINION_X), MM(pinionY), s * MM(RACK_Z));
+    R.add(pin);
+    pinions.push(pin);
+    // Pinion shaft, guide pin (bearing in the slot) and standoffs tying the two plates together.
+    const span = GEAR_Z_OUT - GEAR_Z_IN + GEAR_PLATE + 4;
+    const zc = s * MM((GEAR_Z_IN + GEAR_Z_OUT) / 2);
+    const shaft = zCylinder(MM(6.35), MM(span), M.alu(), 6);
+    shaft.position.set(MM(PINION_X), MM(pinionY), zc);
+    R.add(shaft);
+    const guide = zCylinder(MM(6.2), MM(2 * STACK), steel, 16);
+    guide.position.set(MM(PIN_X), MM(pinY), s * MM(RACK_Z));
+    R.add(guide);
+    const bolt = zCylinder(MM(3), MM(span + 2), steel, 8);
+    bolt.position.set(MM(PIN_X), MM(pinY), zc);
+    R.add(bolt);
+    for (const [x, y] of [
+      [70, 80],
+      [168, 80],
+      [70, 160],
+    ] as P2[]) {
+      const so = zCylinder(MM(4.8), MM(span - 4), M.alu(), 6);
+      so.position.set(MM(x), MM(y), zc);
+      R.add(so);
+    }
+    for (const z of [GEAR_Z_IN - GEAR_PLATE / 2 - 1, GEAR_Z_OUT + GEAR_PLATE / 2 + 1]) {
+      const b = zCylinder(MM(11), MM(2), M.alu(), 16);
+      b.position.set(MM(PINION_X), MM(pinionY), s * MM(z));
+      R.add(b);
+    }
+    // Kraken X44 on a single-stage gearbox, inboard, on the pinion shaft.
+    const box = zCylinder(MM(22), MM(26), M.anodized(0x2b2e33), 20);
+    box.position.set(MM(PINION_X), MM(pinionY), s * MM(GEAR_Z_IN - GEAR_PLATE / 2 - 13));
+    R.add(box);
+    const x44 = motor(IN(1.18), IN(1.9));
+    x44.rotation.x = -s * (Math.PI / 2);
+    x44.position.set(MM(PINION_X), MM(pinionY), s * MM(GEAR_Z_IN - GEAR_PLATE / 2 - 26));
+    R.add(x44);
+  }
+
+  const pose = (u: number) => {
+    const back = 1 - u;
+    slide.position.set(MM(SHIFT[0] * back), MM(SHIFT[1] * back), 0);
+    // The pinion turns with the rack (pitch radius 12.7 mm).
+    for (const p of pinions) p.rotation.z = (-STROKE * u) / 12.7;
+  };
+  m.addDriver('intake0', pose);
+  pose(0);
+}
+
 function buildModel(alliance: Alliance): RobotModel {
   const m = new RobotModel();
   const R = m.root;
-  const deck = frame(m, { length: L, width: W, color: 0x1a1c20, cross: [IN(9)], pan: 0x111214 });
-  bumpers(m, { length: L, width: W, thickness: BUMPER_T, bottom: BUMPER_BOTTOM, top: BUMPER_TOP, number: '4414', numbers: ['left', 'right', 'back'] });
+  const deck = frame(m, { length: L, width: W, color: 0x1a1c20, cross: [-IN(2.2)], pan: 0x111214, chamferRear: CHAMFER });
+  // Structural bumper: 1" backing all round, then the fabric bumper out to the face.
+  const backing = bumperRing(L + 2 * MM(BACKING_T), W + 2 * MM(BACKING_T), MM(BACKING_T), MM(BUMPER_TOP - BUMPER_BOTTOM), MM(BUMPER_BOTTOM), 0x1b1d21, CHAMFER + MM(BACKING_T) * (2 - Math.SQRT2));
+  backing.material = M.anodized(0x1b1d21);
+  R.add(backing);
+  bumpers(m, {
+    length: L + 2 * MM(BACKING_T),
+    width: W + 2 * MM(BACKING_T),
+    thickness: MM(FOAM_T),
+    bottom: MM(BUMPER_BOTTOM),
+    top: MM(BUMPER_TOP),
+    number: '4414',
+    numbers: ['left', 'right', 'back'],
+    chamferRear: CHAMFER + MM(BACKING_T) * (2 - Math.SQRT2),
+  });
   swerveModules(m, drivetrain.modules, { style: 'x2', wheelR: drivetrain.wheelRadius, hub: TEAL, housing: 0x1e2228 });
-  electronics(m, { deck, battery: [IN(6), HW - IN(4), Math.PI / 2], pdh: [IN(9), -IN(5)], rio: [-IN(12), -IN(6)], radio: [-IN(12), IN(6)], wire: TEAL });
-
-  // Dye rotor bowl (black spoked disk with fins), spinning slowly to agitate.
-  dyeRotorModel(m, { x: ROTOR.x, z: ROTOR.z, r: IN(11.9), y: IN(3.9), color: 0x15171a, rim: 0x1d1f23 });
-
-  // Structural-bumper hopper: smoked walls with white graphics, teal lattice top rails + corner posts.
-  const wallMat = smoked();
-  const hz = HW + IN(1.5);
-  const x0 = -HL - IN(0.2);
-  const x1 = HL - IN(0.8);
-  const top = IN(20.6);
-  for (const z of [hz, -hz]) {
-    wallXY(R, x0 + IN(3), x1, BUMPER_TOP, top, z, wallMat);
-    const rail = trussPlate(x0, x1, top - IN(1.5), top, M.anodized(TEAL), 9);
-    rail.position.z = z;
-    R.add(rail);
-    for (const x of [x0 + IN(3), x1]) {
-      const post = trussPlate(BUMPER_TOP, top - IN(1.5), -IN(0.9), IN(0.9), M.anodized(TEAL), 4, IN(0.35));
-      post.rotation.z = Math.PI / 2;
-      post.position.set(x, 0, z);
-      R.add(post);
-    }
-    textOn(R, 'RIPCURRENT', IN(10), IN(2), x0 + IN(9), IN(9), z + Math.sign(z) * IN(0.15), z > 0 ? 0 : Math.PI, '#ffffff');
-  }
-  // Chamfered back corners.
-  for (const z of [1, -1]) {
-    const ch = new THREE.Mesh(new THREE.PlaneGeometry(IN(4.25), top - BUMPER_TOP), wallMat);
-    ch.position.set(x0 + IN(1.5), (top + BUMPER_TOP) / 2, z * (hz - IN(1.5)));
-    ch.rotation.y = z * (Math.PI / 4);
-    R.add(ch);
-  }
-  wallZY(R, -hz + IN(3), hz - IN(3), BUMPER_TOP, top, x0, wallMat);
-  // Teal lattice beams across the top carrying the turret bearing (flat, either side of the ring).
-  const flat = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0));
-  for (const dx of [-IN(8.2), IN(8.2)]) {
-    const beam = trussPlate(-hz, hz, -IN(1.5), IN(1.5), M.anodized(TEAL), 7, IN(0.45));
-    beam.quaternion.setFromRotationMatrix(flat);
-    beam.position.set(ROTOR.x + dx, IN(15.6), 0);
-    R.add(beam);
-  }
-
-  turretShooterModel(m, SHOOTER, {
-    ringR: IN(7),
-    ring: M.plastic(0x111214, 0.45),
-    gear: M.plastic(0x1d1f23, 0.4),
-    plate: M.plastic(0x15171a, 0.45),
-    wheel: 0xc8753a,
-    hood: M.plastic(0x15171a, 0.4),
-    width: IN(6.5),
-    camera: true,
-    chain: true,
-    hoodRoller: 0x15171a,
-    deckY: IN(15.6),
-  });
-
-  // Extending hopper: dark front wall + side walls on racks, rollers at the bottom (latched out).
-  intakeModel(m, mech.intakes[0], 0, {
-    plate: M.plastic(0x15171a, 0.5),
-    roller: 0xe9e9e9,
-    extra: [{ at: [-IN(2.1), IN(1.4)], r: IN(0.75), color: 0x15171a }],
-    slide: { back: IN(17), h: IN(3), racks: true, rackMat: M.anodized(0x9aa1a9), guide: HL - IN(1.5) },
-    wall: { h: IN(16.5), y0: IN(3.5), mat: wallMat, sides: IN(11.5), edge: 0x15171a },
-    motorAt: [-IN(6.5), IN(2)],
-  });
-  netTop(R, x0 + IN(2), x1, -hz, hz, top + IN(0.4), IN(0.6), 0.045, m);
+  electronics(m, { deck, battery: [-MM(190), 0, Math.PI / 2], pdh: [MM(60), -MM(190)], rio: [MM(60), MM(190)], radio: [MM(150), 0], wire: TEAL });
+  intakeModel(m);
   m.setAlliance(alliance);
   m.finalize();
   return m;
@@ -178,22 +540,24 @@ export const ripcurrent4414 = def2026({
   teamName: 'HighTide',
   robotName: 'RIPCURRENT',
   location: 'Ventura, CA',
-  archetype: 'Single-turret shooter with dye rotor',
+  archetype: 'Rebuild in progress: drivetrain + intake',
   summary:
-    'The extending hopper slides out at the start and stays out; a slowly spinning dye rotor single-files FUEL up the center into a compact turret with a 3" copper flywheel that shoots on the move. Championship winner.',
+    'Being rebuilt from the team CAD one subsystem at a time: so far the swerve drivetrain and the rack-and-pinion scoop intake. Doubled polycarbonate racks slide the scoop out 306 mm along a 5° path that lifts it over the bumper with about a millimetre to spare. No hopper or shooter yet.',
   inspiredBy: modeledOn('4414', 'RIPCURRENT'),
   mechanisms: [
-    { name: 'Swerve (WCP X2-based)', description: '25" x 32", chamfered rear corners' },
-    { name: 'Extending hopper intake', description: 'Racks out through bumper gaps, latched' },
-    { name: 'Dye rotor', description: 'Agitates, single-files FUEL · 85+ capacity' },
-    { name: 'Turret shooter', description: '3" copper flywheel, belt-driven hood' },
-    { name: 'Limelight on turret', description: 'Always on the HUB' },
+    { name: 'Swerve (WCP X2-based)', description: '25" x 32", chamfered rear corners, structural bumpers' },
+    { name: 'Rack-and-pinion intake', description: 'Doubled 1/4" polycarbonate 10DP racks, 1x Kraken X44 per side' },
+    { name: 'Scoop', description: 'L plates with low and high bars, 5° slide over the bumper' },
+    { name: 'Roller', description: 'Clear polycarbonate roller, 2x Kraken X60' },
   ],
-  ratings: { speed: 9, scoring: 10, auto: 10, endgame: 1, defense: 6 },
+  ratings: { speed: 9, scoring: 1, auto: 1, endgame: 1, defense: 6 },
   drivetrain,
   frameLength: L,
   frameWidth: W,
-  height: TRENCH_FIT,
+  bumperThickness: MM(BACKING_T + FOAM_T),
+  bumperBottom: MM(BUMPER_BOTTOM),
+  bumperTop: MM(BUMPER_TOP),
+  height: MM(325),
   mass: 125 * LB + 15 * LB,
   colors: COLORS,
   buildModel,

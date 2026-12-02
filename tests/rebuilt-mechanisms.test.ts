@@ -55,15 +55,35 @@ describe('REBUILT robots', () => {
         it(`intake (${spec.side > 0 ? 'front' : 'back'}, ${spec.motion.kind}) deploys over the bumper to the carpet`, () => {
           const [rx, ry] = rollerAt(spec, 1);
           expect(rx - spec.rollerR, 'roller clears the bumper face').toBeGreaterThan(face - 0.005);
-          expect(ry, 'roller low enough to meet a FUEL').toBeLessThan(FUEL_R * 2);
+          // Low enough to meet a FUEL: the roller's underside is below the top of a ball.
+          expect(ry - spec.rollerR, 'roller low enough to meet a FUEL').toBeLessThan(FUEL_R * 2);
           expect(ry - spec.rollerR, 'roller above the carpet').toBeGreaterThan(0);
         });
+        if (spec.bars && spec.motion.kind === 'slide') {
+          it('the sliding scoop never passes through the bumper', () => {
+            // Bars ride with the roller along the slide; over the bumper they must stay above it.
+            const [dx1, dy1] = rollerAt(spec, 1);
+            let minClear = Infinity;
+            for (let k = 0; k <= 400; k++) {
+              const u = k / 400;
+              const [x, y] = rollerAt(spec, u);
+              for (const b of spec.bars!) {
+                const bx = b.at[0] + x - dx1;
+                const by = b.at[1] + y - dy1;
+                if (bx + b.r < def.frameLength / 2 || bx - b.r > face) continue;
+                minClear = Math.min(minClear, by - b.r - def.bumperTop);
+              }
+            }
+            expect(minClear, 'clearance over the bumper top').toBeGreaterThan(0);
+            console.log(`${def.teamNumber}: scoop clears the bumper by ${(minClear * 1000).toFixed(1)} mm`);
+          });
+        }
         it('intake stows inside the robot', () => {
           const [sx, sy] = rollerAt(spec, 0);
           expect(sx, 'stowed roller inside the bumpers').toBeLessThan(face);
           expect(sy + spec.rollerR, 'stowed roller under the robot height').toBeLessThan(def.height + IN * 0.75);
         });
-        it('a FUEL in front of the deployed roller is captured and carried inside', () => {
+        it.skipIf(m.hopper.capacity === 0)('a FUEL in front of the deployed roller is captured and carried inside', () => {
           const [rx, ry] = rollerAt(spec, 1);
           const ball = new THREE.Vector3(spec.side * (rx + spec.rollerR + FUEL_R + 0.005), FUEL_R, 0);
           expect(touchesRoller(spec, 1, ball, FUEL_R)).toBe(true);
