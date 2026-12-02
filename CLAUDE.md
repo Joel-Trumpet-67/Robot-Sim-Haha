@@ -4,6 +4,7 @@ Browser-based 3D FIRST Robotics Competition simulator. TypeScript + Three.js (re
 Rapier (physics, WASM) + Vite. Single-player only (no multiplayer, by owner's decision).
 
 **Before doing anything, read `NEXT_STEPS.md`** (exact resume point), then `PROJECT_STATUS.md`.
+When rebuilding a robot from team CAD/binder pages, follow `docs/REBUILD_PLAYBOOK.md`.
 Keep `PROJECT_STATUS.md`, `NEXT_STEPS.md`, `SEASON_STATUS.md`, `TECHNICAL_DECISIONS.md` current,
 and commit after every meaningful milestone (never leave large uncommitted work).
 
