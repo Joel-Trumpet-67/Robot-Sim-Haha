@@ -100,6 +100,13 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
     sloped .033" floor panels on printed brackets, stadium funnels (back + front corners), bumper
     cones. *Assumed* (no dimensions given): wall top 555 mm (kept under the 22.25" TRENCH), rail,
     column and pocket sizes, dye rotor at the center with r 250 mm, stadium/floor slopes.
+  - *Extending shell (binder "Intake." page):* rides on the slide: polycarbonate side panels just
+    outside the racks (inside the hopper walls) with SRPP rear strips and rivet rows, a front panel
+    with a top cutout, bent aluminum angles, and oversized SRPP-look impact guards with a bent front
+    lip on each head. Binder: hopper holds 85+ under the TRENCH, 100+ with the net over the BUMP.
+    *Assumed:* shell length/height (stowed it fits inside the walls and rear chamfers and stays
+    under the TRENCH), front cutout shape, guard outline; the 1.5" bottom roller (X44, latched down
+    between the bumper gaps) is not modeled yet.
   - *Parts:* the drawing's rack outline (teeth, strip, step, head, notch, slot, all holes), the
     scoop plate and both bars, a clear roller with printed hubs, a belt drive from the X60, and the
     structural backing plus the fabric bumper with chamfered rear corners. A side-view render

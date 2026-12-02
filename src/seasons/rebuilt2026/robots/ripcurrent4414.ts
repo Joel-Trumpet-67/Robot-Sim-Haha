@@ -124,6 +124,15 @@ const SKIN = 2.29; // .090"
 const PC_T = 3.18; // .125"
 const SRPP_W = 62;
 const HOPPER_FLOOR = 100;
+// Extending shell on the slide (deployed pose, mm). Assumed: kept inside the hopper walls and the
+// rear chamfers when stowed (rear end 80 → -225), top 525 (552 stowed, under the TRENCH).
+const SHELL_X0 = 80;
+const SHELL_X1 = 500;
+const SHELL_TOP = 525;
+const SHELL_FRONT_TOP = 450;
+const SHELL_FRONT_BOTTOM = 300;
+const SHELL_Z = 401; // outside the roller belt (≈ 397), inside the walls (406.4)
+const GUARD_Z = 404.5;
 const ROTOR_C: P2 = [0, 0]; // dye rotor center (x, z): next subsystem
 const ROTOR_R = 250;
 
@@ -595,6 +604,83 @@ function intakeModel(m: RobotModel) {
     x44.rotation.x = -s * (Math.PI / 2);
     x44.position.set(MM(PINION_X), MM(pinionY), s * MM(GEAR_Z_IN - GEAR_PLATE / 2 - 26));
     R.add(x44);
+  }
+
+  // ---- Extending hopper shell (binder "Intake." page): rides on the slide ----------------------
+  // Polycarbonate side panels outside the racks (inside the hopper walls), a front panel with a
+  // top cutout (extra capacity, still under the TRENCH when stowed), SRPP rear strips and the
+  // oversized bent aluminum impact guards on the heads. Sizes assumed from the render.
+  const shellPc = new THREE.MeshPhysicalMaterial({ color: 0xd9d6cc, roughness: 0.2, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+  const srpp = srppMaterial();
+  const sideOutline = toM(
+    rounded([
+      [SHELL_X0, topY(SHELL_X0) + 3, 4],
+      [SHELL_X1, topY(SHELL_X1) + 3, 4],
+      [SHELL_X1, SHELL_FRONT_TOP, 10],
+      [SHELL_X1 - 90, SHELL_TOP, 40],
+      [SHELL_X0, SHELL_TOP, 4],
+    ]),
+  );
+  const sideHoles: P2[][] = [];
+  for (let x = SHELL_X0 + 60; x < SHELL_X1 - 110; x += 42) sideHoles.push(hole([x, SHELL_TOP - 14], 2.6, 10));
+  for (let x = SHELL_X0 + 60; x < SHELL_X1 - 10; x += 52) sideHoles.push(hole([x, topY(x) + 16], 2.6, 10));
+  const sidePanel = plate(sideOutline, sideHoles, MM(PC_T), shellPc, 0);
+  const guardOutline = toM(
+    rounded([
+      [HEAD_X0 - 14, 300, 6],
+      [HEAD_X1 + 18, 300, 6],
+      [HEAD_X1 + 30, 270, 8],
+      [HEAD_X1 + 30, 178, 8],
+      [610, 162, 10],
+      [540, 162, 10],
+      [HEAD_X0 - 14, 200, 6],
+    ]),
+  );
+  const guardHoles = [hole(ROLLER, 16, 20), hole(MOTOR_BORE, 12, 16), ...[[540, 280], [600, 280], [650, 280], [660, 200], [560, 190], [520, 240]].map((h) => hole(h as P2, 3, 10))];
+  const guard = plate(guardOutline, guardHoles, MM(SKIN), srpp, 0.0004);
+  for (const s of [1, -1]) {
+    const sp = sidePanel.clone();
+    sp.position.z = s * MM(SHELL_Z);
+    slide.add(sp);
+    const strip = plate(toM(rounded([[SHELL_X0, topY(SHELL_X0) + 3, 0], [SHELL_X0 + 38, topY(SHELL_X0 + 38) + 3, 0], [SHELL_X0 + 38, SHELL_TOP, 0], [SHELL_X0, SHELL_TOP, 4]])), [], MM(PC_T), srpp, 0.0004);
+    strip.position.z = s * MM(SHELL_Z + PC_T);
+    slide.add(strip);
+    const gd = guard.clone();
+    gd.position.z = s * MM(GUARD_Z);
+    slide.add(gd);
+    // Bent-over front lip of the guard (what slides along the perimeter).
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(MM(SKIN), MM(92), MM(GUARD_Z - SHELL_Z + 6)), gearboxMat);
+    lip.position.set(MM(HEAD_X1 + 30), MM(224), s * MM((GUARD_Z + SHELL_Z) / 2 - 3));
+    slide.add(lip);
+  }
+  // Front panel across the shell, top cut out in the middle.
+  const fw = SHELL_Z - PC_T / 2;
+  const front = plate(
+    toM(
+      rounded([
+        [-fw, SHELL_FRONT_BOTTOM, 4],
+        [fw, SHELL_FRONT_BOTTOM, 4],
+        [fw, SHELL_FRONT_TOP, 6],
+        [fw - 90, SHELL_FRONT_TOP, 30],
+        [fw - 150, SHELL_FRONT_TOP - 70, 40],
+        [-fw + 150, SHELL_FRONT_TOP - 70, 40],
+        [-fw + 90, SHELL_FRONT_TOP, 30],
+        [-fw, SHELL_FRONT_TOP, 6],
+      ]),
+    ),
+    [-300, -150, 0, 150, 300].map((z) => hole([z, SHELL_FRONT_BOTTOM + 14], 2.6, 10)),
+    MM(PC_T),
+    shellPc,
+    0,
+  );
+  front.rotation.y = -Math.PI / 2;
+  front.position.x = MM(SHELL_X1);
+  slide.add(front);
+  // Bent aluminum angles tying the front panel to the side panels.
+  for (const s of [1, -1]) {
+    const ang = new THREE.Mesh(new THREE.BoxGeometry(MM(14), MM(SHELL_FRONT_TOP - SHELL_FRONT_BOTTOM), MM(SKIN)), gearboxMat);
+    ang.position.set(MM(SHELL_X1 - 8), MM((SHELL_FRONT_TOP + SHELL_FRONT_BOTTOM) / 2), s * MM(SHELL_Z - PC_T));
+    slide.add(ang);
   }
 
   const pose = (u: number) => {
