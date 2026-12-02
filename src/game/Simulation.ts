@@ -52,6 +52,7 @@ export class Simulation {
   private lastCommand = { x: 0, y: 0 };
   private pendingClimb = false;
   private pendingCycle = false;
+  private pendingStow = false;
   private prevAim: number | null = null;
   level = 4;
   lastRequest: DriveRequest = ZERO_REQ;
@@ -238,6 +239,11 @@ export class Simulation {
     this.pendingCycle = true;
   }
 
+  /** Bring a stay-out intake back in (edge). */
+  requestStow() {
+    this.pendingStow = true;
+  }
+
   /** Convert normalized driver input into a robot-frame drive request. */
   buildRequest(input: DriverInput, s: SimSettings, mode: DriveMode, cameraYaw: number, dt: number): DriveRequest {
     const dtrain = this.robot.drivetrain;
@@ -308,11 +314,13 @@ export class Simulation {
         alt: inp.driver.alt,
         climb: this.pendingClimb,
         cycle: this.pendingCycle,
+        stow: this.pendingStow,
         level: this.level,
       };
     }
     this.pendingClimb = false;
     this.pendingCycle = false;
+    this.pendingStow = false;
 
     // Mechanism drive assists (auto-align): heading hold with bearing-rate feedforward,
     // optional drive-to-target.

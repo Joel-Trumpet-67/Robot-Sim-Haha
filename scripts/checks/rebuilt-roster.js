@@ -75,7 +75,14 @@
     // Released: the intake stays out for its hold time, then retracts over its deploy time.
     run(Math.max(1.3, (m.intakes[0].holdTime ?? 0.35) + m.intakes[0].deployTime + 0.2));
     const latch = m.intakes[0].latch;
-    check(latch ? M().deploy[0].pos > 0.99 : M().deploy[0].pos < 0.05, `${tag}: intake ${latch ? 'stays latched out' : 'retracts when released'}`);
+    const stayOut = m.intakes[0].stayOut;
+    check(latch || stayOut ? M().deploy[0].pos > 0.99 : M().deploy[0].pos < 0.05, `${tag}: intake ${latch ? 'stays latched out' : stayOut ? 'stays out when released' : 'retracts when released'}`);
+    if (stayOut) {
+      // Its own stow input (V / L3) brings it in.
+      S.requestStow();
+      run(m.intakes[0].deployTime + 0.3);
+      check(M().deploy[0].pos < 0.05, `${tag}: intake comes in on the stow input (${M().deploy[0].pos.toFixed(2)})`);
+    }
     if (!m.shooter) {
       S.robot.reset({ x: 2.6, y: CY + 1.0, heading: Math.PI / 2 });
       run(0.5, { shoot: true });

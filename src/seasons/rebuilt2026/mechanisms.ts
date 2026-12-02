@@ -520,8 +520,14 @@ export class RebuiltMechanisms implements MechanismSystem {
       const ax = this.deploy[i];
       const mine = i === this.activeIntake;
       if (spec.latch && en && !climbBusy) this.latched[i] = true;
+      if (spec.stayOut && wantIntake && mine) this.latched[i] = true;
       if (wantIntake && mine) this.holdT[i] = spec.holdTime ?? 0.35;
       else this.holdT[i] = Math.max(0, this.holdT[i] - dt);
+      // The driver's stow input brings a stay-out intake in (a match-latched one stays down).
+      if (input.stow && !spec.latch && !(wantIntake && mine)) {
+        this.latched[i] = false;
+        this.holdT[i] = 0;
+      }
       let want = this.latched[i] || this.holdT[i] > 0 ? 1 : 0;
       if (cfg.retractToShoot && wantShoot && !wantIntake && !spec.latch) want = 0;
       if (climbBusy) want = 0;

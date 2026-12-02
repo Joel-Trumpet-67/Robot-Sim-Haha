@@ -19,6 +19,8 @@ export interface MechInput {
   climb: boolean;
   /** Toggle game-piece mode, e.g. CORAL ↔ ALGAE (edge). */
   cycle: boolean;
+  /** Bring the intake in (edge): for intakes that stay out after the intake button is released. */
+  stow?: boolean;
   /** Selected scoring level 1..4 (season-defined meaning). */
   level: number;
 }

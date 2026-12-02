@@ -59,6 +59,11 @@ export interface IntakeSpec {
   under?: boolean;
   /** Deploys once at the start of the match and stays latched down (e.g. 4414). */
   latch?: boolean;
+  /**
+   * Stays out once deployed (the intake button deploys it) until the driver brings it in with the
+   * separate stow input (e.g. 4414's rack slides, which are held where they stop).
+   */
+  stayOut?: boolean;
   /** Seconds the intake stays out after the button is released. */
   holdTime?: number;
   /**

@@ -8,7 +8,7 @@ import type { IntakeSpec } from '../../../robot/mech/intake';
 import type { PileSpec } from '../../../robot/mech/pile';
 import type { Alliance } from '../../types';
 import type { RebuiltMech, ShooterBase, TurretShooter } from '../mechanisms';
-import { arcBand, def2026, IN, linear, modeledOn, netTop, trussPlate } from './common';
+import { arcBand, def2026, IN, linear, modeledOn, netAround, netTop, trussPlate } from './common';
 
 /*
  * Team 4414 HighTide, 2026 "RIPCURRENT" (Championship winner). REBUILD IN PROGRESS, one subsystem
@@ -150,10 +150,12 @@ const TURRET_GEAR_R = 135;
 const IDLER_R = 22;
 const BIN_HZ = 362; // FUEL stays inside the racks (368)
 // FUEL heaped under the net above the walls (binder: 100+ with the net; makes the robot too tall
-// for the TRENCH while heaped).
-const NET_HEAP = 160;
-// Binder: 85+ (squeezed foam); the modeled rotor + hopper + shell + net heap lattice holds 79.
-const CAPACITY = 79;
+// for the TRENCH while heaped). Assumed dome height.
+const NET_HEAP = 220;
+// Binder: 85+ under the TRENCH, 100+ with the net heaped. Owner: about 100 with the net over the whole
+// robot. Deployed, 100 FUEL settle loosely under the net; stowed, the shell squeezes the foam (as the
+// real robot does).
+const CAPACITY = 100;
 // Hood arcs (about the flywheel axis, lip at +y when the hood is at 0) and the outline the TRENCH
 // check uses: the hood is the highest part while it shoots, so a raised hood makes the robot taller.
 const HOOD_A0 = Math.PI / 2;
@@ -291,6 +293,8 @@ const INTAKE: IntakeSpec = {
     [MM(-158), MM(90)],
     [MM(-288), MM(125)],
   ],
+  // Owner: the slides stay out after the intake button is released; the driver brings them in (V / L3).
+  stayOut: true,
   holdTime: 0.5,
   // The scoop's bars push FUEL (with the scoop resting against the bumper, up into the roller).
   // The roller is not a pusher: it spins and pulls FUEL under itself.
@@ -1057,6 +1061,21 @@ function hopperModel(m: RobotModel) {
     nut.position.set(MM(x), MM(BUMPER_TOP + 17), MM(z));
     R.add(nut);
   }
+
+  // Net over the whole hopper (owner): tied to the tops of the side, back and chamfer walls and open
+  // around the turret ring. Domes up when FUEL heaps above the walls (the shell's own net covers the
+  // extension in front of the walls).
+  const netOutline: P2[] = (
+    [
+      [hx, hz],
+      [-hx + c, hz],
+      [-hx, hz - c],
+      [-hx, -hz + c],
+      [-hx + c, -hz],
+      [hx, -hz],
+    ] as P2[]
+  ).map(([x, z]) => [MM(x), MM(z)]);
+  netAround(R, netOutline, m2(ROTOR_C), MM(RING_OUT + 6), MM(WALL_TOP + 4), IN(0.6), 0.045, m);
 }
 
 /** Arc band outline (mm, CCW) between radii r0..r1 over angles a0..a1, optional teeth on the outside. */
@@ -1400,7 +1419,7 @@ export const ripcurrent4414 = def2026({
   location: 'Ventura, CA',
   archetype: 'Turret shooter with dye rotor and extending hopper',
   summary:
-    'Being rebuilt from the team CAD one subsystem at a time: so far the swerve drivetrain and the rack-and-pinion scoop intake. Doubled polycarbonate racks slide the intake out 306 mm along a 5° path; the L-shaped scoop rides over the bumper, then drops down against it so its bars push FUEL up into the roller. The structural bumper rises into the hopper walls (teal truss skin, polycarbonate panels, SRPP corners, stadium funnels toward the dye rotor). A slowly spinning dye rotor feeds FUEL up a kicker tube into a turret with a 3\" copper flywheel. Holds about 80 FUEL with a net over the top.',
+    'Being rebuilt from the team CAD one subsystem at a time: so far the swerve drivetrain and the rack-and-pinion scoop intake. Doubled polycarbonate racks slide the intake out 306 mm along a 5° path; the L-shaped scoop rides over the bumper, then drops down against it so its bars push FUEL up into the roller. The structural bumper rises into the hopper walls (teal truss skin, polycarbonate panels, SRPP corners, stadium funnels toward the dye rotor). A slowly spinning dye rotor feeds FUEL up a kicker tube into a turret with a 3\" copper flywheel. Holds about 100 FUEL under a net over the whole robot (open around the turret). The intake stays out until the driver brings the slides in.',
   inspiredBy: modeledOn('4414', 'RIPCURRENT'),
   mechanisms: [
     { name: 'Swerve (WCP X2-based)', description: '25" x 32", chamfered rear corners, structural bumpers' },

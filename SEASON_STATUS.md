@@ -56,7 +56,7 @@
   by fixed gearbox plates; the L scoop with low/high bars hangs on a pivot, rides over the
   bumper and drops down against its face when the intake is out, so its bars push FUEL up into
   the roller. Then the hopper with physical FUEL (balls settle on the dye rotor, funnels and floor and
-  feed the kicker; intake FUEL goes in until the hopper holds 79), the dye rotor and kicker, a turret with a copper flywheel, a hood the TRENCH stops,
+  feed the kicker; intake FUEL goes in until the hopper holds 100; the slides stay out until V / L3 brings them in; net over the whole robot), the dye rotor and kicker, a turret with a copper flywheel, a hood the TRENCH stops,
   and the net. Not yet: the 1.5" bottom roller and the real kicker details.
 - Autos (20 s): Preload, Depot Run, Neutral Raid (over the BUMP), Preload + TOWER L1 (all need a
   shooter; the TOWER auto also needs a climber).

@@ -229,6 +229,69 @@ export function netTop(parent: THREE.Object3D, x0: number, x1: number, z0: numbe
   return n;
 }
 
+/**
+ * Black netting over a convex outline (robot x/z points, around `c`) at height y, with a round
+ * opening of radius `hole` at `c` (e.g. for a turret). The mesh runs in rings from the opening's
+ * edge out to the outline, so both edges are clean; it sags between them and, with `m`, domes up
+ * over FUEL heaped above it (driver 'heap'), tied down at the opening and at the outline.
+ */
+export function netAround(parent: THREE.Object3D, outline: P2[], c: P2, hole: number, y: number, sag = IN(0.8), cell = 0.05, m?: RobotModel) {
+  const NA = 72;
+  const NT = 10;
+  // Distance from c along direction (dx, dz) to the outline (convex, contains c).
+  const reach = (dx: number, dz: number) => {
+    let best = Infinity;
+    for (let i = 0; i < outline.length; i++) {
+      const [ax, az] = outline[i];
+      const [bx, bz] = outline[(i + 1) % outline.length];
+      const ex = bx - ax;
+      const ez = bz - az;
+      const den = dx * ez - dz * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((ax - c[0]) * ez - (az - c[1]) * ex) / den;
+      const s = ((ax - c[0]) * dz - (az - c[1]) * dx) / den;
+      if (t > 0 && s >= -1e-9 && s <= 1 + 1e-9) best = Math.min(best, t);
+    }
+    return best;
+  };
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  for (let a = 0; a <= NA; a++) {
+    const th = (a / NA) * Math.PI * 2;
+    const dx = Math.cos(th);
+    const dz = Math.sin(th);
+    const r1 = reach(dx, dz);
+    for (let k = 0; k <= NT; k++) {
+      const t = k / NT;
+      const r = hole + (r1 - hole) * t;
+      const x = c[0] + dx * r;
+      const z = c[1] + dz * r;
+      // Unit dome between the two tied edges; scale.y sets its height (negative = sagging).
+      pos.push(x, Math.sin(Math.PI * t) ** 0.6, z);
+      uv.push(x, z);
+    }
+  }
+  for (let a = 0; a < NA; a++)
+    for (let k = 0; k < NT; k++) {
+      const i = a * (NT + 1) + k;
+      const j = i + NT + 1;
+      idx.push(i, i + 1, j, i + 1, j + 1, j);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const n = new THREE.Mesh(geo, netMaterial(0x111214, cell, 0.92));
+  n.position.y = y;
+  n.scale.y = -sag || 1e-3;
+  n.userData.noShadow = true;
+  parent.add(n);
+  if (m) m.addDriver('heap', (top) => (n.scale.y = top > y - IN(1) ? Math.max(IN(0.5), top - y + IN(0.8)) : -sag || 1e-3));
+  return n;
+}
+
 /** Vertical net wall in the x/y plane at depth z. */
 export function netWall(parent: THREE.Object3D, x0: number, x1: number, y0: number, y1: number, z: number, cell = 0.05) {
   const geo = new THREE.PlaneGeometry(x1 - x0, y1 - y0);

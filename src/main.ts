@@ -198,6 +198,9 @@ async function boot() {
         case 'climb':
           sim.requestClimb();
           break;
+        case 'stowIntake':
+          sim.requestStow();
+          break;
         case 'cycleMode':
           sim.requestCycle();
           break;

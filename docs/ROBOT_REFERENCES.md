@@ -117,10 +117,12 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
     sector taper (0.2 rad). *Intake:* FUEL that touches the running intake is taken in and carried along its path; it joins the loose
     FUEL once it is inside the hopper and above its floor, and the heap is pushed aside as it comes, so the intake
     takes it in while the hopper has room (a ball waits a step only behind the queue or a heap ball right at its start; checked in the browser: a strip of FUEL driven through takes the
-    stored count 22 → 53 → 69 → 79, then the hopper holds at 79, "Hopper full", and takes no more). *Open:* the
+    stored count 22 → 53 → 69 → 79 when the capacity was 79; it is now 100, see below). *Open:* the
     intake's entry points are not measured against the CAD; the path runs under the front corners of the hopper
-    floor before it rises into the heap (joins happen only above the floor, so nothing jumps). The binder's 85+ is
-    not reached: 79 is the modeled capacity (owner's decision, see NEXT_STEPS.md).
+    floor before it rises into the heap (joins happen only above the floor, so nothing jumps). Capacity 100 (owner:
+    "closer to 100" with the net over the whole robot; binder: 100+ with the net heaped). Measured in a unit
+    fill: 100 FUEL settle loosely with the intake out (net dome 220 mm above the walls, assumed); brought in, the
+    shell squeezes the foam by up to 30 mm (79 FUEL already squeezed 24 mm).
   - *Dye rotor, kicker, turret, shooter (binder pages, simplified by the owner):* the rotor spins
     FUEL to the center, a kicker tube lifts it into the turret. Turret (binder "Turret."): flat
     truss arm wall to wall with a teardrop loop around the bearing, shoulder-bolt bearing stack,
@@ -128,7 +130,7 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
     (binder "Shooter."): staggered side plates, 4x X44 stacked vertically on 1:1 gears, 3" stealth
     wheels with 1/4" copper disks, 3x 1" sushi feeder wheels, hood pivoting on the flywheel axis with
     .10" steel side plates, GT2 belts to a 1" hood roller, doubled 7075 20DP sector gear and X44,
-    Limelight, cable chain. Net across the top of the extending shell.
+    Limelight, cable chain. Net across the whole robot (tied to the hopper wall tops, open around the turret ring) plus the extending shell (owner). Intake slides stay out after release; the driver brings them in with V / L3 (owner).
     *Look (owner's renders 7/8):* a dark turret ring with light bolt tabs reaching the wall top,
     a lid with the hood opening, a dark housing, a dark kicker can, a flat spoked dye rotor with a
     lighter raised rim and two passive omnis, and a thin teal beam across the middle. Capacity: physical FUEL, see the
