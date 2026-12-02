@@ -4,8 +4,8 @@ import { capturePath, rollerAt, rollerGap, touchesRoller } from '../src/robot/me
 import { Axis, aimTurret, Polyline } from '../src/robot/mech/motion';
 import { Hopper } from '../src/robot/mech/storage';
 import { rebuilt2026 } from '../src/seasons/rebuilt2026';
-import { FUEL_R } from '../src/seasons/rebuilt2026/constants';
-import type { RebuiltMech } from '../src/seasons/rebuilt2026/mechanisms';
+import { FUEL_R, TRENCH_CLEAR } from '../src/seasons/rebuilt2026/constants';
+import { RebuiltMechanisms, type RebuiltMech } from '../src/seasons/rebuilt2026/mechanisms';
 
 /*
  * Geometry checks for every REBUILT robot's mechanism spec: the intake really reaches the carpet
@@ -61,6 +61,32 @@ describe('4414 scoop: drops against the bumper and pushes FUEL into the roller',
   });
   it('is folded up above the bumper when the slide is in', () => {
     for (const b of spec.bars!(0)) expect(b.at[1] - b.r).toBeGreaterThan(def.bumperTop);
+  });
+});
+
+describe('4414 hood: raised for a shot, the robot is taller than the TRENCH arm', () => {
+  const def = rebuilt2026.robots.find((r) => r.teamNumber === '4414')!;
+  const m = def.mech as RebuiltMech;
+  const hood = m.shooter!.hood as { min: number; stow?: number };
+  const mech = new RebuiltMechanisms(m, def.frameLength / 2 + def.bumperThickness + 0.02, def.height);
+  const top = (angle: number) => {
+    mech.hood!.reset(angle);
+    return def.height + mech.extraHeight;
+  };
+  it('stowed, the robot still drives under the TRENCH', () => {
+    expect(top(hood.stow ?? hood.min)).toBeLessThan(TRENCH_CLEAR);
+  });
+  it('at the lowest shooting angle, the hood reaches into the TRENCH arm', () => {
+    console.log(`4414 hood top: stowed ${(top(hood.stow ?? hood.min) * 1000).toFixed(0)} mm, shooting ${(top(hood.min) * 1000).toFixed(0)} mm, TRENCH ${(TRENCH_CLEAR * 1000).toFixed(0)} mm`);
+    expect(top(hood.min)).toBeGreaterThan(TRENCH_CLEAR);
+  });
+  it('the robot grows smoothly as the hood rises', () => {
+    let prev = top(hood.stow ?? hood.min);
+    for (let a = hood.stow ?? hood.min; a >= hood.min; a -= 0.02) {
+      const t = top(a);
+      expect(t).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = t;
+    }
   });
 });
 

@@ -115,6 +115,10 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
     bumper. *Assumed:* rotor at the center (r 250 mm), deck 300 mm, flywheel 335 mm, turret travel
     ±200°, hood range; the real kicker (omni wheels, ramp, "dolphin fin", shrink wrap) and the 1.5"
     bottom roller are not modeled.
+    *Hood and TRENCH (owner):* the hood rotates up and out about the flywheel axis. Stowed flat its
+    top is 555 mm (under the 22.25" arm); at its lowest shooting angle it reaches 633 mm. The robot's
+    physical height follows the hood angle (`hoodTop` in `ripcurrent4414.ts`), so a robot shooting
+    with the hood up is stopped by the TRENCH arm (checked in the sim: 0.35 m short of the arm).
   - *Extending shell (binder "Intake." page):* rides on the slide: polycarbonate side panels just
     outside the racks (inside the hopper walls) with SRPP rear strips and rivet rows, a front panel
     with a top cutout, bent aluminum angles, and oversized SRPP-look impact guards with a bent front

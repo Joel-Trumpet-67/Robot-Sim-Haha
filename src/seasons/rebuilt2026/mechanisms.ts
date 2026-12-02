@@ -50,6 +50,8 @@ export interface TurretShooter {
 
 export interface ShooterBase {
   hood: HoodSpec;
+  /** Highest point of the hood (m above the carpet) at a hood angle: a raised hood makes the robot taller. */
+  hoodTop?: (angle: number) => number;
   /** Ball exit speed limit (m/s), flywheel spin-up time (s), max shooting distance (m). */
   maxSpeed: number;
   spinUp: number;
@@ -165,8 +167,14 @@ export class RebuiltMechanisms implements MechanismSystem {
     for (const c of this.hopper.items) top = Math.max(top, c.pos.y + C.FUEL_R);
     return top;
   }
+  /** Highest point of the adjustable hood right now (m above the carpet); 0 without one. */
+  get hoodTop() {
+    const sh = this.cfg.shooter;
+    return sh?.hoodTop && this.hood ? sh.hoodTop(this.hood.pos) : 0;
+  }
+  /** How far the robot grows above its stowed height: heaped FUEL, or a hood raised for a shot. */
   get extraHeight() {
-    return Math.max(0, this.heapTop + 0.01 - this.height);
+    return Math.max(0, Math.max(this.heapTop + 0.01, this.hoodTop) - this.height);
   }
   /** Deployed intake rollers push FUEL physically (and take it on contact while running). */
   readonly contacts: ContactBar[] = [];

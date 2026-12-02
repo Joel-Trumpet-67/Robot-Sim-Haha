@@ -154,6 +154,23 @@ const BOX_FLOOR = HOPPER_FLOOR + 6 + 2 * 75 + 10;
 const NET_HEAP = 160;
 // Binder: 85+ (squeezed foam); the modeled rotor + hopper + shell + net heap lattice holds 79.
 const CAPACITY = 79;
+// Hood arcs (about the flywheel axis, lip at +y when the hood is at 0) and the outline the TRENCH
+// check uses: the hood is the highest part while it shoots, so a raised hood makes the robot taller.
+const HOOD_A0 = Math.PI / 2;
+const HOOD_A1 = HOOD_A0 + 1.25;
+const HOOD_LIP: P2 = [Math.cos(HOOD_A0 + 0.04) * (HOOD_R + 8), Math.sin(HOOD_A0 + 0.04) * (HOOD_R + 8)];
+const HOOD_OUTLINE: P2[] = [
+  ...band(HOOD_R, HOOD_R + 6, HOOD_A0, HOOD_A1), // hood backing
+  ...band(HOOD_R - 4, HOOD_R + 44, HOOD_A0 - 0.14, HOOD_A1), // side plates (the highest part)
+  ...band(SECTOR_R - 22, SECTOR_R, HOOD_A0 + 0.3, HOOD_A0 + 0.98, 30), // sector gear
+  ...Array.from({ length: 8 }, (_, i): P2 => [HOOD_LIP[0] + 12.7 * Math.cos((i * Math.PI) / 4), HOOD_LIP[1] + 12.7 * Math.sin((i * Math.PI) / 4)]), // hood roller
+];
+/** Highest hood point (m above the carpet) at a launch angle: rotating (x, y) by a gives y' = x sin a + y cos a. */
+function hoodTop(angle: number) {
+  let top = -Infinity;
+  for (const [x, y] of HOOD_OUTLINE) top = Math.max(top, x * Math.sin(angle) + y * Math.cos(angle));
+  return MM(WHEEL_Y + top);
+}
 const SHOOTER: TurretShooter & ShooterBase = {
   kind: 'turret',
   turret: { x: ROTOR_C[0] / 1000, z: ROTOR_C[1] / 1000, home: Math.PI, min: -(200 * Math.PI) / 180, max: (200 * Math.PI) / 180, rate: 7 },
@@ -164,6 +181,7 @@ const SHOOTER: TurretShooter & ShooterBase = {
   columnTop: (WHEEL_Y - 85) / 1000,
   // 20DP sector-gear hood (85.3:1, 1x X44); stows flat for the TRENCH.
   hood: { min: 0.84, max: 1.36, rate: 4, stow: 1.36 },
+  hoodTop,
   maxSpeed: 12.5,
   spinUp: 0.45,
   range: 7.2,
@@ -1254,8 +1272,8 @@ function turretModel(m: RobotModel) {
   const hood = new THREE.Group();
   hood.position.set(MM(WU), MM(WHEEL_Y), 0);
   body.add(hood);
-  const A0 = Math.PI / 2;
-  const A1 = Math.PI / 2 + 1.25;
+  const A0 = HOOD_A0;
+  const A1 = HOOD_A1;
   hood.add(plate(toM(band(HOOD_R, HOOD_R + 6, A0, A1)), [], MM(W), black, 0.0006));
   for (const s of [1, -1]) {
     const sideHoles = [0.25, 0.55, 0.85].map((k) => toM(band(HOOD_R + 14, HOOD_R + 30, A0 + k - 0.11, A0 + k + 0.11).reverse()));
