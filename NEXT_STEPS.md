@@ -43,6 +43,12 @@ inside the racks (`BoxBin.keepOut`), so their capacities went down (254 65, 7769
 1690 42, 5000 32). Open: whether to give those six robots physical piles like 4414 and grow their hoppers
 back to the teams' numbers.
 
+**Next (owner, waiting on drawings):** the side panels, hoppers and shooters of 254, 7769, 1323, 2056,
+1690 and 5000 do not match the real robots (owner). Rebuild them from the owner's drawings, one
+subsystem per drawing, as 4414 was (playbook). Keep the HighTide intake and the nets as they are (owner:
+those look right). Per robot order: frame + side panels / hopper walls, then the feeder, then the
+shooter (turret or drum), then the climber where confirmed.
+
 Workflow for the next robots: `docs/REBUILD_PLAYBOOK.md`.
 
 Suggested next work (only when the owner asks):
