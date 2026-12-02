@@ -5,6 +5,7 @@ import { RobotModel } from '../../../robot/RobotModel';
 import { bumperRing, circle, M, motor, plate, zCylinder, type P2 } from '../../../robot/parts';
 import { bumpers, electronics, frame, swerveConfig, swerveModules } from '../../../robot/kit';
 import type { IntakeSpec } from '../../../robot/mech/intake';
+import type { PileSpec } from '../../../robot/mech/pile';
 import type { Alliance } from '../../types';
 import type { RebuiltMech, ShooterBase, TurretShooter } from '../mechanisms';
 import { arcBand, def2026, IN, linear, modeledOn, netTop, trussPlate } from './common';
@@ -148,7 +149,6 @@ const KICK_Y0 = HOPPER_FLOOR + 6; // kicker tube starts on the rotor disc
 const TURRET_GEAR_R = 135;
 const IDLER_R = 22;
 const BIN_HZ = 362; // FUEL stays inside the racks (368)
-const BOX_FLOOR = HOPPER_FLOOR + 6 + 2 * 75 + 10;
 // FUEL heaped under the net above the walls (binder: 100+ with the net; makes the robot too tall
 // for the TRENCH while heaped).
 const NET_HEAP = 160;
@@ -300,21 +300,54 @@ const INTAKE: IntakeSpec = {
   },
 };
 
+// Physical FUEL (owner: "actual physics inside the hopper"): loose balls settle on the hopper's own
+// surfaces instead of sitting in a lattice. The deck is the hopper floor; the dye rotor disc is 6 mm
+// above it and its fins pull FUEL toward the kicker inlet; the 3D printed stadium funnels (the big
+// one at the back, two small ones in the front corners) slope down onto the rotor; the kicker tube
+// and the turret housing are columns; the side walls are the hopper walls, the front wall is the
+// extending shell (it rides with the intake), and the net is the ceiling.
+const DEG = Math.PI / 180;
+const PILE: PileSpec = {
+  back: -MM(FRAME_HL),
+  front: MM(SHELL_X1 - 8 + SHIFT[0]),
+  frontRide: { key: 'intake0', dx: -MM(SHIFT[0]) },
+  halfW: MM(BIN_HZ),
+  deck: MM(HOPPER_FLOOR),
+  top: MM(WALL_TOP + NET_HEAP),
+  disc: { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r: MM(ROTOR_R - 8), y: MM(HOPPER_FLOOR + 6), pitch: 0.44 },
+  ramps: [
+    // Back funnel (the stadium3d shape in hopperModel): from the rotor rim up to the back wall.
+    { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r0: MM(ROTOR_R - 8), y0: MM(HOPPER_FLOOR), r1: MM(FRAME_HL - 4), y1: MM(BUMPER_TOP + 30), a0: 138 * DEG, a1: 222 * DEG },
+    // Front-corner funnels.
+    { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r0: MM(ROTOR_R - 8), y0: MM(HOPPER_FLOOR), r1: MM(ROTOR_R + 52), y1: MM(HOPPER_FLOOR + 38), a0: 38 * DEG, a1: 72 * DEG },
+    { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r0: MM(ROTOR_R - 8), y0: MM(HOPPER_FLOOR), r1: MM(ROTOR_R + 52), y1: MM(HOPPER_FLOOR + 38), a0: 288 * DEG, a1: 322 * DEG },
+  ],
+  // The hopper floor panels are sloped (binder; the angle is assumed): about 0.2 (11°) falling toward the
+  // rotor, so FUEL in the corners rolls in instead of lying on a flat deck.
+  floor: { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r0: MM(ROTOR_R - 8), slope: 0.2 },
+  columns: [
+    // Kicker tube (from the rotor up to the turret deck) and the turret housing above it.
+    { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r: MM(TUBE_R), y0: MM(HOPPER_FLOOR + 6), y1: MM(DECK_Y) },
+    { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r: MM(RING_OUT), y0: MM(DECK_Y), y1: MM(WALL_TOP) },
+  ],
+  inlet: { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r: MM(TUBE_R) },
+  // Preloaded FUEL starts low, beside the rotor's front rim, and settles onto the rotor and funnels
+  // (not onto the turret housing's top, where nothing carries it to the kicker).
+  spawn: [MM(200), MM(HOPPER_FLOOR + 200), 0],
+  pack: 0.93,
+};
+
 const mech: RebuiltMech = {
   intakes: [INTAKE],
   hopper: {
-    bins: [
-      // FUEL riding the dye rotor (around the kicker tube), the hopper above it (inside the racks),
-      // and the extending shell (defined stowed; rides out with the intake slide).
-      { kind: 'ring', x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r0: MM(TUBE_R + 8), r1: MM(ROTOR_R - 8), floor: MM(HOPPER_FLOOR + 6), top: MM(HOPPER_FLOOR + 6) + 2 * IN(2.955) + IN(0.4) },
-      { kind: 'box', x0: -MM(FRAME_HL), x1: MM(FRAME_HL), z0: -MM(BIN_HZ), z1: MM(BIN_HZ), floor0: MM(BOX_FLOOR), floor1: MM(BOX_FLOOR), top: MM(WALL_TOP + NET_HEAP) },
-      { kind: 'box', x0: MM(345 + SHIFT[0]), x1: MM(SHELL_X1 - 8 + SHIFT[0]), z0: -MM(BIN_HZ), z1: MM(BIN_HZ), floor0: MM(275 + SHIFT[1]), floor1: MM(275 + SHIFT[1]), top: MM(SHELL_TOP + SHIFT[1]), ride: { key: 'intake0', dx: -MM(SHIFT[0]), dy: -MM(SHIFT[1]) } },
-    ],
+    // Lattice bins are unused: the physical pile (PILE) is the hopper.
+    bins: [],
     feed: [MM(ROTOR_C[0]), MM(HOPPER_FLOOR + 6), MM(ROTOR_C[1])],
     // Binder: 85+ under the TRENCH, 100+ with the net heaped over the BUMP.
     capacity: CAPACITY,
     flow: 2.0,
     pack: 0.93,
+    pile: PILE,
   },
   feeder: { lanes: 1, laneSpacing: 0, bps: 14 },
   shooter: SHOOTER,

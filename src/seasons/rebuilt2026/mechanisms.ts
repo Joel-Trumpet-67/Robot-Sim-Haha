@@ -4,11 +4,19 @@ import { toRobotFrame } from '../../robot/mechanism';
 import type { RobotModel } from '../../robot/RobotModel';
 import { capturePath, rollerAt, rollerGap, touchesRoller, type IntakeSpec } from '../../robot/mech/intake';
 import { aimTurret, arcPoints, Axis, Polyline } from '../../robot/mech/motion';
+import type { PileEnv } from '../../robot/mech/pile';
 import { carried, Feeder, Hopper, type Carried, type HopperSpec, type Transit } from '../../robot/mech/storage';
 import type { Pose2d } from '../types';
 import { clamp, wrapAngle } from '../../util/math';
 import { G } from '../../util/units';
 import * as C from './constants';
+
+/** The velocity a ball leaves a path with: along its last segment, at the intake's speed (m/s). */
+function exitVelocity(path: Polyline, speed: number): THREE.Vector3 {
+  const p = path.pts;
+  const v = p[p.length - 1].clone().sub(p[Math.max(0, p.length - 2)]);
+  return v.lengthSq() < 1e-12 ? v.set(0, 0, 0) : v.normalize().multiplyScalar(speed);
+}
 import { hubCenter } from './rules';
 
 /*
@@ -115,6 +123,8 @@ export class RebuiltMechanisms implements MechanismSystem {
   private activeIntake = 0;
   private rotorAngle = 0;
   private rotorSpeed = 0;
+  /** Field velocity at the previous step (the physical pile feels the robot's acceleration). */
+  private prevV?: { x: number; y: number; omega: number };
   private feeding = false;
   private intaking = false;
   private evCd = 0;
@@ -204,7 +214,7 @@ export class RebuiltMechanisms implements MechanismSystem {
   }
   /** FUEL the robot can hold: hopper slots plus one staged ball per feeder lane. */
   get capacity() {
-    return Math.min(this.cfg.hopper.capacity, this.hopper.slots.length + this.cfg.feeder.lanes);
+    return Math.min(this.cfg.hopper.capacity, this.hopper.capacity + this.cfg.feeder.lanes);
   }
   get hoodAngle() {
     const h = this.cfg.shooter?.hood;
@@ -239,6 +249,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     this.hoodUp.reset(0);
     this.expandAxis.reset(this.cfg.expand ? 0 : 1);
     this.rotorAngle = this.rotorSpeed = 0;
+    this.prevV = undefined;
     this.climbing = false;
     this.climbLift = 0;
     this.hanging = 0;
@@ -252,9 +263,8 @@ export class RebuiltMechanisms implements MechanismSystem {
     if (this.stored >= this.capacity || this.hopper.full) return false;
     piece.carry();
     this.updateLayout();
-    const c = carried(piece, this.hopper.slotPos(this.hopper.count));
-    this.hopper.add(c);
-    return true;
+    const c = carried(piece, this.hopper.spawnPoint(this.hopper.count));
+    return this.hopper.settle(c, this.values);
   }
 
   private updateLayout() {
@@ -401,6 +411,26 @@ export class RebuiltMechanisms implements MechanismSystem {
 
   // ---- Step -------------------------------------------------------------------------------------
 
+  /** What the hopper feels this step: the robot's acceleration and turn, from the change in its field velocity. */
+  private pileEnv(dt: number, ctx: MechContext): PileEnv {
+    const v = ctx.velocity;
+    const c = Math.cos(ctx.pose.heading);
+    const s = Math.sin(ctx.pose.heading);
+    const p = this.prevV;
+    let ax = 0;
+    let az = 0;
+    let alpha = 0;
+    if (p && dt > 0) {
+      const fx = clamp((v.x - p.x) / dt, -30, 30);
+      const fy = clamp((v.y - p.y) / dt, -30, 30);
+      ax = fx * c + fy * s; // forward
+      az = fx * s - fy * c; // right (z = −left)
+      alpha = clamp((v.omega - p.omega) / dt, -60, 60);
+    }
+    this.prevV = { x: v.x, y: v.y, omega: v.omega };
+    return { values: this.values, rotorW: this.rotorSpeed, ax, az, omega: v.omega, alpha };
+  }
+
   update(dt: number, input: MechInput, ctx: MechContext): MechEvent[] {
     const ev: MechEvent[] = [];
     const cfg = this.cfg;
@@ -512,8 +542,8 @@ export class RebuiltMechanisms implements MechanismSystem {
       const spec = cfg.intakes[this.activeIntake] ?? cfg.intakes[0];
       t.s = Math.min(t.s + spec.speed * dt, t.path!.length);
       t.path!.at(t.s, t.c.pos);
-      // Into the hopper (if its slots are momentarily full, the ball waits at the entry).
-      if (t.s >= t.path!.length && this.hopper.add(t.c)) {
+      // Into the hopper (if there is no room, the ball waits at the entry).
+      if (t.s >= t.path!.length && this.hopper.enter(t.c, t.path!.pts[t.path!.pts.length - 1], this.values, exitVelocity(t.path!, spec.speed))) {
         this.transits.splice(i, 1);
         i--;
       }
@@ -576,11 +606,15 @@ export class RebuiltMechanisms implements MechanismSystem {
 
     // ---- Hopper → feeder lanes → shooter exit ----------------------------------------------
     this.updateLayout();
-    this.hopper.step(dt);
+    this.hopper.step(dt, this.pileEnv(dt, ctx));
     for (let lane = 0; lane < cfg.feeder.lanes; lane++) {
       if (!this.hopper.count) break;
-      // Feed continuously while firing; otherwise stage one ball per lane.
-      if (this.feeder.laneFree(lane) && (ready || this.feeder.inLane(lane) === 0)) this.feeder.add(this.hopper.take()!, lane);
+      // Feed continuously while firing; otherwise stage one ball per lane. (A physical pile gives
+      // up a ball only when one is at its inlet.)
+      if (this.feeder.laneFree(lane) && (ready || this.feeder.inLane(lane) === 0)) {
+        const b = this.hopper.take();
+        if (b) this.feeder.add(b, lane);
+      }
     }
     if (sh) this.feeder.step(
       dt,

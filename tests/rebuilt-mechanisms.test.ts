@@ -95,10 +95,10 @@ describe('REBUILT robots', () => {
     const m = def.mech as RebuiltMech;
     const face = def.frameLength / 2 + def.bumperThickness;
     describe(`${def.teamNumber} ${def.robotName}`, () => {
-      it('hopper lattice holds the stated capacity', () => {
+      it('hopper holds the stated capacity (lattice slots, or a physical pile)', () => {
         const h = new Hopper(m.hopper, FUEL_R);
-        expect(h.slots.length + m.feeder.lanes, `${def.teamNumber} slots + staged`).toBeGreaterThanOrEqual(m.hopper.capacity);
-        console.log(`${def.teamNumber}: ${h.slots.length} slots for capacity ${m.hopper.capacity}`);
+        expect(h.capacity + m.feeder.lanes, `${def.teamNumber} capacity + staged`).toBeGreaterThanOrEqual(m.hopper.capacity);
+        console.log(`${def.teamNumber}: ${h.capacity} ${m.hopper.pile ? 'physical' : 'lattice'} slots for capacity ${m.hopper.capacity}`);
       });
       for (const spec of m.intakes) {
         it(`intake (${spec.side > 0 ? 'front' : 'back'}, ${spec.motion.kind}) deploys over the bumper to the carpet`, () => {

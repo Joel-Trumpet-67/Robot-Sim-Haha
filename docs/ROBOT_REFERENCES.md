@@ -69,8 +69,9 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
 
 ### 1. 4414 HighTide — RIPCURRENT (Championship winner) — REBUILD IN PROGRESS
 - **Status:** being rebuilt one subsystem at a time from the team CAD (owner's request, after the
-  first model did not resemble the robot). **Built so far: drivetrain + intake only.** The hopper,
-  dye rotor, turret and shooter were removed and come back as their own steps.
+  first model did not resemble the robot). **Built so far:** drivetrain, intake, hopper with physical
+  FUEL, dye rotor and kicker, turret, shooter, hood and net. **Not yet:** the 1.5" bottom roller and the
+  real kicker (omni wheels, ramp, "dolphin fin").
 - **Sources:** the owner's side-view drawing measured from the team CAD (intake fully out, mm,
   robot frame with x toward the intake), the [interactive tech binder](https://2026.team4414.com/)
   "Intake." page, [reveal](https://www.youtube.com/watch?v=9VpVZiApRFw), [BtB](https://www.youtube.com/watch?v=XM7l9Z1HiDs), [TBA](https://www.thebluealliance.com/team/4414/2026).
@@ -100,6 +101,22 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
     sloped .033" floor panels on printed brackets, stadium funnels (back + front corners), bumper
     cones. *Assumed* (no dimensions given): wall top 555 mm (kept under the 22.25" TRENCH), rail,
     column and pocket sizes, dye rotor at the center with r 250 mm, stadium/floor slopes.
+  - *Physical FUEL in the hopper (owner: "actual physics inside the hopper"):* balls fall in where the
+    intake hands them over (keeping their speed, no jump), settle on the hopper floor, the funnels (back,
+    and two front corners; each starts at the dye rotor's rim), the sloped floor (assumed, about 11° toward
+    the rotor), the dye rotor disc (6 mm above the floor; its spin and fins drag FUEL round and pull it to
+    the center), the kicker tube and the turret housing (solid columns: a ball rests on the housing top and
+    sits under its overhang), the side walls, the front wall (rides with the extending shell) and the net
+    (ceiling). The surfaces are continuous: a funnel's outer edge and sector ends sink into the floor, so a
+    ball rolls over them and never steps up. The kicker inlet takes the ball nearest it. Robot acceleration
+    and turns slide the pile (pseudo-forces in the robot frame). Checked in unit tests: 16 preloaded FUEL
+    reach the inlet in 8 s, a ball dropped on the back funnel rolls to the rotor, a 40-ball pile does not
+    overlap visibly, and no ball moves more than 6 cm in one step while the heap sloshes. Checked in the
+    browser: the largest one-step move of carried FUEL is 30 mm (limit 70 mm). *Assumed:* fin pitch 0.44 rad,
+    ball contact at 93 % of the diameter (foam squeeze), the floor slope, the funnel edge rounding (40 mm) and
+    sector taper (0.2 rad). *Open:* a full pile holds about 59 FUEL (heap top about 0.62 m, 52 of them below
+    the 555 mm wall top) against the binder's 85+ under the TRENCH. The robot grows with its heap, so it passes
+    under the TRENCH only with about 48 FUEL or fewer (owner's decision, see NEXT_STEPS.md).
   - *Dye rotor, kicker, turret, shooter (binder pages, simplified by the owner):* the rotor spins
     FUEL to the center, a kicker tube lifts it into the turret. Turret (binder "Turret."): flat
     truss arm wall to wall with a teardrop loop around the bearing, shoulder-bolt bearing stack,
@@ -110,9 +127,9 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
     Limelight, cable chain. Net across the top of the extending shell.
     *Look (owner's renders 7/8):* a dark turret ring with light bolt tabs reaching the wall top,
     a lid with the hood opening, a dark housing, a dark kicker can, a flat spoked dye rotor with a
-    lighter raised rim and two passive omnis, and a thin teal beam across the middle. Capacity 79 (modeled lattice;
-    binder 85+). Intake modeled as compression: FUEL squeezed under the roller, then lifted over the
-    bumper. *Assumed:* rotor at the center (r 250 mm), deck 300 mm, flywheel 335 mm, turret travel
+    lighter raised rim and two passive omnis, and a thin teal beam across the middle. Capacity: physical FUEL, see the
+    hopper note below. Intake modeled as compression: FUEL squeezed under the roller, then lifted over the
+    bumper. *Assumed:* rotor at the center (r 250 mm), turret bearing deck 410 mm, flywheel 335 mm, turret travel
     ±200°, hood range; the real kicker (omni wheels, ramp, "dolphin fin", shrink wrap) and the 1.5"
     bottom roller are not modeled.
     *Hood and TRENCH (owner):* the hood rotates up and out about the flywheel axis. Stowed flat its
@@ -143,8 +160,6 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
   - *Physics:* the dropped scoop's two bars are physical colliders. FUEL coming in under the roller
     stops against them, snug under the roller. The spinning roller is not a pusher: it pulls FUEL
     under itself.
-  - *Not yet:* there is no hopper, so no FUEL is taken (the HUD says so), and the scoring autos
-    are hidden until it has a shooter.
 - **Assumed:**
   - *Slide support:* rack length behind the teeth, the pinion and guide-pin positions (chosen so
     the pinion stays in the teeth and the pin stays in the slot over the full stroke), the slot

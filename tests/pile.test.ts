@@ -1,0 +1,200 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { Pile, type PileEnv } from '../src/robot/mech/pile';
+import { carried, Hopper, type Carried } from '../src/robot/mech/storage';
+import { rebuilt2026 } from '../src/seasons/rebuilt2026';
+import { FUEL_R } from '../src/seasons/rebuilt2026/constants';
+import type { RebuiltMech } from '../src/seasons/rebuilt2026/mechanisms';
+
+/*
+ * Physical FUEL in the 4414 hopper: balls fall and settle on the real surfaces (deck, rotor disc,
+ * funnels, kicker tube, turret housing), pile without interpenetrating, are dragged to the kicker
+ * inlet by the dye rotor, and slosh when the robot accelerates.
+ */
+
+const still: PileEnv = { values: {}, rotorW: 0, ax: 0, az: 0, omega: 0, alpha: 0 };
+const ball = (x: number, y: number, z: number): Carried => carried({} as never, new THREE.Vector3(x, y, z));
+const STEP = 1 / 120;
+const run = (pile: Pile, balls: Carried[], seconds: number, env: PileEnv = still) => {
+  for (let i = 0; i < Math.round(seconds / STEP); i++) pile.step(balls, STEP, env);
+};
+
+const def = rebuilt2026.robots.find((r) => r.teamNumber === '4414')!;
+const spec = (def.mech as RebuiltMech).hopper.pile!;
+const pile = new Pile(spec, FUEL_R);
+const restOnDisc = spec.disc!.y + FUEL_R;
+
+/** Drop `n` balls in one at a time from spread-out points above the pile, letting each settle a little. */
+function fill(n: number) {
+  const balls: Carried[] = [];
+  for (let i = 0; i < n; i++) {
+    const at = new THREE.Vector3(-0.2 + 0.5 * ((i * 0.618) % 1), 0.62, -0.25 + 0.5 * ((i * 0.382) % 1));
+    const p = pile.place(at, balls, {});
+    expect(p, `room for ball ${i}`).not.toBeNull();
+    balls.push(carried({} as never, p!));
+    run(pile, balls, 0.25);
+  }
+  return balls;
+}
+
+describe('4414 physical FUEL: settling', () => {
+  it('a ball dropped onto the rotor disc comes to rest on it', () => {
+    // Dropped clear of the turret housing's side (it would be pushed out of it).
+    const b = ball(-0.2, 0.3, 0.1);
+    run(pile, [b], 2.5);
+    expect(b.pos.y).toBeCloseTo(restOnDisc, 3);
+  });
+
+  it('a ball dropped onto the back funnel rolls down it toward the rotor', () => {
+    // Off the centerline: the back wall keeps a ball's center one radius inside it (x ≥ −0.2425).
+    const a = (145 * Math.PI) / 180;
+    const b = ball(0.27 * Math.cos(a), 0.45, 0.27 * Math.sin(a));
+    run(pile, [b], 3);
+    expect(Math.hypot(b.pos.x, b.pos.z), 'rolled down the funnel to the rotor').toBeLessThan(spec.ramps[0].r0 + 0.01);
+    expect(b.pos.y, 'and not through the deck').toBeGreaterThanOrEqual(spec.deck + FUEL_R - 1e-6);
+  });
+
+  it('the rotor drags balls on its disc to the kicker inlet', () => {
+    const balls = Array.from({ length: 6 }, (_, i) => {
+      const a = (i / 6) * Math.PI * 2;
+      return ball(Math.cos(a) * 0.21, restOnDisc, Math.sin(a) * 0.21);
+    });
+    const spin: PileEnv = { ...still, rotorW: 7 };
+    run(pile, balls, 4, spin);
+    const meanR = balls.reduce((s, b) => s + Math.hypot(b.pos.x, b.pos.z), 0) / balls.length;
+    expect(meanR, 'balls pulled in against the kicker tube').toBeLessThan(0.2);
+    expect(pile.inletIndex(balls), 'a ball is at the inlet, ready for the feeder').toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('4414 physical FUEL: the pile', () => {
+  it('40 balls pack into the hopper without interpenetrating or leaving it', () => {
+    const balls = fill(40);
+    run(pile, balls, 3);
+    const min = 2 * pile.rc;
+    let worst = Infinity;
+    for (let i = 0; i < balls.length; i++) {
+      for (let j = i + 1; j < balls.length; j++) worst = Math.min(worst, balls[i].pos.distanceTo(balls[j].pos));
+    }
+    expect(worst, 'closest pair of ball centers').toBeGreaterThan(min * 0.96);
+    for (const b of balls) {
+      const p = b.pos;
+      expect(p.x).toBeGreaterThanOrEqual(spec.back);
+      expect(p.x).toBeLessThanOrEqual(spec.front + 1e-6);
+      expect(Math.abs(p.z)).toBeLessThanOrEqual(spec.halfW);
+      expect(p.y).toBeGreaterThanOrEqual(pile.floorAt(p.x, p.z) + FUEL_R - 1e-6);
+      expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
+    }
+    const top = Math.max(...balls.map((b) => b.pos.y + FUEL_R));
+    console.log(`4414 pile: 40 balls settle to ${(top * 1000).toFixed(0)} mm`);
+    expect(top).toBeLessThan(spec.top);
+  });
+
+  it('braking throws the pile forward; accelerating throws it back', () => {
+    const balls = fill(24);
+    run(pile, balls, 2);
+    const meanX = () => balls.reduce((s, b) => s + b.pos.x, 0) / balls.length;
+    const x0 = meanX();
+    run(pile, balls, 1, { ...still, ax: 4 }); // robot speeds up: FUEL is pushed back
+    const back = meanX();
+    expect(back, 'FUEL slides toward the back when the robot speeds up').toBeLessThan(x0 - 0.005);
+    run(pile, balls, 1, { ...still, ax: -4 }); // robot brakes: FUEL slides forward
+    expect(meanX(), 'and forward again when it brakes').toBeGreaterThan(back + 0.005);
+  });
+
+  it('the feeder takes only a ball that is at the inlet', () => {
+    expect(pile.inletIndex([ball(-0.25, restOnDisc, 0.2)])).toBe(-1);
+    expect(pile.inletIndex([ball(-0.25, restOnDisc, 0.2), ball(0.18, restOnDisc, 0)])).toBe(1);
+  });
+});
+
+describe('Hopper pile mode', () => {
+  const hopper = () => new Hopper({ bins: [], feed: [0, 0, 0], capacity: 79, flow: 2, pile: spec }, FUEL_R);
+
+  it('a preloaded ball settles into the hopper; take only removes a ball at the inlet', () => {
+    const h = hopper();
+    expect(h.capacity).toBe(79);
+    const c = carried({} as never, h.spawnPoint(0));
+    expect(h.settle(c, {})).toBe(true);
+    expect(h.count).toBe(1);
+    expect(h.take(), 'it is still falling, not at the inlet').toBeUndefined();
+    h.clear();
+    expect(h.count).toBe(0);
+  });
+
+  it('an intake ball keeps its place and speed; it waits at the entry while the spot is taken', () => {
+    const h = hopper();
+    const at = new THREE.Vector3(0.25, 0.3, 0);
+    const a = carried({} as never, at);
+    expect(h.enter(a, at, {}, new THREE.Vector3(-3.5, 0, 0))).toBe(true);
+    expect(a.pos.distanceTo(at), 'no jump into the hopper').toBeLessThan(1e-9);
+    expect(a.vel!.x).toBeCloseTo(-3.5);
+    const b = carried({} as never, at.clone());
+    expect(h.enter(b, at, {}), 'the spot is taken: the ball waits at the entry').toBe(false);
+  });
+
+  it('the rotor feeds preloaded FUEL to the kicker inlet', () => {
+    const h = hopper();
+    for (let i = 0; i < 16; i++) expect(h.settle(carried({} as never, h.spawnPoint(0)), {})).toBe(true);
+    let taken = 0;
+    for (let s = 0; s < 8 * 120; s++) {
+      h.step(STEP, { ...still, rotorW: 7 });
+      if (h.take()) taken++;
+    }
+    expect(taken, 'preloaded FUEL the feeder took in 8 s').toBe(16);
+  });
+
+  it('a ball can rest on the rotor disc under the turret housing (the housing starts above the disc)', () => {
+    expect(pile.fits(new THREE.Vector3(0.21, restOnDisc, 0), [], {})).toBe(true);
+  });
+});
+
+/** Largest one-step move of any ball while `balls` run for `seconds` under `env(t)` (the continuity check). */
+function largestStep(balls: Carried[], seconds: number, env: (t: number) => PileEnv) {
+  let worst = 0;
+  let t = 0;
+  for (let i = 0; i < Math.round(seconds / STEP); i++) {
+    const before = balls.map((b) => b.pos.clone());
+    pile.step(balls, STEP, env(t));
+    t += STEP;
+    balls.forEach((b, k) => (worst = Math.max(worst, b.pos.distanceTo(before[k]))));
+  }
+  return worst;
+}
+
+/** A ball just above the floor at (rr, deg) from the rotor's axis, moving radially (vr) and tangentially (vt). */
+function restAt(rr: number, deg: number, vr = 0, vt = 0) {
+  const a = (deg * Math.PI) / 180;
+  const x = spec.disc!.x + rr * Math.cos(a);
+  const z = spec.disc!.z + rr * Math.sin(a);
+  const b = ball(x, pile.floorAt(x, z) + FUEL_R + 0.005, z);
+  b.vel = new THREE.Vector3(vr * Math.cos(a) - vt * Math.sin(a), 0, vr * Math.sin(a) + vt * Math.cos(a));
+  return b;
+}
+
+describe('4414 physical FUEL: no teleporting (continuous surfaces, solid columns)', () => {
+  it('a ball rolling inward across a funnel edge or sector end does not step up it', () => {
+    // Front funnel: in from its outer edge (r 0.302 m), then along its sector end (38°). These used to step 34 mm and more.
+    expect(largestStep([restAt(0.36, 50, -0.4)], 1.2, () => still), 'funnel outer edge').toBeLessThan(0.02);
+    expect(largestStep([restAt(0.27, 30, 0, 0.3)], 1.2, () => still), 'funnel sector end').toBeLessThan(0.02);
+  });
+
+  it('a ball rising under the turret housing overhang is pushed down, not sideways (it used to snap 92 mm)', () => {
+    const b = ball(0.18, 0.31, 0);
+    b.vel = new THREE.Vector3(0, 0.4, 0);
+    expect(largestStep([b], 1.0, () => still)).toBeLessThan(0.02);
+  });
+
+  it('sloshing a heap never moves a ball more than 6 cm in one step', () => {
+    const balls = fill(40);
+    const worst = largestStep(balls, 4, (t) => ({
+      ...still,
+      rotorW: 7,
+      ax: 6 * Math.sin((2 * Math.PI * t) / 1.5),
+      az: 4 * Math.cos((2 * Math.PI * t) / 1.1),
+      omega: Math.sin(t * 2.1),
+      alpha: 2.1 * Math.cos(t * 2.1),
+    }));
+    expect(worst).toBeLessThan(0.06);
+  });
+});
