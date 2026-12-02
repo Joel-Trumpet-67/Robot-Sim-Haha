@@ -51,8 +51,8 @@ version modeled, the sources used, what is **confirmed** by a source, and what i
 (nothing is marked confirmed because it merely looks plausible). Every robot handles FUEL
 physically: a ball is taken only when it touches the deployed intake roller, rides the intake
 path into the hopper, flows to the feeder and leaves the shooter's real exit as a physics body.
-(Exception: 4414 is being rebuilt from its CAD and has only its drivetrain and intake so far. Its
-scoop pushes FUEL but takes none.)
+(Exception: 4414 is being rebuilt from its CAD and has only its drivetrain, intake and hopper walls
+so far. Its scoop pushes FUEL but takes none: no dye rotor / hopper extension yet.)
 
 Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc2026-rebuilt-dashboard/)
 (index of CAD/binders/BtB transcripts; used to find primary sources), Statbotics 2026 EPA
@@ -87,7 +87,19 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
   - *Roller and scoop:* the roller (588, 175) is 2.25" diameter. An L-shaped 1/4" scoop plate per
     side (17.5 mm wide, full-round ends, mount holes at (502, 170.1) and (514.4, 167.3)) carries a
     1/2" low bar at (620.6, 148.5) and a 1/2" high bar at (637.2, 189.7).
+  - *Hopper (binder "Bumpers." page + CAD render, owner):* the structural bumper's backing rises
+    into the hopper walls (~1" extra hopper per side) and carries the shooter. .090" bent aluminum
+    structure; side panels .125" polycarbonate reinforced with .125" SRPP; hopper panels .033"
+    polycarbonate; .060" bent C channel holds the bumper foam; mounted with 4 WCP bumper cones and
+    nuts; corner cutouts for the main breaker, RSL and radio; 3D printed "stadium" pieces funnel
+    FUEL into the dye rotor. Walls on the back and both short sides, front (intake side) open.
 - **Modeled:**
+  - *Hopper walls:* teal truss skin in the backing plane (Warren-truss bottom rail, X-braced column
+    on the back wall, riveted top rail and bent top flange), polycarbonate panels inside, SRPP
+    strips at the front ends of the side walls, access cutouts in the chamfered rear corners,
+    sloped .033" floor panels on printed brackets, stadium funnels (back + front corners), bumper
+    cones. *Assumed* (no dimensions given): wall top 555 mm (kept under the 22.25" TRENCH), rail,
+    column and pocket sizes, dye rotor at the center with r 250 mm, stadium/floor slopes.
   - *Parts:* the drawing's rack outline (teeth, strip, step, head, notch, slot, all holes), the
     scoop plate and both bars, a clear roller with printed hubs, a belt drive from the X60, and the
     structural backing plus the fabric bumper with chamfered rear corners. A side-view render

@@ -7,7 +7,6 @@ import { bumpers, electronics, frame, swerveConfig, swerveModules } from '../../
 import type { IntakeSpec } from '../../../robot/mech/intake';
 import type { Alliance } from '../../types';
 import type { RebuiltMech } from '../mechanisms';
-import { smoked } from '../../../robot/graphics';
 import { def2026, IN, linear, modeledOn } from './common';
 
 /*
@@ -807,7 +806,8 @@ function stadium3d(r0: number, y0: number, r1: number, y1: number, a0: number, a
 
 function hopperModel(m: RobotModel) {
   const R = m.root;
-  const mats: HopperMats = { skin: M.anodized(TEAL), pc: smoked(), srpp: srppMaterial(), rivet: M.anodized(0xb9bfc6) };
+  const pc = new THREE.MeshPhysicalMaterial({ color: 0x6b7078, roughness: 0.15, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }); // .125" polycarbonate
+  const mats: HopperMats = { skin: M.anodized(TEAL), pc, srpp: srppMaterial(), rivet: M.anodized(0xb9bfc6) };
   // Wall mid-planes (the backing's center line), chamfered rear corners like the frame.
   const hx = FRAME_HL + BACKING_T / 2;
   const hz = FRAME_HW + BACKING_T / 2;
