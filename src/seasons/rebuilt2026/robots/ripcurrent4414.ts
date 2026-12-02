@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LB } from '../../../util/units';
 import { RobotModel } from '../../../robot/RobotModel';
 import { bumperRing, circle, M, motor, plate, zCylinder, type P2 } from '../../../robot/parts';
@@ -6,6 +7,7 @@ import { bumpers, electronics, frame, swerveConfig, swerveModules } from '../../
 import type { IntakeSpec } from '../../../robot/mech/intake';
 import type { Alliance } from '../../types';
 import type { RebuiltMech } from '../mechanisms';
+import { smoked } from '../../../robot/graphics';
 import { def2026, IN, linear, modeledOn } from './common';
 
 /*
@@ -108,6 +110,24 @@ const SCOOP_UP = -0.0153;
 const SCOOP_DOWN = (130 * Math.PI) / 180;
 const FACE = FRAME_HL + BACKING_T + FOAM_T;
 
+// ---- Hopper: the structural bumper's backing rises into the hopper walls (binder "Bumpers.") ---
+// Measured/stated: .090" bent aluminum structure in the backing plane (1" per side, i.e. hopper
+// walls at the frame edge + backing), .125" polycarbonate side panels with .125" SRPP corner
+// strips, .033" polycarbonate hopper panels, corner cutouts for the breaker/RSL/radio, 4 WCP bumper
+// cones, 3D printed "stadium" funnels into the dye rotor. Front (intake side) open.
+// Assumed (read off the render, no dimensions): wall top (kept trench-legal), rail/column sizes,
+// truss pocket layout, rotor center/radius, stadium and floor-panel slopes.
+const WALL_TOP = 555;
+const RAIL_B = 216; // top of the bottom truss rail
+const RAIL_T = 528; // bottom of the top rail
+const POST = 20;
+const SKIN = 2.29; // .090"
+const PC_T = 3.18; // .125"
+const SRPP_W = 62;
+const HOPPER_FLOOR = 100;
+const ROTOR_C: P2 = [0, 0]; // dye rotor center (x, z): next subsystem
+const ROTOR_R = 250;
+
 const rotAbout = (p: P2, c: P2, a: number): P2 => {
   const dx = p[0] - c[0];
   const dy = p[1] - c[1];
@@ -208,8 +228,15 @@ const INTAKE: IntakeSpec = {
 
 const mech: RebuiltMech = {
   intakes: [INTAKE],
-  // No hopper, feeder or shooter yet: the robot is being rebuilt one subsystem at a time.
-  hopper: { bins: [], feed: [0, 0.1, 0], capacity: 0, flow: 1 },
+  // Hopper walls are built (structural bumper, binder "Bumpers." page); the open front is closed by
+  // the extending section and FUEL leaves through the dye rotor, neither of which is rebuilt yet,
+  // so the hopper takes no FUEL (capacity 0). Its volume is defined once here for when they are.
+  hopper: {
+    bins: [{ kind: 'box', x0: -MM(FRAME_HL), x1: MM(FRAME_HL), z0: -MM(FRAME_HW), z1: MM(FRAME_HW), floor0: MM(HOPPER_FLOOR), floor1: MM(HOPPER_FLOOR), top: MM(WALL_TOP) }],
+    feed: [MM(ROTOR_C[0]), MM(HOPPER_FLOOR), MM(ROTOR_C[1])],
+    capacity: 0,
+    flow: 1,
+  },
   feeder: { lanes: 0, laneSpacing: 0, bps: 0 },
   climb: 0,
   climbTime: 1,
@@ -583,13 +610,268 @@ function intakeModel(m: RobotModel) {
   pose(0);
 }
 
+// ---------------------------------------------------------------------------------------------
+// Hopper: structural bumper walls (mm; wall-local u along the wall, y up, +z outward)
+
+/** Shrink a triangle about its incenter by d (mm) and return it clockwise (a pocket). */
+function pocket(a: P2, b: P2, c: P2, d: number): P2[] {
+  const la = Math.hypot(b[0] - c[0], b[1] - c[1]);
+  const lb = Math.hypot(a[0] - c[0], a[1] - c[1]);
+  const lc = Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const per = la + lb + lc;
+  const I: P2 = [(la * a[0] + lb * b[0] + lc * c[0]) / per, (la * a[1] + lb * b[1] + lc * c[1]) / per];
+  const area2 = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+  const r = Math.abs(area2) / per;
+  const k = Math.max(0.05, (r - d) / r);
+  const pts = [a, b, c].map(([x, y]): P2 => [I[0] + (x - I[0]) * k, I[1] + (y - I[1]) * k]);
+  return toM(area2 > 0 ? pts.reverse() : pts);
+}
+
+/** Warren truss pockets across [a, b] between heights y0..y1. */
+function warren(a: number, b: number, y0: number, y1: number, web: number): P2[][] {
+  const n = Math.max(1, Math.round((b - a) / 56));
+  const p = (b - a) / n;
+  const out: P2[][] = [];
+  for (let i = 0; i < n; i++) {
+    const x = a + i * p;
+    out.push(pocket([x, y0], [x + p, y0], [x + p / 2, y1], web / 2));
+    if (i < n - 1) out.push(pocket([x + p / 2, y1], [x + p, y0], [x + 1.5 * p, y1], web / 2));
+  }
+  out.push(pocket([a, y1], [a, y0], [a + p / 2, y1], web / 2), pocket([b, y1], [b - p / 2, y1], [b, y0], web / 2));
+  return out;
+}
+
+/** X-braced column (four triangle pockets per cell) centered on u, width w. */
+function xColumn(u: number, w: number, y0: number, y1: number, web: number): P2[][] {
+  const n = Math.max(1, Math.round((y1 - y0) / w));
+  const h = (y1 - y0) / n;
+  const out: P2[][] = [];
+  const x0 = u - w / 2;
+  const x1 = u + w / 2;
+  for (let i = 0; i < n; i++) {
+    const b = y0 + i * h;
+    const t = b + h;
+    const C: P2 = [u, (b + t) / 2];
+    out.push(pocket([x0, b], [x1, b], C, web / 2), pocket([x1, b], [x1, t], C, web / 2), pocket([x1, t], [x0, t], C, web / 2), pocket([x0, t], [x0, b], C, web / 2));
+  }
+  return out;
+}
+
+let srppTex: THREE.CanvasTexture | null = null;
+/** SRPP sheet: dark woven-look stripes (canvas texture; plain material outside a browser). */
+function srppMaterial(): THREE.Material {
+  if (!srppTex && typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#3a3d42';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.strokeStyle = '#232528';
+    ctx.lineWidth = 5;
+    for (let i = -64; i <= 128; i += 16) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 64, 64);
+      ctx.stroke();
+    }
+    srppTex = new THREE.CanvasTexture(c);
+    srppTex.wrapS = srppTex.wrapT = THREE.RepeatWrapping;
+    srppTex.repeat.set(1 / 0.03, 1 / 0.03);
+    srppTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  return new THREE.MeshStandardMaterial({ color: 0xffffff, map: srppTex, roughness: 0.55, metalness: 0.1 });
+}
+
+interface WallSpec {
+  len: number;
+  /** X-braced truss columns (u of their centers). */
+  cols?: number[];
+  /** SRPP corner strip at the start (0) or end (1) of the wall. */
+  srpp?: 0 | 1;
+  /** Corner cutout for the main breaker / RSL / radio (chamfer walls). */
+  access?: boolean;
+}
+
+interface HopperMats {
+  skin: THREE.Material;
+  pc: THREE.Material;
+  srpp: THREE.Material;
+  rivet: THREE.Material;
+}
+
+/** One wall: bent .090" truss skin outside, polycarbonate panel inside, rivets, SRPP corner strip. */
+function wall(spec: WallSpec, mats: HopperMats): THREE.Group {
+  const g = new THREE.Group();
+  const { len } = spec;
+  const y0 = BUMPER_TOP;
+  const zOut = BACKING_T / 2 - SKIN / 2;
+  const zIn = -BACKING_T / 2 + PC_T / 2;
+  const holes: P2[][] = [];
+  const rivets: P2[] = [];
+  const srA = spec.srpp === 0 ? SRPP_W : POST;
+  const srB = spec.srpp === 1 ? len - SRPP_W : len - POST;
+  let panelY0 = y0 + 4;
+  if (spec.access) {
+    // The corner is cut open low down for the breaker, RSL and radio; panel above the cut.
+    const cut = 345;
+    holes.push(toM(rounded([[srA, y0 + 14, 10], [srA, cut, 10], [srB, cut, 10], [srB, y0 + 14, 10]])));
+    holes.push(toM(rounded([[srA, cut + 22, 8], [srA, RAIL_T, 8], [srB, RAIL_T, 8], [srB, cut + 22, 8]])));
+    panelY0 = cut + 10;
+    for (let u = srA / 2 + 4; u < len; u += Math.max(30, (len - srA) / 4)) rivets.push([u, cut + 11]);
+  } else {
+    // Windows between the columns, a Warren-truss rail under them.
+    const COL_W = 74;
+    const edges = [srA, ...(spec.cols ?? []).flatMap((c) => [c - COL_W / 2, c + COL_W / 2]), srB];
+    for (let i = 0; i < edges.length; i += 2) {
+      const a = edges[i];
+      const b = edges[i + 1];
+      holes.push(toM(rounded([[a, RAIL_B, 8], [a, RAIL_T, 8], [b, RAIL_T, 8], [b, RAIL_B, 8]])));
+      holes.push(...warren(a, b, y0 + 7, RAIL_B - 7, 7));
+    }
+    for (const c of spec.cols ?? []) {
+      holes.push(...xColumn(c, COL_W - 10, RAIL_B + 6, RAIL_T - 6, 6));
+      for (let y = RAIL_B + 14; y < RAIL_T; y += 38) rivets.push([c - COL_W / 2 + 6, y], [c + COL_W / 2 - 6, y]);
+    }
+  }
+  const skin = plate(toM(rounded([[0, y0, 0], [len, y0, 0], [len, WALL_TOP, 4], [0, WALL_TOP, 4]])), holes, MM(SKIN), mats.skin, 0.0004);
+  skin.position.z = MM(zOut);
+  g.add(skin);
+  // Top flange bent inward across the backing, and its rivet row.
+  const fl = new THREE.Mesh(new THREE.BoxGeometry(MM(len), MM(SKIN), MM(BACKING_T)), mats.skin);
+  fl.position.set(MM(len / 2), MM(WALL_TOP - SKIN / 2), 0);
+  g.add(fl);
+  const n = Math.max(2, Math.round(len / 34));
+  for (let i = 0; i <= n; i++) rivets.push([8 + ((len - 16) * i) / n, WALL_TOP - 13]);
+  // Polycarbonate side panel on the inside face (behind the windows).
+  const pnl = plate(toM([[3, panelY0], [len - 3, panelY0], [len - 3, WALL_TOP - SKIN - 1], [3, WALL_TOP - SKIN - 1]]), [], MM(PC_T), mats.pc, 0);
+  pnl.position.z = MM(zIn);
+  g.add(pnl);
+  // SRPP corner strip riveted over the skin, with rivet columns down both edges.
+  if (spec.srpp !== undefined) {
+    const u0 = spec.srpp === 0 ? 0 : len - SRPP_W;
+    const sp = plate(toM(rounded([[u0, y0, 0], [u0 + SRPP_W, y0, 0], [u0 + SRPP_W, WALL_TOP, 4], [u0, WALL_TOP, 4]])), [], MM(PC_T), mats.srpp, 0.0004);
+    sp.position.z = MM(BACKING_T / 2 + PC_T / 2);
+    g.add(sp);
+    for (let y = y0 + 12; y < WALL_TOP - 8; y += 30) rivets.push([u0 + 8, y], [u0 + SRPP_W - 8, y]);
+  }
+  // Rivets on the outside face (one merged mesh per wall).
+  const zr = spec.srpp !== undefined ? BACKING_T / 2 + PC_T : BACKING_T / 2;
+  const geos = rivets.map(([u, y]) => {
+    const r = new THREE.CylinderGeometry(MM(2.4), MM(2.4), MM(1.6), 8);
+    r.rotateX(Math.PI / 2);
+    r.translate(MM(u), MM(y), MM(zr + 0.4));
+    return r;
+  });
+  if (geos.length) g.add(new THREE.Mesh(mergeGeometries(geos), mats.rivet));
+  return g;
+}
+
+/** Place a wall on the segment p→q (x, z in mm) with +z (outside) along the outward normal n. */
+function placeWall(parent: THREE.Object3D, p: P2, q: P2, n: P2, spec: Omit<WallSpec, 'len'>, mats: HopperMats) {
+  const d: P2 = [n[1], -n[0]];
+  let [a, b] = [p, q];
+  let s = spec;
+  if ((b[0] - a[0]) * d[0] + (b[1] - a[1]) * d[1] < 0) {
+    [a, b] = [b, a];
+    // Mirror the start/end features to keep them on the same corner.
+    s = { ...spec, srpp: spec.srpp === undefined ? undefined : spec.srpp === 0 ? 1 : 0 };
+  }
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const w = wall({ ...s, len, cols: s.cols?.map((c) => (c < 0 ? len + c : c)) }, mats);
+  w.position.set(MM(a[0]), 0, MM(a[1]));
+  w.rotation.y = Math.atan2(n[0], n[1]);
+  parent.add(w);
+}
+
+/** Faceted funnel ring sector (stadium): slopes from (r0, y0) up to (r1, y1) over angles a0..a1 (x/z plane). */
+function stadium3d(r0: number, y0: number, r1: number, y1: number, a0: number, a1: number, n: number, mat: THREE.Material): THREE.Mesh {
+  const pos: number[] = [];
+  const at = (r: number, a: number, y: number) => [MM(ROTOR_C[0] + Math.cos(a) * r), MM(y), MM(ROTOR_C[1] + Math.sin(a) * r)];
+  for (let i = 0; i < n; i++) {
+    const a = a0 + ((a1 - a0) * i) / n;
+    const b = a0 + ((a1 - a0) * (i + 1)) / n;
+    const A = at(r0, a, y0);
+    const B = at(r0, b, y0);
+    const C = at(r1, b, y1);
+    const D = at(r1, a, y1);
+    const Cf = at(r1, b, HOPPER_FLOOR - 8);
+    const Df = at(r1, a, HOPPER_FLOOR - 8);
+    pos.push(...A, ...B, ...C, ...A, ...C, ...D); // sloped face
+    pos.push(...D, ...C, ...Cf, ...D, ...Cf, ...Df); // back riser
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, mat);
+}
+
+function hopperModel(m: RobotModel) {
+  const R = m.root;
+  const mats: HopperMats = { skin: M.anodized(TEAL), pc: smoked(), srpp: srppMaterial(), rivet: M.anodized(0xb9bfc6) };
+  // Wall mid-planes (the backing's center line), chamfered rear corners like the frame.
+  const hx = FRAME_HL + BACKING_T / 2;
+  const hz = FRAME_HW + BACKING_T / 2;
+  const c = (CHAMFER * 1000) + (BACKING_T / 2) * (2 - Math.SQRT2);
+  const s2 = Math.SQRT1_2;
+  placeWall(R, [hx, hz], [-hx + c, hz], [0, 1], { srpp: 0 }, mats); // right side, SRPP at the front
+  placeWall(R, [hx, -hz], [-hx + c, -hz], [0, -1], { srpp: 0 }, mats); // left side
+  placeWall(R, [-hx, -hz + c], [-hx, hz - c], [-1, 0], { cols: [112] }, mats); // back, truss column
+  placeWall(R, [-hx + c, hz], [-hx, hz - c], [-s2, s2], { access: true }, mats);
+  placeWall(R, [-hx + c, -hz], [-hx, -hz + c], [-s2, -s2], { access: true }, mats);
+
+  // .033" polycarbonate hopper panels sloping down from each side wall toward the dye rotor,
+  // held on 3D printed brackets.
+  const thin = new THREE.MeshPhysicalMaterial({ color: 0xdfe8ef, roughness: 0.12, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false });
+  const printed = M.plastic(0x2a2c30, 0.6);
+  const zIn = ROTOR_C[1] + ROTOR_R + 8;
+  const slopeW = Math.hypot(FRAME_HW - zIn, BUMPER_TOP - 6 - HOPPER_FLOOR);
+  const slopeA = Math.atan2(BUMPER_TOP - 6 - HOPPER_FLOOR, FRAME_HW - zIn);
+  for (const s of [1, -1]) {
+    const pnl = new THREE.Mesh(new THREE.BoxGeometry(MM(2 * FRAME_HL - 150), MM(0.84), MM(slopeW)), thin);
+    pnl.position.set(MM(40), MM((BUMPER_TOP - 6 + HOPPER_FLOOR) / 2), s * MM((FRAME_HW + zIn) / 2));
+    pnl.rotation.x = -s * slopeA;
+    R.add(pnl);
+    for (const x of [-170, 60, 250]) {
+      const br = plate(toM(rounded([[FRAME_HW, HOPPER_FLOOR - 10, 3], [FRAME_HW, BUMPER_TOP - 8, 3], [zIn + 30, HOPPER_FLOOR - 10, 3]])), [], MM(8), printed, 0.0008);
+      br.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2;
+      br.position.x = MM(x);
+      R.add(br);
+    }
+  }
+  // 3D printed "stadium" funnels around the rotor: the big one against the back wall, small ones
+  // in the front corners.
+  const stad = new THREE.MeshStandardMaterial({ color: 0x45484e, roughness: 0.6, side: THREE.DoubleSide });
+  const deg = Math.PI / 180;
+  R.add(stadium3d(ROTOR_R + 4, HOPPER_FLOOR, FRAME_HL - 4, BUMPER_TOP + 30, 138 * deg, 222 * deg, 9, stad));
+  for (const s of [1, -1]) R.add(stadium3d(ROTOR_R + 4, HOPPER_FLOOR, ROTOR_R + 52, HOPPER_FLOOR + 38, s * 38 * deg, s * 72 * deg, 4, stad));
+
+  // Bumper mounting: 4 WCP bumper cones with nuts on tabs off the backing.
+  const black = M.plastic(0x111214, 0.5);
+  for (const [x, z] of [
+    [FRAME_HL - 36, FRAME_HW - 22],
+    [FRAME_HL - 36, -FRAME_HW + 22],
+    [-FRAME_HL + 110, FRAME_HW - 22],
+    [-FRAME_HL + 110, -FRAME_HW + 22],
+  ] as P2[]) {
+    const tab = new THREE.Mesh(new THREE.BoxGeometry(MM(34), MM(SKIN), MM(38)), mats.skin);
+    tab.position.set(MM(x), MM(BUMPER_TOP - 2), MM(z + Math.sign(z) * 8));
+    R.add(tab);
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(MM(5), MM(11), MM(15), 14), black);
+    cone.position.set(MM(x), MM(BUMPER_TOP + 7.5), MM(z));
+    R.add(cone);
+    const nut = new THREE.Mesh(new THREE.CylinderGeometry(MM(8), MM(8), MM(6), 6), black);
+    nut.position.set(MM(x), MM(BUMPER_TOP + 17), MM(z));
+    R.add(nut);
+  }
+}
+
 function buildModel(alliance: Alliance): RobotModel {
   const m = new RobotModel();
   const R = m.root;
   const deck = frame(m, { length: L, width: W, color: 0x1a1c20, cross: [-IN(2.2)], pan: 0x111214, chamferRear: CHAMFER });
   // Structural bumper: 1" backing all round, then the fabric bumper out to the face.
   const backing = bumperRing(L + 2 * MM(BACKING_T), W + 2 * MM(BACKING_T), MM(BACKING_T), MM(BUMPER_TOP - BUMPER_BOTTOM), MM(BUMPER_BOTTOM), 0x1b1d21, CHAMFER + MM(BACKING_T) * (2 - Math.SQRT2));
-  backing.material = M.anodized(0x1b1d21);
+  backing.material = M.anodized(TEAL); // .090" bent aluminum structure
   R.add(backing);
   bumpers(m, {
     length: L + 2 * MM(BACKING_T),
@@ -604,6 +886,7 @@ function buildModel(alliance: Alliance): RobotModel {
   swerveModules(m, drivetrain.modules, { style: 'x2', wheelR: drivetrain.wheelRadius, hub: TEAL, housing: 0x1e2228 });
   electronics(m, { deck, battery: [-MM(190), 0, Math.PI / 2], pdh: [MM(60), -MM(190)], rio: [MM(60), MM(190)], radio: [MM(150), 0], wire: TEAL });
   intakeModel(m);
+  hopperModel(m);
   m.setAlliance(alliance);
   m.finalize();
   return m;
@@ -615,15 +898,16 @@ export const ripcurrent4414 = def2026({
   teamName: 'HighTide',
   robotName: 'RIPCURRENT',
   location: 'Ventura, CA',
-  archetype: 'Rebuild in progress: drivetrain + intake',
+  archetype: 'Rebuild in progress: drivetrain + intake + hopper walls',
   summary:
-    'Being rebuilt from the team CAD one subsystem at a time: so far the swerve drivetrain and the rack-and-pinion scoop intake. Doubled polycarbonate racks slide the intake out 306 mm along a 5° path; the L-shaped scoop rides over the bumper, then drops down against it so its bars push FUEL up into the roller. No hopper or shooter yet.',
+    'Being rebuilt from the team CAD one subsystem at a time: so far the swerve drivetrain and the rack-and-pinion scoop intake. Doubled polycarbonate racks slide the intake out 306 mm along a 5° path; the L-shaped scoop rides over the bumper, then drops down against it so its bars push FUEL up into the roller. The structural bumper rises into the hopper walls (teal truss skin, polycarbonate panels, SRPP corners, stadium funnels toward the dye rotor). No dye rotor or shooter yet, so it holds no FUEL.',
   inspiredBy: modeledOn('4414', 'RIPCURRENT'),
   mechanisms: [
     { name: 'Swerve (WCP X2-based)', description: '25" x 32", chamfered rear corners, structural bumpers' },
     { name: 'Rack-and-pinion intake', description: 'Doubled 1/4" polycarbonate 10DP racks, 1x Kraken X44 per side' },
     { name: 'Scoop', description: 'L plates with low and high bars; pivots and drops against the bumper to push FUEL into the roller' },
     { name: 'Roller', description: 'Clear polycarbonate roller, 2x Kraken X60' },
+    { name: 'Structural bumper hopper', description: '.090" bent aluminum walls on the bumper backing, polycarbonate + SRPP panels, stadium funnels' },
   ],
   ratings: { speed: 9, scoring: 1, auto: 1, endgame: 1, defense: 6 },
   drivetrain,
@@ -632,7 +916,7 @@ export const ripcurrent4414 = def2026({
   bumperThickness: MM(BACKING_T + FOAM_T),
   bumperBottom: MM(BUMPER_BOTTOM),
   bumperTop: MM(BUMPER_TOP),
-  height: MM(325),
+  height: MM(WALL_TOP),
   mass: 125 * LB + 15 * LB,
   colors: COLORS,
   buildModel,
