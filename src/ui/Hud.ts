@@ -162,7 +162,9 @@ export class Hud {
       const held = $(r, '.rp-held');
       if (s.mech.capacity) {
         const n = s.mech.held.length;
-        held.innerHTML = `<span class="cap"><i style="width:${Math.min(100, (n / s.mech.capacity) * 100)}%;background:${s.mech.held[0]?.color ?? '#ffd400'}"></i></span><b>${n}/${s.mech.capacity}</b>${s.mech.mode ? `<em>${esc(s.mech.mode)}</em>` : ''}`;
+        // A physical hopper has no set capacity: just the count.
+        const finite = Number.isFinite(s.mech.capacity);
+        held.innerHTML = `${finite ? `<span class="cap"><i style="width:${Math.min(100, (n / s.mech.capacity!) * 100)}%;background:${s.mech.held[0]?.color ?? '#ffd400'}"></i></span>` : ''}<b>${finite ? `${n}/${s.mech.capacity}` : `${n} FUEL`}</b>${s.mech.mode ? `<em>${esc(s.mech.mode)}</em>` : ''}`;
       } else {
         held.innerHTML =
           (s.mech.held.length ? s.mech.held.map((h) => `<span class="chip" style="--pc:${h.color}"><i></i>${esc(h.label)}</span>`).join('') : '<span class="chip empty"><i></i>EMPTY</span>') +

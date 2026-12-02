@@ -137,10 +137,13 @@ export class Robot {
     list.forEach((c, i) => {
       let col = this.bars[i];
       const at = this.barLocal[i];
-      if (col && at && Math.abs(at.x - c.x) + Math.abs(at.y - c.y) + Math.abs(at.z - c.z) > 0.002) {
+      // Moved, or switched off: removed (a disabled collider can keep stale contact pairs and still push pieces).
+      if (col && at && (!c.on || Math.abs(at.x - c.x) + Math.abs(at.y - c.y) + Math.abs(at.z - c.z) > 0.002)) {
         this.world.removeCollider(col, false);
         col = undefined as unknown as RAPIER.Collider;
+        this.bars[i] = col;
       }
+      if (!col && !c.on) return;
       if (!col) {
         col = this.world.createCollider(
           RAPIER.ColliderDesc.capsule(c.halfLength, c.r)

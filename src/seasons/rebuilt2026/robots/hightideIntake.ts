@@ -341,6 +341,7 @@ export function hightideIntake(fit: HightideFit): HightideIntake {
       const fall = scoopFall(u);
       return [LOW_BAR, HIGH_BAR].map((b) => ({ at: at(scoopPt(b, fall, u)), r: MM(BAR_R) }));
     },
+    front: MM(HEAD_X1 - ROLLER[0]),
   };
 
   // ---- Outlines (drawing frame, mm) ----------------------------------------------------------

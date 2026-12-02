@@ -91,10 +91,10 @@ const BIN_HZ = 362; // FUEL stays inside the racks (368)
 // FUEL heaped under the net above the walls (binder: 100+ with the net; makes the robot too tall
 // for the TRENCH while heaped). Assumed dome height.
 const NET_HEAP = 55;
-// Binder: 85+ under the TRENCH, 100+ with the net heaped. Owner: about 100 with the net over the whole
-// robot. Deployed, 100 FUEL settle loosely under the net; stowed, the shell squeezes the foam (as the
-// real robot does).
-const CAPACITY = 100;
+// No set capacity (owner): the physical pile takes FUEL until it is jammed (about 115-125 with the intake
+// out and the net heaped; binder: 85+ under the TRENCH, 100+ with the net heaped). Brought in, the shell
+// squeezes the foam until it can go no further, and stops there.
+const CAPACITY = Infinity;
 // Hood arcs (about the flywheel axis, lip at +y when the hood is at 0) and the outline the TRENCH
 // check uses: the hood is the highest part while it shoots, so a raised hood makes the robot taller.
 const HOOD_A0 = Math.PI / 2;

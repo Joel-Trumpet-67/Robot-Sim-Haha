@@ -143,8 +143,8 @@ const SHOOTER: DrumShooter & ShooterBase = {
   range: 6.2,
 };
 const SHOOTER_TOP = PANEL_TOP;
-/** Hopper capacity: what the physical pile holds with the intake stowed (24 loose + 4 staged; 36 fit with it out, but stowing would crush them). Team: 70+; this layout has a high floor and no net. */
-const CAPACITY = 28;
+/** No set capacity (owner): the physical pile takes FUEL until it is jammed (about 50-55 with the intake out; team: 70+). */
+const CAPACITY = Infinity;
 /** Shooter plates' hopper-side edge (robot x): just ahead of the ramp rollers. */
 const PLATE_FRONT = DRUM_X + IN(4.1);
 /** Floor: from just ahead of the ramp's foot roller forward. */

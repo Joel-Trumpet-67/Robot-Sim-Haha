@@ -102,7 +102,8 @@ export class Hopper {
   ) {
     if (spec.pile) {
       this.pile = new Pile(spec.pile, r);
-      this.capacity = spec.capacity;
+      // A physical pile holds what fits: no set number (spec.capacity is ignored).
+      this.capacity = Infinity;
       this.cur = [];
       return;
     }

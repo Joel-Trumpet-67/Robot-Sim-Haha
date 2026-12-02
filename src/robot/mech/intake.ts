@@ -72,6 +72,8 @@ export interface IntakeSpec {
    * colliders (u = 1) and the tests. Default: the deployed main roller at ball height.
    */
   bars?: (u: number) => IntakeBar[];
+  /** How far the intake's front edge (its side plates) reaches ahead of the roller axis (m): FUEL the roller is not taking is held ahead of it. */
+  front?: number;
 }
 
 export interface IntakeBar {

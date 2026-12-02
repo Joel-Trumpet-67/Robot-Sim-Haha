@@ -17,7 +17,7 @@ drives under).
 FUEL in its hopper is physical (`src/robot/mech/pile.ts`, opted into with `HopperSpec.pile`): balls fall,
 settle, roll down the funnels and sloped floor onto the dye rotor, are carried round by its spin and
 fins to the kicker inlet, and slosh when the robot accelerates or turns. FUEL that touches the running
-intake is taken in and goes into the hopper until it holds 100 (owner). The net covers the whole robot except
+intake is taken in and goes into the hopper until the heap is physically jammed (owner: no set number; about 115-125). The net covers the whole robot except
 the turret, and the intake slides stay out until the driver brings them in (V / controller L3). Other robots still use the
 lattice (`HopperSpec.bins`) until they are rebuilt.
 
@@ -29,7 +29,7 @@ and the intake's entry points (open decision 1).
 1. Intake mouth and capacity. The intake's entry points (`INTAKE.entry` in `src/seasons/rebuilt2026/robots/ripcurrent4414.ts`)
    are not measured against the CAD. The path runs under the hopper's front corners (the floor is 100 mm and rises
    toward the side walls) before it rises into the heap, so a ball joins the heap only once it is above the floor.
-   The hopper holds 100 FUEL (owner); stowed, a full hopper squeezes the foam. Choose: measure the
+   The hopper holds what physically fits (owner); brought in, the intake stops against a full heap. Choose: measure the
    mouth on the CAD and move the entry points (and the floor, if the CAD shows it), or accept this geometry and
    state it on the robot's card.
 2. Not modeled: the 1.5" bottom roller and the real kicker (omni wheels, ramp, "dolphin fin").
@@ -52,9 +52,9 @@ simulated again (owner: to test the shooter). Its hopper is now physical loose F
 same physics as 4414; owner: "the physics is wrong") on a roller-floor conveyor (`PileSpec.conveyor`)
 with a roof slab under the hood (`roofs`), a 4-wide line inlet at the ramp foot (`inlet.halfW`, each
 lane takes the ball nearest it), the stowed roller as a ledge and its motors solid (`ledges`, `blocks`,
-`hightideBlocks`). Capacity 28 (more crushes FUEL when the intake stows; team: 70+). 4414: FUEL rests
+`hightideBlocks`). No set capacity on pile hoppers (owner): FUEL joins only where the heap can make room; full, the intake rolls its queue back out and a stay-out intake stops against the heap (254 about 50-55, team 70+). Loose FUEL can no longer sit under a stopped/full roller (a stop at the head front). 4414: FUEL rests
 on the bumper top and the intake roller instead of inside them (owner). Preloads settle as they drop in.
-Waiting on the owner (open: 254's real capacity needs a taller hopper or a net, the owner's call).
+Waiting on the owner.
 
 **Next (owner, waiting on drawings):** the side panels, hoppers and shooters of 7769, 1323, 2056,
 1690 and 5000 do not match the real robots (owner). Rebuild them from the owner's drawings, one

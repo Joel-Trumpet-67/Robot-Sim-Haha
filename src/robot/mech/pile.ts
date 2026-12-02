@@ -383,14 +383,29 @@ export class Pile {
     return true;
   }
 
+  /** How hard the heap is squeezed: the deepest overlap of two balls (m, by their true diameter; 0 when none). */
+  squeeze(balls: readonly Carried[]) {
+    const d0 = 2 * this.r;
+    let worst = 0;
+    for (let i = 0; i < balls.length; i++) {
+      const a = balls[i].pos;
+      for (let j = i + 1; j < balls.length; j++) {
+        const b = balls[j].pos;
+        if (Math.abs(a.x - b.x) > d0 || Math.abs(a.y - b.y) > d0 || Math.abs(a.z - b.z) > d0) continue;
+        worst = Math.max(worst, d0 - a.distanceTo(b));
+      }
+    }
+    return worst;
+  }
+
   /** Whether a ball can sit with its center at `at` right now (no search, no move). */
   fits(at: THREE.Vector3, balls: Carried[], values: Record<string, number>) {
     return this.free(at, balls, this.frontX(values));
   }
 
   /**
-   * A free spot for a new ball near `at`: the nearest at `at`'s height, else higher up; null when there
-   * is no room. A ball spills in a little off `at` (a deterministic offset per ball): one that lands
+   * A free spot for a new ball near `at`: the nearest at `at`'s height, else higher up, else lower down;
+   * null when there is no room. A ball spills in a little off `at` (a deterministic offset per ball): one that lands
    * dead-centre on the last ball stacks into a tower, one that lands off-centre rolls off the heap.
    */
   place(at: THREE.Vector3, balls: Carried[], values: Record<string, number>): THREE.Vector3 | null {
@@ -405,6 +420,13 @@ export class Pile {
     const oz = spill * Math.sin(ang);
     const p = new THREE.Vector3();
     for (let y = at.y; y <= top + 1e-9; y += vs) {
+      for (const [i, j] of SPOTS) {
+        p.set(at.x + ox + i * hs, y, at.z + oz + j * hs);
+        if (this.free(p, balls, front)) return p.clone();
+      }
+    }
+    // Nothing free at or above `at` (e.g. under a housing at the top): the ball drops into a lower gap.
+    for (let y = Math.min(at.y, top) - vs; y >= this.spec.deck + this.r - 1e-9; y -= vs) {
       for (const [i, j] of SPOTS) {
         p.set(at.x + ox + i * hs, y, at.z + oz + j * hs);
         if (this.free(p, balls, front)) return p.clone();
@@ -691,6 +713,13 @@ export class Pile {
           v.z -= j * nz;
         }
       }
+      // The walls last: a surface or column push can have a sideways part (a funnel's rounded outer edge), and
+      // under a squeezed heap it must not carry a ball through a wall.
+      const lo = s.back + r;
+      if (p.x < lo) p.x = lo;
+      if (p.x > xhi) p.x = xhi;
+      if (p.z > zw) p.z = zw;
+      else if (p.z < -zw) p.z = -zw;
     }
   }
 }

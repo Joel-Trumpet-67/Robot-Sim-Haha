@@ -116,7 +116,7 @@ describe('Hopper pile mode', () => {
 
   it('a preloaded ball settles into the hopper; take only removes a ball at the inlet', () => {
     const h = hopper();
-    expect(h.capacity).toBe(79);
+    expect(h.capacity, 'a physical pile has no set number').toBe(Infinity);
     const c = carried({} as never, h.spawnPoint(0));
     expect(h.settle(c, {})).toBe(true);
     expect(h.count).toBe(1);
