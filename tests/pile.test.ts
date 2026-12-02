@@ -31,7 +31,7 @@ const deployed = { intake0: 1 };
 function fill(n: number) {
   const balls: Carried[] = [];
   for (let i = 0; i < n; i++) {
-    const at = new THREE.Vector3(-0.2 + 0.5 * ((i * 0.618) % 1), 0.62, -0.25 + 0.5 * ((i * 0.382) % 1));
+    const at = new THREE.Vector3(-0.2 + 0.5 * ((i * 0.618) % 1), spec.top - FUEL_R, -0.25 + 0.5 * ((i * 0.382) % 1));
     const p = pile.place(at, balls, {});
     expect(p, `room for ball ${i}`).not.toBeNull();
     balls.push(carried({} as never, p!));
