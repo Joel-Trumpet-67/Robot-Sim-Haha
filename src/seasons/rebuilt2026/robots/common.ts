@@ -539,8 +539,12 @@ export interface DrumLook {
   hoodSpan?: number;
   hoodRollers?: number;
   hoodRollerColor?: number;
+  /** Hood roller radius (default 0.75"). */
+  hoodRollerR?: number;
+  /** Hood arms with a toothed sector, outboard of both side plates, reaching out over the shooter end (radius about the drum axis). */
+  hoodSector?: { r: number; mat: THREE.Material };
   /** Big flywheel disc on one side (radius, color, side ±1). */
-  flywheel?: { r: number; color: number; side: 1 | -1 };
+  flywheel?: { r: number; color: number; side: 1 | -1; spokes?: number };
   /** Feeder roller(s) at the drum entry (u, y relative to the drum), compliant wheel color. */
   feeders?: { at: P2; r: number; color: number; wheels?: number; wheelColor?: number }[];
   /** Backing board from (u0,y0) to (u1,y1) relative to the drum. */
@@ -592,7 +596,16 @@ export function drumShooterModel(m: RobotModel, sh: DrumShooter & ShooterBase, l
   if (look.flywheel) {
     const f = look.flywheel;
     const fw = new THREE.Group();
-    const disc = plate(circle(0, 0, f.r, 40).reverse(), [0, 1, 2, 3, 4, 5].map((i) => circle(Math.cos((i * Math.PI) / 3) * f.r * 0.55, Math.sin((i * Math.PI) / 3) * f.r * 0.55, f.r * 0.22, 12)), IN(0.5), new THREE.MeshStandardMaterial({ color: f.color, roughness: 0.3, metalness: 0.85 }));
+    const mat = new THREE.MeshStandardMaterial({ color: f.color, roughness: 0.3, metalness: 0.85 });
+    // Six round pockets, or (spokes: n) a rim and hub joined by n spokes.
+    const holes = f.spokes
+      ? Array.from({ length: f.spokes }, (_, i) => {
+          const step = (2 * Math.PI) / f.spokes!;
+          const half = Math.asin(Math.min(0.9, IN(0.32) / (f.r * 0.5)));
+          return arcBand(f.r * 0.3, f.r * 0.84, i * step + half, (i + 1) * step - half, 12);
+        })
+      : [0, 1, 2, 3, 4, 5].map((i) => circle(Math.cos((i * Math.PI) / 3) * f.r * 0.55, Math.sin((i * Math.PI) / 3) * f.r * 0.55, f.r * 0.22, 12));
+    const disc = plate(circle(0, 0, f.r, 40).reverse(), holes, IN(0.5), mat);
     fw.add(disc);
     fw.position.set(du, dy, f.side * (pz + IN(0.6)));
     g.add(fw);
@@ -617,11 +630,50 @@ export function drumShooterModel(m: RobotModel, sh: DrumShooter & ShooterBase, l
       tr.position.z = z;
       hood.add(tr);
     }
+  if (look.hoodSector) {
+    // Hood arms + toothed sector outside both side plates. They reach from the drum axis out over
+    // the shooter end (hood-local angle 0 = the launch direction), under the outgoing FUEL, so
+    // lowering the hood for a shot swings them out past the end of the robot.
+    const { r: sr, mat } = look.hoodSector;
+    const a0 = -0.05;
+    const a1 = 0.95;
+    const n = Math.max(8, Math.round(((a1 - a0) * sr) / IN(0.32)));
+    const pts: P2[] = [];
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + ((a1 - a0) * i) / n;
+      const rr = sr + (i % 2 ? IN(0.12) : 0);
+      pts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
+    }
+    for (let i = 12; i >= 0; i--) {
+      const a = a0 + ((a1 - a0) * i) / 12;
+      pts.push([Math.cos(a) * (sr - IN(0.7)), Math.sin(a) * (sr - IN(0.7))]);
+    }
+    // Outboard of the flywheel and drive pulleys.
+    for (const z of [pz + IN(1.2), -pz - IN(1.2)]) {
+      const sg = plate(pts, [], IN(0.25), mat, 0);
+      sg.position.z = z;
+      hood.add(sg);
+      for (const a of [a0 + 0.05, (a0 + a1) / 2, a1 - 0.05]) {
+        const sp = new THREE.Mesh(new THREE.BoxGeometry(sr - IN(0.7), IN(0.4), IN(0.25)), mat);
+        sp.position.set((Math.cos(a) * (sr - IN(0.7))) / 2, (Math.sin(a) * (sr - IN(0.7))) / 2, z);
+        sp.rotation.z = a;
+        hood.add(sp);
+      }
+      const hub = zCylinder(IN(0.9), IN(0.3), mat, 16);
+      hub.position.z = z;
+      hood.add(hub);
+    }
+    // Full-width tie tube at the arm tips (below the FUEL path: it lies along the launch line).
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(IN(1), IN(1), 2 * pz + IN(2.6)), mat);
+    tie.position.set(sr - IN(1.1), 0, 0);
+    hood.add(tie);
+  }
   const nr = look.staticSurface ? 0 : look.hoodRollers ?? 0;
+  const hrr = look.hoodRollerR ?? IN(0.75);
   for (let k = 0; k < nr; k++) {
     const a = Math.PI / 2 + ((k + 0.6) * span) / (nr + 0.4);
-    const hr = roller(IN(0.75), W - IN(0.4), look.hoodRollerColor ?? 0x9aa1a9);
-    hr.position.set(Math.cos(a) * (rin - IN(0.75)), Math.sin(a) * (rin - IN(0.75)), 0);
+    const hr = roller(hrr, W - IN(0.4), look.hoodRollerColor ?? 0x9aa1a9);
+    hr.position.set(Math.cos(a) * (rin - hrr), Math.sin(a) * (rin - hrr), 0);
     hood.add(hr);
     m.addRoller('hoodRoller', hr);
   }
@@ -843,6 +895,26 @@ export function dyeRotorModel(m: RobotModel, s: { x: number; z: number; r: numbe
   }
   m.addDriver('rotor', (a) => (g.rotation.y = -a));
   return g;
+}
+
+let carbonTex: THREE.CanvasTexture | null = null;
+/** Carbon-fiber sheet (2x2 twill look; plain dark material outside a browser). */
+export function carbon(): THREE.Material {
+  if (!carbonTex && typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = c.height = 32;
+    const ctx = c.getContext('2d')!;
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 4; j++) {
+        ctx.fillStyle = (i + j) % 2 ? '#26282c' : '#16171a';
+        ctx.fillRect(i * 8, j * 8, 8, 8);
+      }
+    carbonTex = new THREE.CanvasTexture(c);
+    carbonTex.wrapS = carbonTex.wrapT = THREE.RepeatWrapping;
+    carbonTex.repeat.set(1 / 0.012, 1 / 0.012);
+    carbonTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  return new THREE.MeshStandardMaterial({ color: 0xffffff, map: carbonTex, roughness: 0.35, metalness: 0.2 });
 }
 
 /** Hopper floor slope helper: floor height at x between two points. */

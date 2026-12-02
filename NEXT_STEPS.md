@@ -43,7 +43,13 @@ inside the racks (`BoxBin.keepOut`), so their capacities went down (254 65, 7769
 1690 42, 5000 32). Open: whether to give those six robots physical piles like 4414 and grow their hoppers
 back to the teams' numbers.
 
-**Next (owner, waiting on drawings):** the side panels, hoppers and shooters of 254, 7769, 1323, 2056,
+**254 body + shooter rebuilt (owner's photos):** telescoping bumper hopper (fixed box + a front
+section riding on the intake slide: near-box stowed, long box deployed), full-height smoked walls with
+carbon corners and a net top only, hood arms/sector that swing out over the shooter end when shooting.
+New optional `DrumLook` fields: `flywheel.spokes`, `hoodRollerR`, `hoodSector`; `carbon()` material.
+Waiting on the owner's review of 254 before the next robot.
+
+**Next (owner, waiting on drawings):** the side panels, hoppers and shooters of 7769, 1323, 2056,
 1690 and 5000 do not match the real robots (owner). Rebuild them from the owner's drawings, one
 subsystem per drawing, as 4414 was (playbook). Keep the HighTide intake and the nets as they are (owner:
 those look right). Per robot order: frame + side panels / hopper walls, then the feeder, then the
