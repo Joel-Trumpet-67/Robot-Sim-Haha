@@ -10,7 +10,7 @@ CRESCENDO 2024, REEFSCAPE 2025 and REBUILT 2026 are all playable and complete fo
 (see SEASON_STATUS.md). Real Championship robots only: 11 (2024) and 12 (2025) modeled from public
 photos, and the owner's ten 2026 reference robots rebuilt from team CAD/binders/photos with their
 real mechanisms and physical FUEL handling (evidence manifest in docs/ROBOT_REFERENCES.md).
-4414 is being rebuilt from the team CAD one subsystem at a time: so far drivetrain + intake + hopper walls (structural bumper; no dye rotor/shooter yet).
+4414 RIPCURRENT is rebuilt from the team CAD/binder: compression intake, hopper walls + extending shell, dye rotor + kicker tube, turret shooter, net.
 REEFSCAPE and REBUILT fields rebuilt from the official manual figures (docs/VISUAL_AUDIT.md).
 
 ## Working systems

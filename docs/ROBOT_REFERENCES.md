@@ -51,8 +51,8 @@ version modeled, the sources used, what is **confirmed** by a source, and what i
 (nothing is marked confirmed because it merely looks plausible). Every robot handles FUEL
 physically: a ball is taken only when it touches the deployed intake roller, rides the intake
 path into the hopper, flows to the feeder and leaves the shooter's real exit as a physics body.
-(Exception: 4414 is being rebuilt from its CAD and has only its drivetrain, intake and hopper walls
-so far. Its scoop pushes FUEL but takes none: no dye rotor / hopper extension yet.)
+(4414 was rebuilt from its CAD/binder subsystem by subsystem; its feeder is the owner's simplified
+dye rotor + kicker tube.)
 
 Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc2026-rebuilt-dashboard/)
 (index of CAD/binders/BtB transcripts; used to find primary sources), Statbotics 2026 EPA
@@ -100,6 +100,14 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
     sloped .033" floor panels on printed brackets, stadium funnels (back + front corners), bumper
     cones. *Assumed* (no dimensions given): wall top 555 mm (kept under the 22.25" TRENCH), rail,
     column and pocket sizes, dye rotor at the center with r 250 mm, stadium/floor slopes.
+  - *Dye rotor, kicker, turret, shooter (binder pages, simplified by the owner):* the rotor spins
+    FUEL to the center, a kicker tube lifts it into the turret (55.7:1, 1x X44), 3" copper flywheel
+    (4x X44), 20DP sector-gear hood with a hood roller, camera, cable chain; teal turret arm beams;
+    net over the top (heaped FUEL raises the robot above the TRENCH). Capacity 79 (modeled lattice;
+    binder 85+). Intake modeled as compression: FUEL squeezed under the roller, then lifted over the
+    bumper. *Assumed:* rotor at the center (r 250 mm), deck 300 mm, flywheel 335 mm, turret travel
+    ±200°, hood range; the real kicker (omni wheels, ramp, "dolphin fin", shrink wrap) and the 1.5"
+    bottom roller are not modeled.
   - *Extending shell (binder "Intake." page):* rides on the slide: polycarbonate side panels just
     outside the racks (inside the hopper walls) with SRPP rear strips and rivet rows, a front panel
     with a top cutout, bent aluminum angles, and oversized SRPP-look impact guards with a bent front

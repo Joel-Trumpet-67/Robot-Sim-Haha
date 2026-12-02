@@ -7,16 +7,13 @@ Evidence manifest: docs/ROBOT_REFERENCES.md (2026 section). Checks: `scripts/che
 `tests/rebuilt-mechanisms.test.ts` (geometry). CRESCENDO/REEFSCAPE were intentionally left as they
 were (owner: no extra work beyond the ten robots).
 
-**In progress: 4414 RIPCURRENT is being rebuilt from the team CAD, one subsystem at a time**
-(owner's request; the owner supplies a dimensioned drawing per subsystem). Done: drivetrain +
-intake + hopper walls + extending shell on the slide (structural bumper, binder "Bumpers." page; capacity still 0 because the open
-front / extension and the dye rotor are not rebuilt yet) (`src/seasons/rebuilt2026/robots/ripcurrent4414.ts`: the drawing's numbers are constants at
-the top, measured edges vs. assumed supports are separated). It has no hopper or shooter yet
-(capacity 0, `shooter` omitted), so its scoop pushes FUEL but takes none and the scoring autos
-are hidden for it. Next, when the owner sends the next drawing: the 1.5" bottom roller (latched down
-between the bumper gaps), a ride-along extension bin, and the dye rotor (center assumed at robot center r 250 mm: move ROTOR_C/ROTOR_R and the
-stadium funnels to the real numbers), then set hopper capacity, then the turret + shooter. For each, set `hopper.capacity`, `feeder` and
-`shooter` back, and give the intake's `entry` path into the new hopper.
+**4414 RIPCURRENT is rebuilt from the team CAD/binder** (`src/seasons/rebuilt2026/robots/ripcurrent4414.ts`):
+drivetrain, rack-and-pinion compression intake (FUEL squeezed under the roller, lifted over the
+bumper into the shell), structural-bumper hopper walls, extending shell, dye rotor + kicker tube
+(owner's simplification of the real feeder) into a turret with a 3" copper flywheel, net on top.
+Capacity 79 (modeled lattice; binder says 85+). Assumed: rotor at the robot center r 250 mm, deck
+300 mm, flywheel 335 mm. Not modeled yet: the 1.5" bottom roller, the real kicker (omni wheels,
+ramp, "dolphin fin"). Workflow for the next robots: `docs/REBUILD_PLAYBOOK.md`.
 
 Suggested next work (only when the owner asks):
 1. Same physical piece handling for CRESCENDO NOTEs and REEFSCAPE CORAL/ALGAE (the components in
