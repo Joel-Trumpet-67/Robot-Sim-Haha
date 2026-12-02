@@ -19,7 +19,7 @@ import {
   wallXY,
   wallZY,
 } from './common';
-import { GEAR_PLATE, HEAD_X0, HEAD_X1, hightideIntake, MM, ROLLER_TOP, STACK, standardFit, topY, toM } from './hightideIntake';
+import { GEAR_PLATE, HEAD_X0, HEAD_X1, insideRacks, hightideIntake, MM, ROLLER_TOP, STACK, standardFit, topY, toM } from './hightideIntake';
 
 /*
  * Team 254 The Cheesy Poofs, 2026 "Overload" (Curie champion). Sources: team254.com/frc/2026
@@ -74,7 +74,7 @@ const INTAKE_SIDE_Z = FRONT_PANEL_HALF + 3.18 / 2; // mm
 // (2 mm), from the foot of the shooter ramp (below) forward to just behind the stowed intake roller. Assumed (no
 // drawing): roller bottoms at 6.25", above the swerve motors (5.4") and the battery, which lies flat
 // under the floor; the rollers over the intake's rack drives are shortened to clear their inboard
-// Kraken X44s. Static for now: no hopper simulation yet.
+// Kraken X44s. They spin with the hopper ('floor' rollers).
 const FLOOR_R = IN(1);
 const FLOOR_GAP = 0.002;
 const FLOOR_Y = IN(6.25) + FLOOR_R; // roller centers
@@ -87,55 +87,105 @@ const FLOOR_HALF_SHORT = 0.205;
 
 // Drum shooter at the back (owner: shoots away from the hopper). Confirmed (team254.com, reveal):
 // 4-wide drum, articulating hood, no turret; photos: black lattice side plates, silver 3-spoke
-// flywheel outboard. Owner: the flywheel reaches to just below the top of the side panels, and a
-// run of rollers carries FUEL up to it ("close enough"). Layout: FUEL rides the roller floor back,
-// climbs a 45° ramp of the same rollers and meets the drum on its hopper side just below the axis;
-// the drum carries it up and over and throws it out the back (firing plane u = −x).
+// flywheel outboard. Owner: the flywheel reaches to just below the top of the side panels, a steep
+// run of rollers carries FUEL up to it, and the hood changes the distance. Layout: FUEL rides the
+// roller floor back, climbs a 70° ramp of the same rollers and meets the drum on its hopper side
+// 20° below the axis; the drum carries it up under the hood and throws it out the back (firing
+// plane u = −x). The hood pivots on the drum shaft: stowed (66°) it stays under the TRENCH limit
+// and its lower end stays above FUEL coming up the ramp; it lowers to 46° for long shots, rising
+// above the TRENCH limit while it does (hoodTop).
 // Assumed (no drawing): drum 4.5" with its axis 3.6" from the back rail, flywheel 7.2" with its top
-// 0.3" under the side panels; shooter 3" narrower than the frame (motors clear the side panels).
-// The hood is left off for now: at this height it would rise above the TRENCH limit. Model only: no
-// shooting simulation until the hopper is rebuilt.
+// 0.3" under the side panels; hood span 0.55 rad with two rollers; shooter 2.6" narrower than the
+// frame (4 lanes fit, motors clear the side panels).
 const BALL_R = IN(2.95);
 const FLYWHEEL_R = IN(3.6);
 const DRUM_R = IN(2.25);
 const DRUM_X = -HL + IN(3.6);
 const DRUM_Y = PANEL_TOP - IN(0.3) - FLYWHEEL_R;
-/** FUEL center at the top of the ramp (touching the drum 1.5" below its axis) and at its foot. */
-const RAMP_TOP: [number, number] = [DRUM_X + Math.sqrt((DRUM_R + BALL_R) ** 2 - IN(1.5) ** 2), DRUM_Y - IN(1.5)];
+const SHOOTER_W = W - IN(2.6);
+/** Where FUEL meets the drum: 20° below the axis on the hopper side (firing plane: 200°). */
+const WRAP_FROM = Math.PI + (20 * Math.PI) / 180;
+const RAMP_ANGLE = (70 * Math.PI) / 180;
+/** FUEL center at the top of the ramp (touching the drum) and at its foot (on the floor). */
+const RAMP_TOP: [number, number] = [DRUM_X - Math.cos(WRAP_FROM) * (DRUM_R + BALL_R), DRUM_Y + Math.sin(WRAP_FROM) * (DRUM_R + BALL_R)];
 const FLOOR_BALL_Y = FLOOR_Y + FLOOR_R + BALL_R;
-const RAMP_FOOT: [number, number] = [RAMP_TOP[0] + (RAMP_TOP[1] - FLOOR_BALL_Y), FLOOR_BALL_Y]; // 45°
-/** Ramp rollers under the FUEL line (normal (sin45, cos45) up and toward the hopper). */
+const RAMP_FOOT: [number, number] = [RAMP_TOP[0] + (RAMP_TOP[1] - FLOOR_BALL_Y) / Math.tan(RAMP_ANGLE), FLOOR_BALL_Y];
+/** Ramp rollers behind the FUEL line (normal (sin θ, cos θ): up and toward the hopper). */
 const RAMP_ROLLERS: [number, number][] = (() => {
   const len = Math.hypot(RAMP_FOOT[0] - RAMP_TOP[0], RAMP_FOOT[1] - RAMP_TOP[1]);
-  const n = Math.round(len / (2 * FLOOR_R + FLOOR_GAP)) + 1;
-  const off = (BALL_R + FLOOR_R) * Math.SQRT1_2;
+  const n = Math.max(2, Math.round(len / (2 * FLOOR_R + FLOOR_GAP)) + 1);
+  const ox = (BALL_R + FLOOR_R) * Math.sin(RAMP_ANGLE);
+  const oy = (BALL_R + FLOOR_R) * Math.cos(RAMP_ANGLE);
   return Array.from({ length: n }, (_, i): [number, number] => {
     const t = i / (n - 1);
-    return [RAMP_FOOT[0] + (RAMP_TOP[0] - RAMP_FOOT[0]) * t - off, RAMP_FOOT[1] + (RAMP_TOP[1] - RAMP_FOOT[1]) * t - off];
+    return [RAMP_FOOT[0] + (RAMP_TOP[0] - RAMP_FOOT[0]) * t - ox, RAMP_FOOT[1] + (RAMP_TOP[1] - RAMP_FOOT[1]) * t - oy];
   });
 })();
+/** Hood: inner radius (FUEL rides between it and the drum), outer edge of its side plates. */
+const HOOD_RIN = DRUM_R + 2 * BALL_R + IN(0.25);
+const HOOD_OUT = HOOD_RIN + IN(1.1);
+const HOOD_SPAN = 0.55;
 const SHOOTER: DrumShooter & ShooterBase = {
   kind: 'drum',
   yaw: Math.PI,
   drum: [DRUM_X, DRUM_Y],
   drumR: DRUM_R,
   feedIn: [RAMP_FOOT, RAMP_TOP],
-  hood: { min: 0.8, max: 1.03, rate: 3.5, stow: 1.03 },
+  wrapFrom: WRAP_FROM,
+  hood: { min: 0.8, max: 1.15, rate: 3.5, stow: 1.15 },
+  // Assumed distance map: 66° at 1.2 m from the HUB down to 46° at 5.5 m.
+  hoodMap: (d) => 1.15 - ((d - 1.2) * (1.15 - 0.8)) / (5.5 - 1.2),
+  // Highest point: the hood side plates' leading corner (hood-local π/2 − 0.05).
+  hoodTop: (a) => DRUM_Y + HOOD_OUT * Math.cos(a - 0.05),
   maxSpeed: 11.5,
   spinUp: 0.5,
   range: 6.2,
 };
 const SHOOTER_TOP = PANEL_TOP;
+/** Modeled hopper capacity: 18 lattice slots + 4 staged (team: 70+; this layout has a high floor and no net). */
+const CAPACITY = 22;
+/** Shooter plates' hopper-side edge (robot x): just ahead of the ramp rollers. */
+const PLATE_FRONT = DRUM_X + IN(4.1);
 /** Floor: from just ahead of the ramp's foot roller forward. */
 const FLOOR_X0 = RAMP_ROLLERS[0][0] + 2 * FLOOR_R + FLOOR_GAP;
 const FLOOR_N = Math.floor((FLOOR_X_MAX - FLOOR_X0) / (2 * FLOOR_R + FLOOR_GAP)) + 1;
+/** Hopper: under the hood (low) and ahead of it (full height to the panel tops). */
+const HOOD_REACH = DRUM_X + HOOD_OUT + IN(0.2);
+const FLOOR_TOP = FLOOR_Y + FLOOR_R;
 
-// Rebuild step by step (owner): no hopper, feeder or shooter yet, so no FUEL is taken; the
-// deployed scoop's bars still push FUEL physically.
+// Hopper (owner: simulated now, to test the shooter). Lattice slots on the roller floor between the
+// side panels (racks kept out at the sides), a low section under the hood (FUEL tops stay below the
+// hood's lowest edge, 15.9"), a full-height section ahead of it up to the panel tops, and the
+// section between the intake's riding panels over the roller, which moves out with the intake.
 const mech: RebuiltMech = {
   intakes: [INTAKE.spec],
-  hopper: { bins: [], feed: [0, 0.1, 0], capacity: 0, flow: 1 },
-  feeder: { lanes: 0, laneSpacing: 0, bps: 0 },
+  hopper: {
+    bins: insideRacks(
+      [
+        { kind: 'box', x0: PLATE_FRONT, x1: HOOD_REACH, z0: -PANEL_Z + IN(0.1), z1: PANEL_Z - IN(0.1), floor0: FLOOR_TOP, floor1: FLOOR_TOP, top: IN(15.6) },
+        { kind: 'box', x0: HOOD_REACH, x1: FLOOR_X_MAX + FLOOR_R, z0: -PANEL_Z + IN(0.1), z1: PANEL_Z - IN(0.1), floor0: FLOOR_TOP, floor1: FLOOR_TOP, top: PANEL_TOP },
+        // Between the intake's riding panels, over the roller (moves with the slide).
+        {
+          kind: 'box',
+          x0: MM(INTAKE_SIDE_X0 + INTAKE.dx + INTAKE.shift[0]),
+          x1: MM(FRONT_PANEL_X - 3 + INTAKE.dx + INTAKE.shift[0]),
+          z0: -MM(INTAKE_SIDE_Z - 3),
+          z1: MM(INTAKE_SIDE_Z - 3),
+          floor0: MM(ROLLER_TOP + INTAKE.shift[1]),
+          floor1: MM(ROLLER_TOP + INTAKE.shift[1]),
+          top: MM(FRONT_PANEL_TOP + INTAKE.shift[1]),
+          ride: { key: 'intake0', dx: -MM(INTAKE.shift[0]), dy: -MM(INTAKE.shift[1]) },
+        },
+      ],
+      [INTAKE],
+    ),
+    feed: [RAMP_FOOT[0], FLOOR_TOP, 0],
+    capacity: CAPACITY,
+    flow: 2.2,
+    pack: 0.93,
+  },
+  feeder: { lanes: 4, laneSpacing: IN(5.95), bps: 26 },
+  shooter: SHOOTER,
   climb: 0,
   climbTime: 1,
 };
@@ -160,6 +210,7 @@ function buildModel(alliance: Alliance): RobotModel {
     const r = roller(FLOOR_R, 2 * half - IN(0.3), 0x1b1d21);
     r.position.set(x, FLOOR_Y, 0);
     m.root.add(r);
+    m.addRoller('floor', r);
   }
   const rail = (x0: number, x1: number, z: number) => {
     const p = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, FLOOR_R * 2 + IN(0.6), IN(0.12)), railMat);
@@ -179,26 +230,33 @@ function buildModel(alliance: Alliance): RobotModel {
   // Drum shooter (model only), stowed hood.
   const black = M.anodized(0x17191c);
   drumShooterModel(m, SHOOTER, {
-    width: W - IN(3),
+    width: SHOOTER_W,
     plate: black,
+    // Firing plane u = −x: the back edge is at u = HL, the hopper-side edge at u = −PLATE_FRONT.
     outline: [
-      [HL - IN(13.5), IN(5.75)],
+      [-PLATE_FRONT, IN(5.75)],
       [HL - IN(0.3), IN(5.75)],
-      [HL - IN(0.3), SHOOTER_TOP],
-      [HL - IN(8.5), SHOOTER_TOP],
-      [HL - IN(14), IN(12)],
+      [HL - IN(0.3), SHOOTER_TOP - IN(1.5)],
+      [HL - IN(1.8), SHOOTER_TOP],
+      [-PLATE_FRONT, SHOOTER_TOP],
     ],
     drum: 0x2a2c30,
     drumWheels: 8,
     hood: M.plastic(0x1b1d21, 0.4),
-    noHood: true,
+    hoodSpan: HOOD_SPAN,
+    hoodWedge: true,
+    hoodRollers: 2,
+    hoodRollerR: IN(0.9),
+    hoodRollerColor: 0x111214,
     flywheel: { r: FLYWHEEL_R, color: 0xc3c8ce, side: 1, spokes: 3 },
   });
+  m.drive('hood', 1);
   // Ramp rollers from the floor up to the drum (between the shooter plates).
   for (const [x, y] of RAMP_ROLLERS) {
     const r = roller(FLOOR_R, 2 * FLOOR_HALF - IN(0.3), 0x1b1d21);
     r.position.set(x, y, 0);
     m.root.add(r);
+    m.addRoller('floor', r);
   }
 
   // HighTide intake (racks, scoop, compression roller, rack drives) + the riding front panel.

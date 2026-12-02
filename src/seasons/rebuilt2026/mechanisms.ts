@@ -45,6 +45,8 @@ export interface DrumShooter {
   drumR: number;
   /** Ball path (robot x, y; lane z added) from the hopper feed point up to the drum. */
   feedIn: [number, number][];
+  /** Firing-plane angle where the ball meets the drum and starts to wrap (default 1.25π). */
+  wrapFrom?: number;
 }
 
 /** Single-stream shooter on a turret. */
@@ -65,6 +67,8 @@ export interface ShooterBase {
   hood: HoodSpec;
   /** Highest point of the hood (m above the carpet) at a hood angle: a raised hood makes the robot taller. */
   hoodTop?: (angle: number) => number;
+  /** Preferred hood angle at a distance (m) to the HUB, for hoods with a narrow range (default map: steep up close, flatter far away). */
+  hoodMap?: (d: number) => number;
   /** Ball exit speed limit (m/s), flywheel spin-up time (s), max shooting distance (m). */
   maxSpeed: number;
   spinUp: number;
@@ -343,7 +347,8 @@ export class RebuiltMechanisms implements MechanismSystem {
     }
     // The ball wraps clockwise over the wheel (in the firing plane) and leaves tangent to it.
     const a1 = Math.PI / 2 + elev;
-    return arcPoints(0, cy, 0, rr, Math.PI * 1.25, a1, 6).map((p) => {
+    const a0 = sh.kind === 'drum' ? sh.wrapFrom ?? Math.PI * 1.25 : Math.PI * 1.25;
+    return arcPoints(0, cy, 0, rr, a0, a1, 6).map((p) => {
       const u = p.x;
       return new THREE.Vector3(cx + ux * u, p.y, cz + uz * u);
     });
@@ -384,7 +389,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     let cands: number[];
     if (fixed !== null) cands = [fixed];
     else {
-      const pref = clamp(pass ? 0.8 : 1.38 - (d - 1.2) * 0.085, range!.min, range!.max);
+      const pref = clamp(pass ? 0.8 : sh.hoodMap ? sh.hoodMap(d) : 1.38 - (d - 1.2) * 0.085, range!.min, range!.max);
       cands = [pref];
       for (let k = 1; k <= 8; k++) cands.push(pref - k * 0.045, pref + k * 0.045);
       cands = cands.filter((a) => a >= range!.min - 1e-6 && a <= range!.max + 1e-6);

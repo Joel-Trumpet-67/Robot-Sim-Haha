@@ -44,12 +44,11 @@ inside the racks (`BoxBin.keepOut`), so their capacities went down (254 65, 7769
 back to the teams' numbers.
 
 **254 rebuild, step by step like 4414 (owner):** chassis + HighTide intake + black polycarbonate
-side panels + black front and side panels on the intake (ride on the slide) + a static roller floor
-from the intake to the shooter (battery laid flat under it; `ElectronicsSpec.batteryFlat`) + the drum
-shooter at the back, high, fed by a 45° roller ramp, shooting away from the hopper (model only;
-hood left off: `DrumLook.noHood`, it would break the TRENCH height at this drum height). Hopper/feeder/shooter simulation removed as well (capacity 0, no shooter), like 4414's
-intake-only step. Waiting on the owner for the next step. Optional `DrumLook` fields
-`flywheel.spokes`, `hoodRollerR`, `hoodSector` and `carbon()` exist in common.ts, unused for now.
+side panels + black front and side panels on the intake (ride on the slide) + roller floor (battery
+flat under it, `ElectronicsSpec.batteryFlat`) + drum shooter high at the back fed by a 70° roller
+ramp, shooting away from the hopper, with an articulating hood (46-66°, `hoodTop`, per-robot
+`ShooterBase.hoodMap`; `DrumShooter.wrapFrom` sets where FUEL meets the drum). Hopper + shooter are
+simulated again (owner: to test the shooter): capacity 22. Roster check 178/178. Waiting on the owner.
 
 **Next (owner, waiting on drawings):** the side panels, hoppers and shooters of 7769, 1323, 2056,
 1690 and 5000 do not match the real robots (owner). Rebuild them from the owner's drawings, one
