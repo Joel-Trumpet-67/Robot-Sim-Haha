@@ -230,8 +230,28 @@ export class Pile {
     const sf = this.surface(p.x, p.z);
     if ((p.y - sf.h) / Math.hypot(1, sf.gx, sf.gz) < r) return false;
     for (const c of s.columns) if (this.columnDist(p, c) < r) return false;
+    return this.apart(p, balls);
+  }
+
+  /**
+   * The point nearest `at` where a ball center can sit inside the walls and under the ceiling (written to
+   * `out`). An intake's entry can sit a few mm past a wall's ball-center limit (its roller is wider than the
+   * hopper's free width): the ball is pushed in to the limit.
+   */
+  within(at: THREE.Vector3, values: Record<string, number>, out: THREE.Vector3) {
+    const s = this.spec;
+    const lim = s.halfW - this.r;
+    return out.set(
+      Math.min(Math.max(at.x, s.back + this.r), this.frontX(values) - this.r),
+      Math.min(at.y, s.top - this.r),
+      Math.min(Math.max(at.z, -lim), lim),
+    );
+  }
+
+  /** Whether a ball center at p is at least a ball spacing (2·rc) from every other ball in `balls`. */
+  apart(p: THREE.Vector3, balls: Iterable<Carried>, self?: Carried) {
     const min2 = (2 * this.rc) ** 2;
-    for (const b of balls) if (b.pos.distanceToSquared(p) < min2) return false;
+    for (const b of balls) if (b !== self && b.pos.distanceToSquared(p) < min2) return false;
     return true;
   }
 
@@ -283,7 +303,7 @@ export class Pile {
   }
 
   /** Advance the loose balls by `dt` (one fixed step). */
-  step(balls: Carried[], dt: number, env: PileEnv) {
+  step(balls: Carried[], dt: number, env: PileEnv, obstacles: readonly THREE.Vector3[] = []) {
     if (!balls.length) return;
     const front = this.frontX(env.values);
     const w2 = env.omega * env.omega;
@@ -300,7 +320,7 @@ export class Pile {
       p.addScaledVector(v, dt);
     }
     if (this.spec.disc) this.drive(balls, dt, env.rotorW);
-    for (let it = 0; it < ITER; it++) this.contacts(balls, front);
+    for (let it = 0; it < ITER; it++) this.contacts(balls, front, obstacles);
     const damp = Math.max(0, 1 - ROLL_DAMP * dt);
     for (const b of balls) {
       const v = b.vel!;
@@ -332,7 +352,7 @@ export class Pile {
   }
 
   /** One position-based pass: ball-ball contacts, walls, ceiling, surfaces and columns. */
-  private contacts(balls: Carried[], front: number) {
+  private contacts(balls: Carried[], front: number, obstacles: readonly THREE.Vector3[]) {
     const s = this.spec;
     const r = this.r;
     const min = 2 * this.rc;
@@ -392,6 +412,34 @@ export class Pile {
         vb.x -= tx;
         vb.y -= ty;
         vb.z -= tz;
+      }
+    }
+    // Balls outside the pile (riding the intake, or staged in the feeder) are fixed, solid obstacles: a
+    // loose ball is pushed off them with the ball spacing and bounces with the ball restitution.
+    for (const o of obstacles) {
+      for (const a of balls) {
+        const dx = a.pos.x - o.x;
+        const dy = a.pos.y - o.y;
+        const dz = a.pos.z - o.z;
+        if (dx > min || dx < -min || dy > min || dy < -min || dz > min || dz < -min) continue;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 >= min * min || d2 < 1e-18) continue;
+        const d = Math.sqrt(d2);
+        const nx = dx / d;
+        const ny = dy / d;
+        const nz = dz / d;
+        const push = min - d;
+        a.pos.x += nx * push;
+        a.pos.y += ny * push;
+        a.pos.z += nz * push;
+        const v = a.vel!;
+        const vn = v.x * nx + v.y * ny + v.z * nz;
+        if (vn < 0) {
+          const j = (1 + E_BALL) * vn;
+          v.x -= j * nx;
+          v.y -= j * ny;
+          v.z -= j * nz;
+        }
       }
     }
     for (const b of balls) {

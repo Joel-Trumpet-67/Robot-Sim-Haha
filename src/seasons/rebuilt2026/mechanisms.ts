@@ -139,6 +139,8 @@ export class RebuiltMechanisms implements MechanismSystem {
   private readonly values: Record<string, number> = {};
   private readonly tmp = new THREE.Vector3();
   private readonly tmp2 = new THREE.Vector3();
+  /** FUEL touches the intake but the entry is backed up: the intake cannot take it in. */
+  private jammed = false;
 
   constructor(
     readonly cfg: RebuiltMech,
@@ -223,6 +225,15 @@ export class RebuiltMechanisms implements MechanismSystem {
   get shooterYaw() {
     const sh = this.cfg.shooter;
     return this.turret ? this.turret.pos : sh?.kind === 'drum' ? sh.yaw : 0;
+  }
+
+  /**
+   * Whether a carried ball can sit at p (robot frame) without touching another carried ball. Only the
+   * physical pile enforces this: the lattice never blocks, so the other robots keep their behaviour.
+   */
+  private roomAt(p: THREE.Vector3, self?: Carried) {
+    const pile = this.hopper.pile;
+    return !pile || pile.apart(p, this.all(), self);
   }
 
   private *all(): Generator<Carried> {
@@ -507,6 +518,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     this.expandAxis.step(dt);
     this.intaking = wantIntake;
     const room = this.capacity - this.stored;
+    this.jammed = false;
     if (wantIntake && room > 0) {
       const spec = cfg.intakes[this.activeIntake];
       const u = this.deploy[this.activeIntake].pos;
@@ -520,6 +532,11 @@ export class RebuiltMechanisms implements MechanismSystem {
           const r = toRobotFrame(pose, f.x, f.y);
           const local = this.tmp.set(r.x, f.h - this.climbLift, -r.y);
           if (!touchesRoller(spec, u, local, C.FUEL_R)) continue;
+          // The entry must be clear: FUEL is not taken in while the queue has backed up to the roller.
+          if (!this.roomAt(local)) {
+            this.jammed = true;
+            continue;
+          }
           // Record how far the ball was from the roller surface when taken (it must be touching).
           this.stats.maxCaptureGap = Math.max(this.stats.maxCaptureGap, rollerGap(spec, u, local, C.FUEL_R));
           this.stats.captures++;
@@ -536,12 +553,18 @@ export class RebuiltMechanisms implements MechanismSystem {
       }
     }
 
-    // Balls riding the intake rollers into the hopper.
+    // Balls riding the intake rollers into the hopper. A ball moves only into clear space, so balls that
+    // wait at the entry (the heap fills the mouth, or the hopper is full) queue behind the one ahead
+    // instead of stacking on it. Front-most first: the ball with the least path left.
+    this.transits.sort((a, b) => a.path!.length - a.s - (b.path!.length - b.s));
     for (let i = 0; i < this.transits.length; i++) {
       const t = this.transits[i];
       const spec = cfg.intakes[this.activeIntake] ?? cfg.intakes[0];
-      t.s = Math.min(t.s + spec.speed * dt, t.path!.length);
-      t.path!.at(t.s, t.c.pos);
+      const next = Math.min(t.s + spec.speed * dt, t.path!.length);
+      t.path!.at(next, this.tmp2);
+      if (!this.roomAt(this.tmp2, t.c)) continue; // blocked: the ball waits where it is
+      t.s = next;
+      t.c.pos.copy(this.tmp2);
       // Into the hopper (if there is no room, the ball waits at the entry).
       if (t.s >= t.path!.length && this.hopper.enter(t.c, t.path!.pts[t.path!.pts.length - 1], this.values, exitVelocity(t.path!, spec.speed))) {
         this.transits.splice(i, 1);
@@ -606,7 +629,7 @@ export class RebuiltMechanisms implements MechanismSystem {
 
     // ---- Hopper → feeder lanes → shooter exit ----------------------------------------------
     this.updateLayout();
-    this.hopper.step(dt, this.pileEnv(dt, ctx));
+    this.hopper.step(dt, this.pileEnv(dt, ctx), [...this.transits.map((t) => t.c.pos), ...this.feeder.items.map((t) => t.c.pos)]);
     for (let lane = 0; lane < cfg.feeder.lanes; lane++) {
       if (!this.hopper.count) break;
       // Feed continuously while firing; otherwise stage one ball per lane. (A physical pile gives
@@ -641,7 +664,7 @@ export class RebuiltMechanisms implements MechanismSystem {
 
     if (!this.action) {
       if (!this.capacity) this.action = this.intaking ? 'Intake out · rollers running (no hopper on this build yet)' : 'Space: run the intake';
-      else if (this.intaking) this.action = this.stored >= this.capacity ? 'Hopper full' : `Intaking FUEL · ${this.stored}/${this.capacity}`;
+      else if (this.intaking) this.action = this.stored >= this.capacity ? 'Hopper full' : this.jammed ? `Intake jammed · ${this.stored}/${this.capacity}` : `Intaking FUEL · ${this.stored}/${this.capacity}`;
       else this.action = this.stored ? `K: shoot ${this.stored} FUEL into your HUB` : 'Space: intake FUEL';
     }
     return ev;

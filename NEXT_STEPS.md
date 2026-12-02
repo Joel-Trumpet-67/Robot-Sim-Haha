@@ -23,13 +23,14 @@ Assumed (not in the binder): rotor center at the robot center, rotor r 250 mm (d
 floor 100 mm, floor slope about 0.2 (11°), turret bearing deck 410 mm, wall top 555 mm, net 715 mm.
 
 **Open decisions for the owner:**
-1. Capacity vs. the TRENCH. The physical pile holds about 59 FUEL under the net (52 of them below the
-   555 mm wall top) because rigid balls pack at 93 % of their diameter. The binder says 85+ under the
-   TRENCH, so the model under-packs. A full heap tops out at about 0.62 m. The robot grows with its heap
-   (`extraHeight`), so it can drive under the TRENCH only with about 48 FUEL or fewer. Past about 59 the
-   next FUEL waits in the intake's entry, while the HUD still counts to the binder's 79. The lattice version
-   let more FUEL through. Choose: more foam squeeze (visible overlap between balls), a different trench rule
-   for FUEL, or accept the lower count and show the real limit on the HUD.
+1. Capacity vs. the binder (85+ under the TRENCH). Fed through the intake's mouth, the physical pile stops at
+   about 32 FUEL: the heap reaches the mouth (about 300 mm up at the front, where the intake's entry points
+   sit). About 15 more wait in the intake's path, then the intake refuses FUEL ("Intake jammed" on the HUD):
+   48 in all. The heap stays at about 0.41 m, under the 555 mm wall top, so the robot still passes under the
+   TRENCH (checked). The earlier "59" came from placing balls by hand above the mouth, which the intake cannot
+   feed. The entry points (`INTAKE.entry` in `src/seasons/rebuilt2026/robots/ripcurrent4414.ts`) are not
+   measured: if the real mouth is higher or further back, the capacity rises. Choose: measure the mouth on the
+   CAD (it decides the limit), or accept 48 and show that limit on the HUD.
 2. Not modeled: the 1.5" bottom roller and the real kicker (omni wheels, ramp, "dolphin fin").
 
 Workflow for the next robots: `docs/REBUILD_PLAYBOOK.md`.

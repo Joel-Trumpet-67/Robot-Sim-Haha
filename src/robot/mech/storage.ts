@@ -87,6 +87,7 @@ export class Hopper {
   readonly pile?: Pile;
   readonly capacity: number;
   private readonly cur: THREE.Vector3[];
+  private readonly entry = new THREE.Vector3();
   constructor(
     readonly spec: HopperSpec,
     readonly r: number,
@@ -214,9 +215,11 @@ export class Hopper {
   enter(c: Carried, at: THREE.Vector3, values: Record<string, number>, vel?: THREE.Vector3): boolean {
     if (this.full) return false;
     if (!this.pile) return this.add(c);
-    if (!this.pile.fits(at, this.items, values)) return false;
-    c.pos.copy(at);
-    c.prev.copy(at);
+    // The entry can sit a few mm past a wall's ball-center limit: the ball is pushed in to the limit.
+    const p = this.pile.within(at, values, this.entry);
+    if (!this.pile.fits(p, this.items, values)) return false;
+    c.pos.copy(p);
+    c.prev.copy(p);
     c.vel = vel ? vel.clone() : new THREE.Vector3();
     this.items.push(c);
     return true;
@@ -242,9 +245,10 @@ export class Hopper {
     return i < 0 ? undefined : this.items.splice(i, 1)[0];
   }
 
-  step(dt: number, env?: PileEnv) {
+  /** `outside`: carried balls that are not in the pile (the intake's queue, the feeder); the pile keeps off them. */
+  step(dt: number, env?: PileEnv, outside: readonly THREE.Vector3[] = []) {
     if (this.pile) {
-      if (env) this.pile.step(this.items, dt, env);
+      if (env) this.pile.step(this.items, dt, env, outside);
       return;
     }
     const d = this.spec.flow * dt;

@@ -198,3 +198,23 @@ describe('4414 physical FUEL: no teleporting (continuous surfaces, solid columns
     expect(worst).toBeLessThan(0.06);
   });
 });
+
+describe('4414 physical FUEL: the intake queue and the entry', () => {
+  it('a loose ball is pushed off a queued ball (a fixed obstacle) and never sits on top of it', () => {
+    const queued = new THREE.Vector3(0.25, 0.3, -0.2);
+    const b = ball(0.15, 0.25, -0.2); // closer than a ball spacing to the queued ball
+    for (let i = 0; i < 120; i++) {
+      pile.step([b], STEP, still, [queued]);
+      expect(b.pos.distanceTo(queued), `step ${i}`).toBeGreaterThan(2 * pile.rc * 0.96);
+    }
+  });
+
+  it('an entry a few mm past the wall is pushed in to the wall limit, not refused', () => {
+    const h = new Hopper({ bins: [], feed: [0, 0, 0], capacity: 79, flow: 2, pile: spec }, FUEL_R);
+    const at = new THREE.Vector3(0.25, 0.3, spec.halfW + 0.003);
+    const c = carried({} as never, at);
+    expect(h.enter(c, at, {}, new THREE.Vector3(-3.5, 0, 0))).toBe(true);
+    expect(c.pos.z).toBeCloseTo(spec.halfW - FUEL_R, 6);
+    expect(h.count).toBe(1);
+  });
+});
