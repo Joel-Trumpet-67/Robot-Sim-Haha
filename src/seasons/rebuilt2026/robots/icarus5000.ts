@@ -13,14 +13,14 @@ import {
   def2026,
   dyeRotorModel,
   IN,
-  intakeModel,
-  linear,
+  rideNet,
   modeledOn,
   textOn,
   TRENCH_FIT,
   turretShooterModel,
   voronoiPlate,
 } from './common';
+import { FRONT_X, hightideIntake, insideRacks, MM, rideBin, ROLLER_TOP, standardFit } from './hightideIntake';
 
 /*
  * Team 5000 Hammerheads, 2026 "Icarus 2.0" (championship version). Sources: the team's tech
@@ -53,33 +53,36 @@ const SHOOTER: TurretShooter & ShooterBase = {
   range: 8,
 };
 
-const intake = (side: 1 | -1) => ({
-  side,
-  motion: linear([HL - IN(2.5), IN(6.2)], [HL + IN(11.5), IN(3.1)]),
-  width: W - IN(1.5),
-  rollerR: IN(1),
-  deployTime: 0.3,
-  speed: 4,
-  entry: [
-    [-IN(2.2), IN(6.4)],
-    [-IN(8), IN(7.2)],
-  ] as [number, number][],
-  holdTime: 0.8,
-});
+// HighTide (4414) intake on both sides, fitted to Icarus (owner's choice of intake for the roster;
+// see hightideIntake.ts and docs/ROBOT_REFERENCES.md). Assumed fit: the two intakes face each
+// other, so their stowed racks run past each other: the front racks sit 32 mm outboard of the back
+// ones (clear of the back gearbox plates), and both stay inside the black lattice side plates.
+const FRONT_RACK = 304;
+const BACK_RACK = 272;
+const INTAKES = [
+  hightideIntake(standardFit(HL, HW, BUMPER_T, BUMPER_TOP, { rackZ: FRONT_RACK, look: { gearbox: 0xd62d3c } })),
+  hightideIntake(standardFit(HL, HW, BUMPER_T, BUMPER_TOP, { rackZ: BACK_RACK, side: -1, look: { gearbox: 0xd62d3c } })),
+];
+/** The sewn half-box nets ride on the slides: from the top of the roller up, outside the roller belts (mm). */
+const NET_Z = (i: number) => (i === 0 ? FRONT_RACK : BACK_RACK) + 24;
+const NET_DEPTH = IN(11) * 1000;
+const NET_TOP = IN(19.6) * 1000;
 
 const mech: RebuiltMech = {
-  intakes: [intake(1), intake(-1)],
+  intakes: INTAKES.map((t) => t.spec),
   hopper: {
-    bins: [
+    bins: insideRacks(
+      [
       { kind: 'ring', x: 0, z: 0, r0: IN(3.2), r1: IN(12.2), floor: IN(3.7), top: IN(3.7) + 2 * IN(2.955) + IN(0.4) },
       { kind: 'box', x0: -HL + IN(0.6), x1: HL - IN(0.6), z0: -HW + IN(0.6), z1: HW - IN(0.6), floor0: IN(9.6), floor1: IN(9.6), top: IN(17.1) },
-      // The half-box nets ride out with each intake.
-      { kind: 'box', x0: HL - IN(14.6), x1: HL - IN(4.6), z0: -HW + IN(1.8), z1: HW - IN(1.8), floor0: IN(8.7), floor1: IN(8.7), top: IN(22.4), ride: { key: 'intake0', dx: IN(14), dy: -IN(3.1) } },
-      { kind: 'box', x0: -HL + IN(4.6), x1: -HL + IN(14.6), z0: -HW + IN(1.8), z1: HW - IN(1.8), floor0: IN(8.7), floor1: IN(8.7), top: IN(22.4), ride: { key: 'intake1', dx: -IN(14), dy: -IN(3.1) } },
-    ],
+        // The half-box nets ride out with each intake.
+        ...INTAKES.map((t, i) => rideBin(t, i, FRONT_X - NET_DEPTH, ROLLER_TOP, NET_TOP, MM(NET_Z(i)) - 0.004)),
+      ],
+      INTAKES,
+    ),
     feed: [0, IN(3.7), 0],
-    // Capacity not published; modeled bowl, hopper and intake nets hold 38.
-    capacity: 38,
+    // Capacity not published; modeled bowl, hopper and intake nets hold 32 beside the HighTide racks (was 38).
+    capacity: 32,
     flow: 2.0,
     pack: 0.93,
   },
@@ -139,15 +142,11 @@ function buildModel(alliance: Alliance): RobotModel {
     deckY: IN(15.6),
   });
 
-  // Dual rack-and-pinion side intakes, each with SRPP walls and a sewn half-box net riding out.
-  for (const [i, spec] of mech.intakes.entries())
-    intakeModel(m, spec, i, {
-      plate: M.plastic(0x141516, 0.45),
-      roller: 0x8d949c,
-      extra: [{ at: [-IN(2.2), IN(0.9)], r: IN(1), color: 0x8d949c }],
-      slide: { back: IN(15), h: IN(3.2), racks: true, rackMat: M.plastic(0x1d1f22, 0.5), guide: HL - IN(1.5) },
-      net: { depth: IN(11), h: IN(16.5) },
-    });
+  // Dual HighTide intakes, each with a sewn half-box net riding out on its slide.
+  INTAKES.forEach((t, i) => {
+    const { slide } = t.build(m, i);
+    rideNet(slide, MM(2 * NET_Z(i)), MM(FRONT_X), MM(NET_DEPTH), MM(ROLLER_TOP), MM(NET_TOP));
+  });
   m.setAlliance(alliance);
   m.finalize();
   return m;
@@ -161,11 +160,11 @@ export const icarus5000 = def2026({
   location: 'Hingham, MA',
   archetype: 'Pancake turret with dual intakes',
   summary:
-    'Two rack-and-pinion side intakes (each carrying a half-box net) feed a low coaxial dye rotor; a 3"-tall pancake turret with a 6.4-48° hood aims on the move under a flat black top plate.',
+    'Two HighTide rack-and-pinion compression intakes, one each end (each carrying a half-box net), feed a low coaxial dye rotor; a 3"-tall pancake turret with a 6.4-48° hood aims on the move under a flat black top plate.',
   inspiredBy: modeledOn('5000', 'Icarus 2.0'),
   mechanisms: [
     { name: 'MK5n swerve', description: 'R1' },
-    { name: 'Dual side intakes', description: 'Rack-and-pinion, half-box nets' },
+    { name: 'Dual HighTide intakes', description: '4414’s compression intake at each end, half-box nets' },
     { name: 'Dye rotor', description: 'Coaxial, low bowl' },
     { name: 'Pancake turret', description: '18" ring gear, hood 6.4°-48°' },
     { name: 'Six cameras', description: 'Vision auto-aim' },

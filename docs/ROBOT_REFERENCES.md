@@ -54,6 +54,21 @@ path into the hopper, flows to the feeder and leaves the shooter's real exit as 
 (4414 was rebuilt from its CAD/binder subsystem by subsystem; its feeder is the owner's simplified
 dye rotor + kicker tube.)
 
+**HighTide intake on the roster (owner's decision).** Every 2026 robot except 1678, 2910 and 6329
+uses 4414's intake (`src/seasons/rebuilt2026/robots/hightideIntake.ts`): doubled 1/4" polycarbonate
+10DP racks tilted 5°, one Kraken X44 per side at a 10T pinion in fixed gearbox plates, the head with
+the Kraken X60 belt drive to the 2.25" clear compression roller, and the L-shaped scoop that drops
+onto the bumper so its bars push FUEL up under the roller; the slides stay out until the driver
+brings them in. This **replaces each team's own intake** (254/7769/2056/1690/5000 had their own
+rack-and-pinion intakes, 1323 a four-bar per the secondary source), so the intake on those six is
+not the team's real intake. The parts are placed so 4414's bumper face lands on the robot's bumper
+face. **Fitted per robot (assumed):** the rack spacing (the roller length follows), the stroke where
+the full 306 mm would run the stowed racks into the robot's shooter, the gearbox plate color, the end
+of the ball path in the hopper, and where an intake-mounted wall or net sits on the slide (in front
+of the head from the top of the roller up, like 4414's shell front panel). The racks run along the
+lower sides of each hopper, so the lowest FUEL layers sit inside them (`BoxBin.keepOut`) and the
+modeled capacities went down (listed per robot below).
+
 Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc2026-rebuilt-dashboard/)
 (index of CAD/binders/BtB transcripts; used to find primary sources), Statbotics 2026 EPA
 (tower points ≈ 0 for all ten teams, so climbers are modeled only where a source confirms one).
@@ -189,30 +204,35 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
 - **Confirmed:** MK5n swerve; full-width linearly deploying (rack-and-pinion) intake; net hopper 70+ with a pivoting belt-driven floor linked to the intake ("pulling the intake in while shooting lifts the floor"; the intake stows under the floor); full-width drum shooter with an adjustable (articulating) hood; triangle of compression (drum, bottom feeder roller, top hood roller); "bumper hopper" 8" polycarbonate walls on the bumpers + carbon hoop + net; ~25-28 BPS; does not shoot on the move.
 - **Modeled:** all of the above; the floor pivots with the intake ('lift' = 1 − intake deploy); intake retracts while shooting; 4 lanes; robot turns to dump out the back; OVERLOAD name on the walls.
 - **Assumed:** exact dimensions (28" x 26.5"), hood range 49-79°, drum diameter. No climber.
+- **Intake (owner):** HighTide intake, 220 mm stroke (the drum shooter's side plates fill the back 290 mm; with 4414's 306 mm the stowed racks would run into them). Stowed, the head rests over the bumper. Gearbox plates blue. The floor still lifts as the intake comes in. Capacity 72 → 65 (racks along the lower sides; team: 70+).
 
 ### 3. 7769 The CREW — CHUNK (Michigan champion)
 - **Sources:** [CAD + tech slides release](https://www.chiefdelphi.com/t/frc-7769-cad-tech-slides-chunk/521008) (CAD image; coach answers posts 5-20), [BtB](https://www.youtube.com/watch?v=6BrndIrOmgU), [match photo](https://i.imgur.com/pAzO1fI.jpeg).
 - **Confirmed:** linear intake on polycarbonate rack arms (WCP 10dp racks), each side driven independently; hopper ~70 max (50-60 in play), 105T timing-belt floor; indexer: powered top rollers over a static lower surface; 4" stealth shooting wheels; static (roller-less) hood surface that is up in the shooting position; has a climber; black CHUNK panels.
 - **Modeled:** as confirmed; wide 2-stream chamber; hood rises to shoot; capacity 56 (modeled volume); single telescoping climber tube.
 - **Assumed:** dimensions (28" x 26"), launch angle 64°, BPS 18, climber position and level (Level 1).
+- **Intake (owner):** HighTide intake, full stroke, racks 31.4 mm inside the frame side (clear of the climber tube and the CHUNK panels). Gearbox plates yellow. Capacity 56 → 50.
 
 ### 4. 1323 MadTown Robotics (World Champion) — LOW CONFIDENCE
 - **Sources:** [TBA team page + studio photos](https://www.thebluealliance.com/team/1323/2026) ([photo](https://i.imgur.com/R6IoG5z.jpeg), [photo](https://i.imgur.com/afnr2QW.jpeg)); FRC StratAnalyst video (secondary, via the dashboard).
 - **Confirmed (photos):** smoked-black hopper walls with team graphics ("MADTOWN ROBOTICS"), blue lattice turret ring with a camera, black link plates and carbon rollers at the intake end, net over the hopper. **Secondary source only:** dye-rotor/drum turret shooter, four-bar ground intake.
 - **Modeled:** four-bar intake, dye rotor under a turret, net hopper; deliberately conservative.
 - **Assumed:** swerve, all dimensions, turret range ±180°, capacity, rates. No climber.
+- **Intake (owner):** HighTide intake in place of the four-bar, full stroke. Gearbox plates blue. Capacity 58 → 49.
 
 ### 5. 2056 OP Robotics — Desperate Measures (Hopper champion)
 - **Version:** competition robot (not V1 "Desperate Times"). **Sources:** [technical binder + drawing packages](https://www.chiefdelphi.com/t/team-2056-op-robotics-2026-technical-binder-release/525183) ([binder PDF](https://2056.ca/wp-content/uploads/2026/10/OPR26-B-2056-Technical-Binder.pdf)), BtB, binder photos.
 - **Confirmed:** MK5n R1, 25.5" x 29.5"; linear-extending two-roller intake (2" silicone rollers, polycarbonate side arms, 2x1 bash bar); active roller floor (1.5" rollers), 2025 barge net; dual-belt singulator + kicker; turret on an 8" ID bearing, ±185° with an energy chain; 4" Fairlane flywheel (2 x X60), dual 2" stealth kicker; hood 73.5°→39.5° continuously variable on its own motor; intake retract (held) to empty the hopper while shooting.
 - **Modeled:** all of the above; intake carries the white front wall; capacity 62.
 - **Assumed:** turret position on the deck, BPS 12, intake reach (~11" past the frame, from the binder photos). Binder mentions climber plates but ~0 tower EPA: no climber.
+- **Intake (owner):** HighTide intake, full stroke, racks 38.6 mm inside the frame side so the roller belts clear the Voronoi side plates. The white OP ROBOTICS front wall rides on the slide in front of the head (from the top of the roller up), its side walls outside the Voronoi plates; the riding hopper section moves with it. Gearbox plates silver. Capacity 62 → 61.
 
 ### 6. 1690 Orbit — KEPLER (Galileo champion)
 - **Sources:** [reveal](https://www.chiefdelphi.com/t/orbit-1690-2026-robot-reveal-kepler/515277), [CAD release](https://www.chiefdelphi.com/t/frc-orbit-1690-2026-robot-cad-release/520673), BtB transcript via the dashboard, reveal/BtB images.
 - **Confirmed:** 29.5" x 24.5" (wide side = intake), MK5 swerve; rack-and-pinion intake with two silicone rollers + static bottom kicker, front extrusion; clear walls + net (~60); roller floor of 11 rollers → two vertical belts + kicker roller → C ramp; turret with 640° travel tucked toward the back corner, printed energy chain; LED ring; climbing not a focus.
 - **Modeled:** all of the above; capacity 48 (modeled low hopper + net heap).
 - **Assumed:** hood range, BPS 13. No climber.
+- **Intake (owner):** HighTide intake, full stroke, on the wide (29.5") side. Gearbox plates blue. Capacity 48 → 42.
 
 ### 7. 1678 Citrus Circuits — Limestone (Milstein champion)
 - **Sources:** [robot page](https://www.citruscircuits.org/2026-robot) (detailed subsystem text), [CAD + code](https://www.chiefdelphi.com/t/1678-citrus-circuits-2026-cad-and-robot-code-release/521535), BtB, photos.
@@ -237,3 +257,4 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
 - **Confirmed:** MK5n R1; dual compact side intakes with rack-and-pinion deployment (SRPP racks), dead-axle 2" rollers, SRPP hopper walls and sewn half-box fuel nets; coaxial dye rotor in a low bowl (1.3" off the floor) with hook + feed; low "inverted pancake" turret (~3" tall, 18" ring gear, 45:1), hood 6.4°→48°; black top plate, black lattice, red bumpers.
 - **Modeled:** all of the above; the intake on the side of travel deploys; capacity 38 (not published).
 - **Assumed:** turret travel ±200°, launch-angle range, BPS 9, intake reach (~11" past the frame, from the photo). No climber.
+- **Intake (owner):** a HighTide intake at each end (the intake on the side of travel deploys). Their stowed racks run past each other: front racks at 304 mm, back racks at 272 mm from the centerline, both inside the black lattice plates. Each sewn half-box net rides on its slide in front of the head. Gearbox plates red. Capacity 38 → 32.

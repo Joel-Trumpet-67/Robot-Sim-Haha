@@ -15,19 +15,17 @@ import {
   def2026,
   drumShooterModel,
   IN,
-  intakeModel,
-  linear,
   modeledOn,
   netTop,
   netWall,
   rail,
   textOn,
-  tint,
   TRENCH_FIT,
   trussPlate,
   wallXY,
   wallZY,
 } from './common';
+import { hightideIntake, insideRacks, standardFit } from './hightideIntake';
 
 /*
  * Team 254 The Cheesy Poofs, 2026 "Overload" (Curie champion). Sources: team254.com/frc/2026
@@ -63,24 +61,16 @@ const SHOOTER: DrumShooter & ShooterBase = {
   range: 6.2,
 };
 
+// HighTide (4414) intake, fitted to this robot (owner's choice of intake for the roster; see
+// hightideIntake.ts and docs/ROBOT_REFERENCES.md). Assumed fit: the drum shooter's side plates
+// fill the back 290 mm, so a 220 mm stroke (4414: 306 mm) keeps the stowed racks ahead of them;
+// stowed, the head rests over the bumper. Gearbox plates in 254 blue.
+const INTAKE = hightideIntake(standardFit(HL, HW, BUMPER_T, BUMPER_TOP, { stroke: 220, look: { gearbox: BLUE } }));
+
 const mech: RebuiltMech = {
-  intakes: [
-    {
-      side: 1,
-      motion: linear([HL - IN(3), IN(10.4)], [HL + BUMPER_T + IN(2.2), IN(3.2)]),
-      width: W - IN(1),
-      rollerR: IN(1),
-      deployTime: 0.35,
-      speed: 4.4,
-      entry: [
-        [-IN(1.5), IN(7)],
-        [-IN(7.5), IN(8)],
-      ],
-      holdTime: 0.5,
-    },
-  ],
+  intakes: [INTAKE.spec],
   hopper: {
-    bins: [
+    bins: insideRacks([
       {
         kind: 'box',
         x0: -HL + IN(8.2),
@@ -93,9 +83,10 @@ const mech: RebuiltMech = {
         // The floor's front lifts as the intake stows (lift = 1 − intake deploy).
         lift: { key: 'lift', at0: 0, at1: IN(5.5) },
       },
-    ],
+    ], [INTAKE]),
     feed: [-HL + IN(8.4), IN(4.6), 0],
-    capacity: 72,
+    // Team: 70+. With the HighTide racks along the lower sides, the modeled hopper holds 65 (61 + 4 staged).
+    capacity: 65,
     flow: 2.2,
     pack: 0.93,
   },
@@ -168,17 +159,8 @@ function buildModel(alliance: Alliance): RobotModel {
     textOn(R, 'OVERLOAD', IN(14), IN(3.2), -IN(1), IN(12.5), z + Math.sign(z) * IN(0.1), z > 0 ? 0 : Math.PI);
   }
 
-  // Full-width linear intake on black racks angled down over the bumper.
-  intakeModel(m, mech.intakes[0], 0, {
-    plate: tint(0x23262c, 0.7),
-    roller: 0x2a2c30,
-    extra: [
-      { at: [-IN(2.2), IN(0.9)], r: IN(0.75), color: 0x2a2c30 },
-      { at: [-IN(4.2), IN(1.7)], r: IN(0.75), color: 0x2a2c30 },
-    ],
-    slide: { back: IN(13), h: IN(2.6), racks: true, rackMat: M.plastic(0x15171a, 0.5), guide: HL - IN(1) },
-    motorAt: [-IN(7), IN(1.6)],
-  });
+  // HighTide intake (racks, scoop, compression roller, rack drives).
+  INTAKE.build(m, 0);
   m.setAlliance(alliance);
   m.finalize();
   return m;
@@ -192,11 +174,11 @@ export const overload254 = def2026({
   location: 'San Jose, CA',
   archetype: '4-wide dumper with articulating hood',
   summary:
-    'Full-width linear intake into a netted "bumper hopper" (70+ FUEL). The belt floor is linked to the intake: stowing it lifts the floor and compacts the last FUEL into a 4-wide drum that dumps ~25 a second. Curie champion.',
+    'HighTide’s rack-and-pinion compression intake (the roller squeezes FUEL under itself, the dropped scoop lifts it over the bumper) fills a netted "bumper hopper" (65 modeled, team: 70+). The belt floor is linked to the intake: stowing it lifts the floor and compacts the last FUEL into a 4-wide drum that dumps ~25 a second. Curie champion.',
   inspiredBy: modeledOn('254', 'Overload'),
   mechanisms: [
     { name: 'MK5n swerve', description: 'Fast alignment, no shooting on the move' },
-    { name: 'Linear intake', description: 'Full width, rack-and-pinion' },
+    { name: 'HighTide intake', description: '4414’s rack-and-pinion compression intake · 220 mm stroke' },
     { name: 'Bumper hopper', description: 'Smoked walls on the bumpers + net · 70+' },
     { name: 'Pivoting belt floor', description: 'Linked to the intake ("trash compactor")' },
     { name: '4-wide drum shooter', description: 'Articulating hood · no turret' },

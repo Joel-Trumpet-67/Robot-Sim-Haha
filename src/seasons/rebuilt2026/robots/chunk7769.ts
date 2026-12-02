@@ -14,8 +14,6 @@ import {
   def2026,
   drumShooterModel,
   IN,
-  intakeModel,
-  linear,
   modeledOn,
   netTop,
   textOn,
@@ -24,6 +22,7 @@ import {
   voronoiPlate,
   wallXY,
 } from './common';
+import { hightideIntake, insideRacks, standardFit } from './hightideIntake';
 
 /*
  * Team 7769 The CREW, 2026 "CHUNK" (Michigan champion, Einstein). Sources: CAD + tech slides
@@ -61,27 +60,17 @@ const SHOOTER: DrumShooter & ShooterBase = {
   range: 6.4,
 };
 
+// HighTide (4414) intake, fitted to this robot (owner's choice of intake for the roster; see
+// hightideIntake.ts and docs/ROBOT_REFERENCES.md). Gearbox plates in CHUNK yellow.
+const INTAKE = hightideIntake(standardFit(HL, HW, BUMPER_T, BUMPER_TOP, { look: { gearbox: 0xf2c230 } }));
+
 const mech: RebuiltMech = {
-  intakes: [
-    {
-      side: 1,
-      motion: linear([HL - IN(5.5), IN(7.2)], [HL + BUMPER_T + IN(2.3), IN(3.2)]),
-      width: W - IN(1.5),
-      rollerR: IN(1),
-      deployTime: 0.35,
-      speed: 4,
-      entry: [
-        [-IN(2.2), IN(6.5)],
-        [-IN(8.4), IN(7.3)],
-      ],
-      holdTime: 0.6,
-    },
-  ],
+  intakes: [INTAKE.spec],
   hopper: {
-    bins: [{ kind: 'box', x0: -HL + IN(8.8), x1: HL - IN(0.4), z0: -HW + IN(0.5), z1: HW - IN(0.5), floor0: IN(4.4), floor1: IN(4.4), top: IN(25) }],
+    bins: insideRacks([{ kind: 'box', x0: -HL + IN(8.8), x1: HL - IN(0.4), z0: -HW + IN(0.5), z1: HW - IN(0.5), floor0: IN(4.4), floor1: IN(4.4), top: IN(25) }], [INTAKE]),
     feed: [-HL + IN(9.2), IN(4.4), 0],
-    // Team: ~70 max, 50-60 in play; the modeled hopper + net heap holds 56.
-    capacity: 56,
+    // Team: ~70 max, 50-60 in play; the modeled hopper + net heap holds 50 beside the HighTide racks (was 56).
+    capacity: 50,
     flow: 2.2,
     pack: 0.9,
   },
@@ -173,13 +162,7 @@ function buildModel(alliance: Alliance): RobotModel {
   climberTubes(m, { x: -HL + IN(9.8), deck, zs: [HW - IN(3)], height: IN(15), travel: IN(16), color: 0xc9ced4 });
 
   // Linear intake: polycarbonate rack arms, independently driven sides, black rollers.
-  intakeModel(m, mech.intakes[0], 0, {
-    plate: tint(0xdfe9f2, 0.5),
-    roller: 0x1b1c1f,
-    extra: [{ at: [-IN(2.2), IN(1)], r: IN(0.8), color: 0x1b1c1f }],
-    slide: { back: IN(12.5), h: IN(3), racks: true, rackMat: M.anodized(0xb9bec4), guide: HL - IN(1.2) },
-    motorAt: [-IN(6.5), IN(1.6)],
-  });
+  INTAKE.build(m, 0);
   const tens = new THREE.Mesh(new THREE.CylinderGeometry(IN(0.9), IN(0.9), IN(0.6), 16), M.plastic(0x2f74ff, 0.6));
   tens.rotation.x = Math.PI / 2;
   tens.position.set(HL - IN(1.5), IN(8.3), HW + IN(0.2));
@@ -197,11 +180,11 @@ export const chunk7769 = def2026({
   location: 'Royal Oak, MI',
   archetype: 'Wide single-chamber dumper',
   summary:
-    'A linear rack intake fills a 50-70 FUEL hopper over a belt floor; powered top rollers feed a wide 4" stealth-wheel chamber under a static hood that rises to shoot. Climbs. Michigan champion.',
+    'HighTide’s rack-and-pinion compression intake fills a 50-70 FUEL hopper over a belt floor; powered top rollers feed a wide 4" stealth-wheel chamber under a static hood that rises to shoot. Climbs. Michigan champion.',
   inspiredBy: modeledOn('7769', 'CHUNK'),
   mechanisms: [
     { name: 'Swerve', description: 'Simple and durable' },
-    { name: 'Linear intake', description: 'Polycarb racks, sides driven independently' },
+    { name: 'HighTide intake', description: '4414’s rack-and-pinion compression intake · scoop on the bumper' },
     { name: 'Belt-floor hopper', description: '~70 max · net top' },
     { name: 'Wide chamber shooter', description: '4" stealth wheels · no turret' },
     { name: 'Static hood', description: 'Rises to shoot, down for the trench' },

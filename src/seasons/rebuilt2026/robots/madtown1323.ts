@@ -13,7 +13,6 @@ import {
   def2026,
   dyeRotorModel,
   IN,
-  intakeModel,
   modeledOn,
   netTop,
   netWall,
@@ -23,6 +22,7 @@ import {
   wallXY,
   wallZY,
 } from './common';
+import { hightideIntake, insideRacks, standardFit } from './hightideIntake';
 
 /*
  * Team 1323 MadTown Robotics, 2026 (World Champion, Daly). LOW-CONFIDENCE subsystems: the team
@@ -56,32 +56,22 @@ const SHOOTER: TurretShooter & ShooterBase = {
   range: 7,
 };
 
+// HighTide (4414) intake, fitted to this robot (owner's choice of intake for the roster; see
+// hightideIntake.ts and docs/ROBOT_REFERENCES.md). It replaces the four-bar
+// of the secondary source (owner). Gearbox plates in MadTown blue.
+const INTAKE = hightideIntake(standardFit(HL, HW, BUMPER_T, BUMPER_TOP, { look: { gearbox: BLUE } }));
+
 const mech: RebuiltMech = {
-  intakes: [
-    {
-      side: 1,
-      // Parallel four-bar: links swing from upright (stowed against the end wall) down over the bumper.
-      motion: { kind: 'fourbar', a: [HL - IN(2), IN(11)], b: [HL - IN(2), IN(6.5)], link: IN(10), stow: (80 * Math.PI) / 180, deploy: (-35 * Math.PI) / 180, roller: [0, -IN(2.2)] },
-      width: W - IN(1.5),
-      rollerR: IN(1.25),
-      deployTime: 0.4,
-      speed: 4,
-      entry: [
-        [-IN(2.5), IN(6.4)],
-        [-IN(8.5), IN(7.6)],
-      ],
-      holdTime: 0.5,
-    },
-  ],
+  intakes: [INTAKE.spec],
   hopper: {
-    bins: [
+    bins: insideRacks([
       { kind: 'ring', x: ROTOR.x, z: ROTOR.z, r0: IN(3.2), r1: IN(12.2), floor: IN(4.4), top: IN(4.4) + 2 * IN(2.955) + IN(0.4) },
       { kind: 'box', x0: ROTOR.x + IN(12.2), x1: HL - IN(0.9), z0: -HW + IN(0.4), z1: HW - IN(0.4), floor0: IN(4.4), floor1: IN(4.4), top: IN(10.4) },
       { kind: 'box', x0: -HL + IN(0.6), x1: HL - IN(0.9), z0: -HW + IN(0.4), z1: HW - IN(0.4), floor0: IN(10.1), floor1: IN(10.1), top: IN(25) },
-    ],
+    ], [INTAKE]),
     feed: [ROTOR.x, IN(4.4), ROTOR.z],
-    // Capacity not published (estimate).
-    capacity: 58,
+    // Capacity not published (estimate); 49 beside the HighTide racks (was 58).
+    capacity: 49,
     flow: 2.0,
     pack: 0.93,
   },
@@ -145,17 +135,7 @@ function buildModel(alliance: Alliance): RobotModel {
   }
 
   // Four-bar intake: black link plates and carbon rollers.
-  intakeModel(m, mech.intakes[0], 0, {
-    plate: M.plastic(0x141516, 0.45),
-    roller: 0x1b1c1f,
-    extra: [{ at: [-IN(1.6), -IN(1.9)], r: IN(0.8), color: 0x1b1c1f }],
-    arm: [
-      [-IN(1.4), -IN(1.6)],
-      [IN(10) + IN(1.4), -IN(1.6)],
-      [IN(10) + IN(1.4), IN(1.6)],
-      [-IN(1.4), IN(1.6)],
-    ],
-  });
+  INTAKE.build(m, 0);
   m.setAlliance(alliance);
   m.finalize();
   return m;
@@ -167,13 +147,13 @@ export const madtown1323 = def2026({
   teamName: 'MadTown Robotics',
   robotName: '2026 robot',
   location: 'Madera, CA',
-  archetype: 'Turret shooter with four-bar intake',
+  archetype: 'Turret shooter with the HighTide intake',
   summary:
-    'A four-bar ground intake swings out over the bumper into a smoked-black netted hopper; a dye rotor feeds a blue lattice turret on top. World Champion with 4414. (Subsystem details are from secondary sources; kept conservative.)',
+    'HighTide’s rack-and-pinion compression intake slides out over the bumper and feeds a smoked-black netted hopper; a dye rotor feeds a blue lattice turret on top. World Champion with 4414. (Subsystem details are from secondary sources; kept conservative.)',
   inspiredBy: modeledOn('1323'),
   mechanisms: [
     { name: 'Swerve', description: 'Assumed' },
-    { name: 'Four-bar intake', description: 'Black link plates, carbon rollers' },
+    { name: 'HighTide intake', description: '4414’s rack-and-pinion compression intake · scoop on the bumper' },
     { name: 'Dye rotor indexer', description: 'Under the turret' },
     { name: 'Turret shooter', description: 'Blue lattice ring, camera on top' },
     { name: 'Netted hopper', description: 'Smoked walls with team graphics' },

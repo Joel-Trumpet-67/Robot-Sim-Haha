@@ -34,6 +34,15 @@ and the intake's entry points (open decision 1).
    state it on the robot's card.
 2. Not modeled: the 1.5" bottom roller and the real kicker (omni wheels, ramp, "dolphin fin").
 
+**HighTide intake on the roster (owner):** 254, 7769, 1323, 2056, 1690 and 5000 now use 4414's intake
+(`src/seasons/rebuilt2026/robots/hightideIntake.ts`, one module shared with 4414, placed on each robot's
+bumper face). 1678, 2910 and 6329 keep their own intakes (owner). Fitted per robot (assumed, in the
+manifest): rack spacing, stroke (254: 220 mm, the rest 4414's 306 mm), the ball path's end in the hopper, and
+the intake-mounted wall (2056) / nets (5000) moved in front of the head. Their lattice hoppers keep FUEL
+inside the racks (`BoxBin.keepOut`), so their capacities went down (254 65, 7769 50, 1323 49, 2056 61,
+1690 42, 5000 32). Open: whether to give those six robots physical piles like 4414 and grow their hoppers
+back to the teams' numbers.
+
 Workflow for the next robots: `docs/REBUILD_PLAYBOOK.md`.
 
 Suggested next work (only when the owner asks):

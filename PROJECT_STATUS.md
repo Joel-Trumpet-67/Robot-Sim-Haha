@@ -11,6 +11,7 @@ CRESCENDO 2024, REEFSCAPE 2025 and REBUILT 2026 are all playable and complete fo
 photos, and the owner's ten 2026 reference robots rebuilt from team CAD/binders/photos with their
 real mechanisms and physical FUEL handling (evidence manifest in docs/ROBOT_REFERENCES.md).
 4414 RIPCURRENT is rebuilt from the team CAD/binder: compression intake, hopper walls + extending shell, physical FUEL in the hopper (dye rotor, funnels, kicker inlet), turret shooter, hood, net over the whole robot (open at the turret), capacity 100, intake stays out until V / L3 brings it in.
+Every REBUILT robot except 1678, 2910 and 6329 uses 4414's HighTide intake (owner), shared as one module and fitted to each robot's bumper, frame and shooter.
 REEFSCAPE and REBUILT fields rebuilt from the official manual figures (docs/VISUAL_AUDIT.md).
 
 ## Working systems
@@ -24,7 +25,7 @@ REEFSCAPE and REBUILT fields rebuilt from the official manual figures (docs/VISU
 - **Pieces:** pooled, instanced (FUEL), pinning (CORAL on branches, REEF ALGAE), stale-contact-safe,
   and `carried` (inside a robot mechanism: never teleported, released through the real exit).
 - **Mechanism components (`src/robot/mech`):** profiled axes, turret wrap, intake kinematics
-  (slapdown / rack-and-pinion / four-bar), hopper storage with flowing close-packed slots, feeder
+  (slapdown / rack-and-pinion / four-bar; the shared HighTide intake), hopper storage with flowing close-packed slots, feeder
   lanes with staging. Used by all ten REBUILT robots; geometry is shared with the models.
 - **UI:** title, season select (SVG art), robot select (3D preview), match setup with an auto
   picker, HUD (scorebug, robot panel, capacity bar, level selector, minimap, banners), results

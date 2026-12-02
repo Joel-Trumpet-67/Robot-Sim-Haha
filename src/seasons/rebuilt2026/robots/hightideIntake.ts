@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import { circle, M, motor, plate, zCylinder, type P2 } from '../../../robot/parts';
 import type { RobotModel } from '../../../robot/RobotModel';
 import type { IntakeSpec } from '../../../robot/mech/intake';
-import type { Bin } from '../../../robot/mech/storage';
-import { FUEL_R } from '../constants';
+import type { Bin, BoxBin } from '../../../robot/mech/storage';
 import { IN, linear } from './common';
 
 /*
@@ -58,6 +57,10 @@ const TEETH_END = 459.5;
 export const HEAD_X0 = 514; // step up from the strip to the head
 export const HEAD_X1 = 643.5; // front edge of the head
 const NOTCH: P2 = [617, 203]; // clearance cut for the scoop's short leg and the high bar
+/** Front edge of 4414's impact guards = front of the extending shell (drawing frame). */
+export const FRONT_X = 643.5 + 30;
+/** Top of the roller: 4414's shell front panel stops here (owner), so FUEL passes under it. */
+export const ROLLER_TOP = 175 + 28.6;
 export const MOTOR_BORE: P2 = [586.6, 238.1]; // Kraken X60 (bolt circle r 25.4)
 const HEAD_HOLES: P2[] = [
   [529.3, 273.6],
@@ -650,31 +653,35 @@ export function standardFit(halfLength: number, halfWidth: number, bumperT: numb
 }
 
 /**
- * Keeps a lattice hopper's FUEL inside the racks: the part of each box below the rack tops is
- * narrowed to the racks' inner faces (the racks are the hopper's lower side guides, as on 4414),
- * the part above stays full width. Rotor rings are kept inside the racks too.
+ * Keeps a lattice hopper's FUEL clear of the racks: a ball whose bottom is below the rack tops may
+ * not reach past the racks' inner faces (the racks are the hopper's lower side guides, as on 4414).
+ * Rotor rings are kept inside the racks.
  */
-export function insideRacks(bins: Bin[], ...intakes: HightideIntake[]): Bin[] {
-  const inner = Math.min(...intakes.map((t) => t.rackInner)) - 0.002;
-  const top = Math.max(...intakes.map((t) => t.rackTop));
-  const out: Bin[] = [];
-  for (const b of bins) {
-    if (b.kind === 'ring') {
-      out.push({ ...b, r1: Math.min(b.r1, inner - Math.abs(b.z)) });
-      continue;
-    }
-    const z0 = Math.max(b.z0, -inner);
-    const z1 = Math.min(b.z1, inner);
-    if (b.floor0 >= top && b.floor1 >= top) {
-      out.push(b);
-      continue;
-    }
-    if (b.top <= top + 2 * FUEL_R) {
-      out.push({ ...b, z0, z1 });
-      continue;
-    }
-    out.push({ ...b, z0, z1, top });
-    out.push({ ...b, floor0: Math.max(top, b.floor0), floor1: Math.max(top, b.floor1) });
-  }
-  return out;
+export function insideRacks(bins: Bin[], intakes: HightideIntake[]): Bin[] {
+  const halfW = Math.min(...intakes.map((t) => t.rackInner)) - 0.002;
+  const below = Math.max(...intakes.map((t) => t.rackTop));
+  return bins.map((b) => (b.kind === 'ring' ? { ...b, r1: Math.min(b.r1, halfW - Math.abs(b.z)) } : { ...b, keepOut: { halfW, below } }));
+}
+
+/**
+ * Lattice bin that rides out with the slide (an extending hopper section): deployed from `back`
+ * (drawing-frame x, mm) to just inside the front wall at FRONT_X, floor and top in mm (deployed),
+ * |z| ≤ halfW (m). Returned in its stowed position with the ride offset, in the robot frame.
+ */
+export function rideBin(ht: HightideIntake, index: number, back: number, floor: number, top: number, halfW: number): BoxBin {
+  const s = ht.fit.side;
+  const [sx, sy] = ht.shift;
+  const x0 = MM(back + ht.dx + sx);
+  const x1 = MM(FRONT_X - 6 + ht.dx + sx);
+  return {
+    kind: 'box',
+    x0: s > 0 ? x0 : -x1,
+    x1: s > 0 ? x1 : -x0,
+    z0: -halfW,
+    z1: halfW,
+    floor0: MM(floor + sy),
+    floor1: MM(floor + sy),
+    top: MM(top + sy),
+    ride: { key: `intake${index}`, dx: -s * MM(sx), dy: -MM(sy) },
+  };
 }

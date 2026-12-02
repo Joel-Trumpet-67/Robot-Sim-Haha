@@ -37,6 +37,11 @@ export interface BoxBin {
   ride?: { key: string; dx: number; dy?: number };
   /** Floor lifts with a mechanism value: extra height = lift · value · (fraction toward x0..x1). */
   lift?: { key: string; at0: number; at1: number };
+  /**
+   * Parts inside the volume at the sides (e.g. intake racks): no ball may reach past |z| = halfW
+   * while its bottom is below `below` (slots there are left out).
+   */
+  keepOut?: { halfW: number; below: number };
 }
 
 export interface RingBin {
@@ -115,17 +120,43 @@ export class Hopper {
         };
         const X = spread(b.x0, b.x1);
         const Z = spread(b.z0, b.z1);
-        const hx = X.pts.length > 1 ? X.gap / 2 : 0;
-        const hz = Z.pts.length > 1 ? Z.gap / 2 : 0;
-        const dy = Math.sqrt(Math.max(s * s * 0.25, s * s - hx * hx - hz * hz));
+        // Layers that reach down past keepOut.below are narrowed to |z| ≤ keepOut.halfW.
+        const k = b.keepOut;
+        const NZ = k ? spread(Math.max(b.z0, -k.halfW), Math.min(b.z1, k.halfW)) : Z;
+        const half = (S: { pts: number[]; gap: number }) => (S.pts.length > 1 ? S.gap / 2 : 0);
+        const hx = half(X);
         const odd = (pts: number[], h: number) => (h > 0 ? pts.slice(0, -1).map((v) => v + h) : pts);
+        const fMin = Math.min(b.floor0, b.floor1);
+        let lift = 0;
+        let prev: { xs: number[]; zs: number[] } | null = null;
         for (let layer = 0; layer < 18; layer++) {
           const xs = layer % 2 ? odd(X.pts, hx) : X.pts;
-          const zs = layer % 2 ? odd(Z.pts, hz) : Z.pts;
+          const narrowAt = (h: number) => !!k && fMin + h < k.below;
+          const zsAt = (h: number) => {
+            const S = narrowAt(h) ? NZ : Z;
+            return layer % 2 ? odd(S.pts, half(S)) : S.pts;
+          };
+          // Layer pitch: the next layer sits as low as it can with every ball at least s from the
+          // layer below (nested in its hollows, as before; more where the narrow lower layers meet
+          // the full-width ones).
+          if (prev) {
+            const p = prev;
+            const step = (zs: number[]) => {
+              let dh = Infinity;
+              for (const xa of p.xs) for (const za of p.zs) for (const xb of xs) for (const zb of zs) dh = Math.min(dh, Math.hypot(xa - xb, za - zb));
+              return Math.sqrt(Math.max(s * s * 0.25, s * s - dh * dh));
+            };
+            // A narrow layer must stay below the threshold T; a full-width one sits at or above it.
+            const T = k ? k.below - fMin : -Infinity;
+            const n = step(layer % 2 ? odd(NZ.pts, half(NZ)) : NZ.pts);
+            lift = lift + n < T ? lift + n : Math.max(lift + step(layer % 2 ? odd(Z.pts, half(Z)) : Z.pts), T);
+          }
+          const zs = zsAt(lift);
+          prev = { xs, zs };
           let any = false;
           for (const x of xs) {
             const f = b.floor0 + ((b.floor1 - b.floor0) * (x - b.x0)) / (b.x1 - b.x0 || 1);
-            const y = f + r + layer * dy;
+            const y = f + r + lift;
             if (y > b.top - r + 1e-6) continue;
             for (const z of zs) {
               this.slots.push({ bin: bi, layer, base: new THREE.Vector3(x, y, z) });

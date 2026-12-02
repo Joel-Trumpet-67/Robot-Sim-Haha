@@ -12,8 +12,7 @@ import {
   boxEdges,
   def2026,
   IN,
-  intakeModel,
-  linear,
+  rideWall,
   modeledOn,
   netTop,
   netWall,
@@ -26,6 +25,7 @@ import {
   wallXY,
   wallZY,
 } from './common';
+import { FRONT_X, hightideIntake, insideRacks, MM, rideBin, ROLLER_TOP, standardFit } from './hightideIntake';
 
 /*
  * Team 2056 OP Robotics, 2026 "Desperate Measures" — the competition robot, not the V1
@@ -64,30 +64,25 @@ const SHOOTER: TurretShooter & ShooterBase = {
   range: 7.6,
 };
 
+// HighTide (4414) intake, fitted to this robot (owner's choice of intake for the roster; see
+// hightideIntake.ts and docs/ROBOT_REFERENCES.md). Assumed fit: the racks 38.6 mm inside the
+// frame side so the roller belts clear the Voronoi side plates. Gearbox plates in silver.
+const INTAKE = hightideIntake(standardFit(HL, HW, BUMPER_T, BUMPER_TOP, { rackZ: HW * 1000 - 38.6, look: { gearbox: SILVER } }));
+
 const mech: RebuiltMech = {
-  intakes: [
-    {
-      side: 1,
-      motion: linear([HL - IN(2), IN(6.5)], [HL + IN(11.25), IN(3.1)]),
-      width: W - IN(1.5),
-      rollerR: IN(1),
-      deployTime: 0.35,
-      speed: 4,
-      entry: [
-        [-IN(2.2), IN(6.6)],
-        [-IN(8.5), IN(7.4)],
-      ],
-      holdTime: 0.6,
-    },
-  ],
+  intakes: [INTAKE.spec],
   hopper: {
-    bins: [
-      { kind: 'box', x0: -HL + IN(7.2), x1: HL - IN(0.6), z0: -HW + IN(0.6), z1: HW - IN(0.6), floor0: IN(4.6), floor1: IN(4.6), top: IN(26) },
-      // Front section rides out with the intake (its front wall is on the intake).
-      { kind: 'box', x0: HL - IN(13.85), x1: HL - IN(4.45), z0: -HW + IN(1.2), z1: HW - IN(1.2), floor0: IN(9.4), floor1: IN(9.4), top: IN(24.6), ride: { key: 'intake0', dx: IN(13.25), dy: -IN(3.4) } },
-    ],
+    bins: insideRacks(
+      [
+        { kind: 'box', x0: -HL + IN(7.2), x1: HL - IN(0.6), z0: -HW + IN(0.6), z1: HW - IN(0.6), floor0: IN(4.6), floor1: IN(4.6), top: IN(26) },
+        // Front section rides out with the intake (its front wall is on the intake), above the roller.
+        rideBin(INTAKE, 0, FRONT_X - IN(10) * 1000, ROLLER_TOP, IN(21.2) * 1000, HW - IN(1.2)),
+      ],
+      [INTAKE],
+    ),
     feed: [-HL + IN(7.5), IN(4.6), TURRET.z],
-    capacity: 62,
+    // Modeled volume: 61 beside the HighTide racks (was 62).
+    capacity: 61,
     flow: 2.0,
     pack: 0.93,
   },
@@ -160,16 +155,11 @@ function buildModel(alliance: Alliance): RobotModel {
     deckY: IN(15.4),
   });
 
-  // Linear intake: clear polycarbonate arms on racks, two silicone rollers, bash bar, and the
-  // hopper's white front wall riding on it.
-  intakeModel(m, mech.intakes[0], 0, {
-    plate: tint(0xdfe9f2, 0.45),
-    roller: 0x9aa1a9,
-    extra: [{ at: [-IN(2.3), IN(1.0)], r: IN(1), color: 0x9aa1a9 }],
-    bash: SILVER,
-    slide: { back: IN(15), h: IN(3), racks: true, rackMat: M.plastic(0x1b1c1f, 0.6), guide: HL - IN(1.5) },
-    wall: { h: IN(14), y0: IN(6.6), mat: M.plastic(0xf2f2f2, 0.5), sides: IN(10), sideMat: tint(0xdfe9f2, 0.22), text: ['OP ROBOTICS', '#1d4fbf'] },
-  });
+  // HighTide intake, with the hopper’s white front wall riding on it: in front of the head (as 4414's
+  // shell front panel), from the top of the roller up; its side walls run outside the Voronoi plates.
+  const { slide } = INTAKE.build(m, 0);
+  const op = { h: 0, mat: M.plastic(0xf2f2f2, 0.5), sides: IN(10), sideMat: tint(0xdfe9f2, 0.22), text: ['OP ROBOTICS', '#1d4fbf'] as [string, string] };
+  rideWall(slide, 2 * (HW - IN(0.5) + 0.0015), MM(FRONT_X), MM(ROLLER_TOP), IN(17.1), op);
   m.setAlliance(alliance);
   m.finalize();
   return m;
@@ -183,12 +173,12 @@ export const measures2056 = def2026({
   location: 'Stoney Creek, ON',
   archetype: 'Turret shooter with variable hood',
   summary:
-    'A two-roller linear intake carries the hopper front wall out and back; a roller floor and belt singulator feed a ±185° turret with a separately driven, continuously variable hood. Hopper division champion.',
+    'HighTide’s rack-and-pinion compression intake carries the hopper’s white front wall out and back; a roller floor and belt singulator feed a ±185° turret with a separately driven, continuously variable hood. Hopper division champion.',
   inspiredBy: modeledOn('2056', 'Desperate Measures'),
   mechanisms: [
     { name: 'MK5n swerve', description: '25.5" x 29.5", R1' },
-    { name: 'Linear intake', description: 'Two 2" silicone rollers, polycarb arms' },
-    { name: 'Roller-floor hopper', description: 'Net top · ~62 FUEL' },
+    { name: 'HighTide intake', description: '4414’s rack-and-pinion compression intake · scoop on the bumper' },
+    { name: 'Roller-floor hopper', description: 'Net top · ~61 FUEL' },
     { name: 'Turret ±185°', description: '4" flywheel + backspin kicker' },
     { name: 'Variable hood', description: '73.5° → 39.5°, separate axis' },
   ],

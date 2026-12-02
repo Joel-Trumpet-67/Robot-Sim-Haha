@@ -13,8 +13,6 @@ import {
   boxEdges,
   def2026,
   IN,
-  intakeModel,
-  linear,
   modeledOn,
   netTop,
   roller,
@@ -25,6 +23,7 @@ import {
   wallXY,
   wallZY,
 } from './common';
+import { hightideIntake, insideRacks, standardFit } from './hightideIntake';
 
 /*
  * Team 1690 Orbit, 2026 "KEPLER" (Einstein, Galileo champion). Sources: reveal thread (CD #515277),
@@ -64,30 +63,20 @@ const SHOOTER: TurretShooter & ShooterBase = {
   range: 7,
 };
 
+// HighTide (4414) intake, fitted to this robot (owner's choice of intake for the roster; see
+// hightideIntake.ts and docs/ROBOT_REFERENCES.md). Gearbox plates in Orbit blue.
+const INTAKE = hightideIntake(standardFit(HL, HW, BUMPER_T, BUMPER_TOP, { look: { gearbox: BLUE } }));
+
 const mech: RebuiltMech = {
-  intakes: [
-    {
-      side: 1,
-      motion: linear([HL - IN(5), IN(6.5)], [HL + BUMPER_T + IN(2.2), IN(3.1)]),
-      width: W - IN(1.5),
-      rollerR: IN(1),
-      deployTime: 0.3,
-      speed: 4.2,
-      entry: [
-        [-IN(2.2), IN(6.5)],
-        [-IN(8), IN(7.2)],
-      ],
-      holdTime: 0.5,
-    },
-  ],
+  intakes: [INTAKE.spec],
   hopper: {
-    bins: [
+    bins: insideRacks([
       { kind: 'box', x0: -HL + IN(0.6), x1: HL - IN(0.6), z0: -HW + IN(0.6), z1: HW - IN(12.6), floor0: IN(4.3), floor1: IN(4.3), top: IN(24.5) },
       { kind: 'box', x0: -HL + IN(12.3), x1: HL - IN(0.6), z0: HW - IN(12.6), z1: HW - IN(0.6), floor0: IN(4.3), floor1: IN(4.3), top: IN(24.5) },
-    ],
+    ], [INTAKE]),
     feed: [-HL + IN(3.2), IN(4.3), TURRET.z],
-    // Team: ~60 with the net; the modeled low hopper + net heap holds 48.
-    capacity: 48,
+    // Team: ~60 with the net; the modeled low hopper + net heap holds 42 beside the HighTide racks (was 48).
+    capacity: 42,
     flow: 2.0,
     pack: 0.9,
   },
@@ -145,17 +134,7 @@ function buildModel(alliance: Alliance): RobotModel {
   });
 
   // Wide rack-and-pinion intake: two silicone rollers + static kicker, 25x50 front extrusion.
-  intakeModel(m, mech.intakes[0], 0, {
-    plate: M.anodized(0xc9ced4),
-    roller: 0x8d949c,
-    extra: [
-      { at: [-IN(2.3), IN(0.9)], r: IN(1), color: 0x8d949c },
-      { at: [-IN(0.8), -IN(1.5)], r: IN(0.55), color: 0x2a2c30 },
-    ],
-    bash: 0xc9ced4,
-    slide: { back: IN(11), h: IN(2.8), racks: true, rackMat: tint(0xdfe9f2, 0.55), guide: HL - IN(1.2) },
-    motorAt: [-IN(6), IN(1.4)],
-  });
+  INTAKE.build(m, 0);
   m.setAlliance(alliance);
   m.finalize();
   return m;
@@ -169,11 +148,11 @@ export const kepler1690 = def2026({
   location: 'Binyamina, Israel',
   archetype: '640° turret trench-runner',
   summary:
-    'A low trench-runner: a wide rack-and-pinion intake feeds a clear netted hopper; a roller floor and vertical belts lift FUEL into a corner turret that turns 640° and shoots on the move. Galileo champion.',
+    'A low trench-runner: HighTide’s rack-and-pinion compression intake feeds a clear netted hopper; a roller floor and vertical belts lift FUEL into a corner turret that turns 640° and shoots on the move. Galileo champion.',
   inspiredBy: modeledOn('1690', 'Kepler'),
   mechanisms: [
     { name: 'MK5 swerve', description: '29.5" x 24.5", wide side intakes' },
-    { name: 'Rack-and-pinion intake', description: 'Two silicone rollers + static kicker' },
+    { name: 'HighTide intake', description: '4414’s rack-and-pinion compression intake · scoop on the bumper' },
     { name: 'Roller-floor hopper', description: 'Clear walls, net · ~60 FUEL' },
     { name: 'Belt indexer', description: 'Vertical belts + kicker roller' },
     { name: '640° turret', description: 'Corner-mounted, energy chain, LED ring' },

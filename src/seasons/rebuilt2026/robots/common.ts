@@ -362,6 +362,34 @@ export interface IntakeLook {
   motorAt?: P2;
 }
 
+/** Hopper wall riding on an extending intake: front wall at x = fx from y0 to y1, optional side walls back from it. */
+export function rideWall(car: THREE.Object3D, W: number, fx: number, y0: number, y1: number, wl: NonNullable<IntakeLook['wall']>, sideY0 = y0) {
+  const wallGroup = new THREE.Group();
+  car.add(wallGroup);
+  wallZY(wallGroup, -W / 2, W / 2, y0, y1, fx, wl.mat);
+  if (wl.sides) for (const z of [W / 2 + IN(0.1), -W / 2 - IN(0.1)]) wallXY(wallGroup, fx - wl.sides, fx, sideY0, y1, z, wl.sideMat ?? wl.mat);
+  if (wl.edge !== undefined) {
+    rail(wallGroup, new THREE.Vector3(fx, y1, -W / 2), new THREE.Vector3(fx, y1, W / 2), wl.edge, IN(0.75), IN(0.75));
+    for (const z of [W / 2, -W / 2]) rail(wallGroup, new THREE.Vector3(fx, sideY0, z), new THREE.Vector3(fx, y1, z), wl.edge, IN(0.75), IN(0.75));
+  }
+  if (wl.text) textOn(wallGroup, wl.text[0], W * 0.82, (y1 - y0) * 0.5, fx + IN(0.12), (y0 + y1) / 2, 0, Math.PI / 2, wl.text[1]);
+  return wallGroup;
+}
+
+/** Sewn half-box net riding on an extending intake: front face at x = fx, `depth` back, from y0 up to y1. */
+export function rideNet(car: THREE.Object3D, W: number, fx: number, depth: number, y0: number, y1: number) {
+  netTop(car, fx - depth, fx, -W / 2, W / 2, y1, IN(0.2), 0.035);
+  netWall(car, fx - depth, fx, y0, y1, W / 2, 0.035);
+  netWall(car, fx - depth, fx, y0, y1, -W / 2, 0.035);
+  const nw = new THREE.Mesh(new THREE.PlaneGeometry(W, y1 - y0), netMaterial(0x111214, 0.035, 0.92));
+  nw.rotation.y = Math.PI / 2;
+  nw.position.set(fx, (y1 + y0) / 2, 0);
+  const uv = nw.geometry.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * W, uv.getY(i) * (y1 - y0));
+  car.add(nw);
+  rail(car, new THREE.Vector3(fx, y1, -W / 2), new THREE.Vector3(fx, y1, W / 2), 0x1b1c1f, IN(0.6), IN(0.6));
+}
+
 export function intakeModel(m: RobotModel, spec: IntakeSpec, index: number, look: IntakeLook) {
   const wrap = new THREE.Group();
   if (spec.side < 0) wrap.rotation.y = Math.PI;
@@ -441,34 +469,8 @@ export function intakeModel(m: RobotModel, spec: IntakeSpec, index: number, look
       }
     }
     rollers(car, rx, ry);
-    if (look.wall) {
-      const wl = look.wall;
-      const fx = rx - spec.rollerR - IN(1.2);
-      const wallGroup = new THREE.Group();
-      car.add(wallGroup);
-      const y0 = ry + (wl.y0 ?? IN(1.5));
-      wallZY(wallGroup, -W / 2, W / 2, y0, ry + wl.h, fx, wl.mat);
-      if (wl.sides) for (const z of [W / 2 + IN(0.1), -W / 2 - IN(0.1)]) wallXY(wallGroup, fx - wl.sides, fx, ry + IN(1.5), ry + wl.h, z, wl.sideMat ?? wl.mat);
-      if (wl.edge !== undefined) {
-        rail(wallGroup, new THREE.Vector3(fx, ry + wl.h, -W / 2), new THREE.Vector3(fx, ry + wl.h, W / 2), wl.edge, IN(0.75), IN(0.75));
-        for (const z of [W / 2, -W / 2]) rail(wallGroup, new THREE.Vector3(fx, ry + IN(1.5), z), new THREE.Vector3(fx, ry + wl.h, z), wl.edge, IN(0.75), IN(0.75));
-      }
-      if (wl.text) textOn(wallGroup, wl.text[0], W * 0.82, (ry + wl.h - y0) * 0.5, fx + IN(0.12), (y0 + ry + wl.h) / 2, 0, Math.PI / 2, wl.text[1]);
-    }
-    if (look.net) {
-      const fx = rx - spec.rollerR - IN(0.8);
-      const top = ry + look.net.h;
-      netTop(car, fx - look.net.depth, fx, -W / 2, W / 2, top, IN(0.2), 0.035);
-      netWall(car, fx - look.net.depth, fx, ry + IN(2), top, W / 2, 0.035);
-      netWall(car, fx - look.net.depth, fx, ry + IN(2), top, -W / 2, 0.035);
-      const nw = new THREE.Mesh(new THREE.PlaneGeometry(W, top - ry - IN(2)), netMaterial(0x111214, 0.035, 0.92));
-      nw.rotation.y = Math.PI / 2;
-      nw.position.set(fx, (top + ry + IN(2)) / 2, 0);
-      const uv = nw.geometry.attributes.uv as THREE.BufferAttribute;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * W, uv.getY(i) * (top - ry));
-      car.add(nw);
-      rail(car, new THREE.Vector3(fx, top, -W / 2), new THREE.Vector3(fx, top, W / 2), 0x1b1c1f, IN(0.6), IN(0.6));
-    }
+    if (look.wall) rideWall(car, W, rx - spec.rollerR - IN(1.2), ry + (look.wall.y0 ?? IN(1.5)), ry + look.wall.h, look.wall, ry + IN(1.5));
+    if (look.net) rideNet(car, W, rx - spec.rollerR - IN(0.8), look.net.depth, ry + IN(2), ry + look.net.h);
     // Fixed guide blocks at the frame edge the arms slide through.
     if (s.guide !== undefined) {
       for (const z of [plateZ + IN(0.45), -plateZ - IN(0.45)]) {
