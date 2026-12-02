@@ -9,7 +9,7 @@ import type { PileSpec } from '../../../robot/mech/pile';
 import type { Alliance } from '../../types';
 import type { RebuiltMech, ShooterBase, TurretShooter } from '../mechanisms';
 import { arcBand, def2026, IN, modeledOn, netAround, netTop, trussPlate } from './common';
-import { belt, gear, HEAD_X0, HEAD_X1, hightideIntake, hole, MM, MOTOR_BORE, ROLLER, ROLLER_R, rounded, toM, topY } from './hightideIntake';
+import { belt, gear, HEAD_X0, HEAD_X1, hightideBlocks, hightideIntake, hole, MM, MOTOR_BORE, ROLLER, ROLLER_R, rounded, toM, topY } from './hightideIntake';
 
 /*
  * Team 4414 HighTide, 2026 "RIPCURRENT" (Championship winner). REBUILD IN PROGRESS, one subsystem
@@ -185,6 +185,20 @@ const PILE: PileSpec = {
   // The hopper floor panels are sloped (binder; the angle is assumed): about 0.2 (11°) falling toward the
   // rotor, so FUEL in the corners rolls in instead of lying on a flat deck.
   floor: { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r0: MM(ROTOR_R - 8), slope: 0.2 },
+  // Ahead of the frame FUEL rests on the bumper top, and over the intake on top of the roller (which
+  // slides with it), not inside them (owner: FUEL was stuck inside the intake). Short ramps behind
+  // each edge roll it back into the hopper.
+  blocks: hightideBlocks(HT),
+  ledges: [
+    { x0: MM(FRAME_HL), y: MM(BUMPER_TOP), run: 0.06 },
+    {
+      x0: MM(ROLLER[0] - ROLLER_R - 20 + HT.dx + SHIFT[0]),
+      y: MM(ROLLER[1] + ROLLER_R + SHIFT[1]),
+      run: 0.05,
+      from: MM(FRAME_HL),
+      ride: { key: 'intake0', dx: -MM(SHIFT[0]), dy: -MM(SHIFT[1]) },
+    },
+  ],
   columns: [
     // Kicker tube (from the rotor up to the turret deck) and the turret housing above it.
     { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r: MM(TUBE_R), y0: MM(HOPPER_FLOOR + 6), y1: MM(DECK_Y) },

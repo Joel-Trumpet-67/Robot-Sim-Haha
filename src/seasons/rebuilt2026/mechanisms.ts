@@ -459,7 +459,7 @@ export class RebuiltMechanisms implements MechanismSystem {
       alpha = clamp((v.omega - p.omega) / dt, -60, 60);
     }
     this.prevV = { x: v.x, y: v.y, omega: v.omega };
-    return { values: this.values, rotorW: this.rotorSpeed, ax, az, omega: v.omega, alpha };
+    return { values: this.values, rotorW: this.rotorSpeed, belt: this.feeding || this.intaking ? 1 : this.stored ? 0.3 : 0, ax, az, omega: v.omega, alpha };
   }
 
   update(dt: number, input: MechInput, ctx: MechContext): MechEvent[] {
@@ -668,7 +668,7 @@ export class RebuiltMechanisms implements MechanismSystem {
       // Feed continuously while firing; otherwise stage one ball per lane. (A physical pile gives
       // up a ball only when one is at its inlet.)
       if (this.feeder.laneFree(lane) && (ready || this.feeder.inLane(lane) === 0)) {
-        const b = this.hopper.take();
+        const b = this.hopper.take(this.laneZ(lane));
         if (b) this.feeder.add(b, lane);
       }
     }

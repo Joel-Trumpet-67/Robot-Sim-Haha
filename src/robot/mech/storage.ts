@@ -3,6 +3,9 @@ import type { GamePiece } from '../../game/GamePiece';
 import { approach, Polyline } from './motion';
 import { Pile, type PileEnv, type PileSpec } from './pile';
 
+/** Pile steps (at 120 Hz) a preloaded ball settles for before the next one drops in. */
+const SETTLE_STEPS = 30;
+
 /** A game piece inside a robot, positioned in the robot frame (x forward, y up, z right). */
 export interface Carried {
   piece: GamePiece;
@@ -260,7 +263,11 @@ export class Hopper {
     return this.pile ? this.pile.joinable(p, values) : true;
   }
 
-  /** A ball already in the hopper at the start (a preload): it settles at the nearest free spot at or above its start. */
+  /**
+   * A ball already in the hopper at the start (a preload): it drops in at the nearest free spot at or above
+   * its start, and the pile then settles for a moment (as if poured in one at a time), so the next preload
+   * finds the room a real heap leaves instead of a loose stack around the spawn point.
+   */
   settle(c: Carried, values: Record<string, number>): boolean {
     if (this.full) return false;
     if (!this.pile) return this.add(c);
@@ -270,13 +277,19 @@ export class Hopper {
     c.prev.copy(p);
     c.vel = new THREE.Vector3();
     this.items.push(c);
+    const still: PileEnv = { values, rotorW: 0, ax: 0, az: 0, omega: 0, alpha: 0 };
+    for (let i = 0; i < SETTLE_STEPS; i++) this.pile.step(this.items, 1 / 120, still);
+    for (const b of this.items) {
+      b.prev.copy(b.pos);
+      b.vel?.set(0, 0, 0);
+    }
     return true;
   }
 
   /** Remove the ball the feeder takes: the one nearest the feed (lattice), or the one at the pile's inlet (none if no ball is there). */
-  take(): Carried | undefined {
+  take(nearZ?: number): Carried | undefined {
     if (!this.pile) return this.items.shift();
-    const i = this.pile.inletIndex(this.items);
+    const i = this.pile.inletIndex(this.items, nearZ);
     return i < 0 ? undefined : this.items.splice(i, 1)[0];
   }
 

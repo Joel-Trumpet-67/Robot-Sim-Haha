@@ -6,6 +6,7 @@ import { smoked } from '../../../robot/graphics';
 import { M, plate } from '../../../robot/parts';
 import type { Alliance } from '../../types';
 import type { DrumShooter, RebuiltMech, ShooterBase } from '../mechanisms';
+import type { PileSpec } from '../../../robot/mech/pile';
 import {
   BUMPER_BOTTOM,
   BUMPER_T,
@@ -19,7 +20,7 @@ import {
   wallXY,
   wallZY,
 } from './common';
-import { GEAR_PLATE, HEAD_X0, HEAD_X1, insideRacks, hightideIntake, MM, ROLLER_TOP, STACK, standardFit, topY, toM } from './hightideIntake';
+import { GEAR_PLATE, HEAD_X0, HEAD_X1, hightideBlocks, ROLLER, ROLLER_R, hightideIntake, MM, ROLLER_TOP, STACK, standardFit, topY, toM } from './hightideIntake';
 
 /*
  * Team 254 The Cheesy Poofs, 2026 "Overload" (Curie champion). Sources: team254.com/frc/2026
@@ -142,8 +143,8 @@ const SHOOTER: DrumShooter & ShooterBase = {
   range: 6.2,
 };
 const SHOOTER_TOP = PANEL_TOP;
-/** Modeled hopper capacity: 18 lattice slots + 4 staged (team: 70+; this layout has a high floor and no net). */
-const CAPACITY = 22;
+/** Hopper capacity: what the physical pile holds with the intake stowed (24 loose + 4 staged; 36 fit with it out, but stowing would crush them). Team: 70+; this layout has a high floor and no net. */
+const CAPACITY = 28;
 /** Shooter plates' hopper-side edge (robot x): just ahead of the ramp rollers. */
 const PLATE_FRONT = DRUM_X + IN(4.1);
 /** Floor: from just ahead of the ramp's foot roller forward. */
@@ -153,36 +154,47 @@ const FLOOR_N = Math.floor((FLOOR_X_MAX - FLOOR_X0) / (2 * FLOOR_R + FLOOR_GAP))
 const HOOD_REACH = DRUM_X + HOOD_OUT + IN(0.2);
 const FLOOR_TOP = FLOOR_Y + FLOOR_R;
 
-// Hopper (owner: simulated now, to test the shooter). Lattice slots on the roller floor between the
-// side panels (racks kept out at the sides), a low section under the hood (FUEL tops stay below the
-// hood's lowest edge, 15.9"), a full-height section ahead of it up to the panel tops, and the
-// section between the intake's riding panels over the roller, which moves out with the intake.
+// Hopper (owner: simulated, with real physics): loose FUEL (the same physical pile as 4414), not
+// grid slots. It lies on the roller floor between the racks (4 balls wide), up to the side panel tops;
+// under the hood a lower roof keeps it out of the hood. The floor is a conveyor: while intaking or
+// shooting it drives FUEL back to the foot of the ramp (slowly while just holding FUEL), where the
+// 4-wide inlet hands each lane the ball nearest it. The front wall is the intake's front panel (it
+// slides out with the intake); the stowed roller is a ledge and its motors are solid. The drive reaches
+// over the intake roller too (it spins inward whenever the floor runs), so FUEL on it is not left behind.
+const PILE: PileSpec = {
+  back: RAMP_FOOT[0] - BALL_R,
+  front: MM(FRONT_PANEL_X - 3 + INTAKE.dx + INTAKE.shift[0]),
+  frontRide: { key: 'intake0', dx: -MM(INTAKE.shift[0]) },
+  halfW: INTAKE.rackInner - 0.002,
+  deck: FLOOR_TOP,
+  top: PANEL_TOP,
+  roofs: [{ x0: RAMP_FOOT[0] - BALL_R, x1: HOOD_REACH, y: IN(15.6) }],
+  conveyor: { x0: RAMP_FOOT[0] - BALL_R, x1: MM(FRONT_PANEL_X + INTAKE.dx), speed: -1.0 },
+  blocks: hightideBlocks(INTAKE),
+  ledges: [
+    {
+      x0: MM(ROLLER[0] - ROLLER_R - 20 + INTAKE.dx + INTAKE.shift[0]),
+      y: MM(ROLLER_TOP + INTAKE.shift[1]),
+      run: 0.04,
+      ride: { key: 'intake0', dx: -MM(INTAKE.shift[0]), dy: -MM(INTAKE.shift[1]) },
+    },
+  ],
+  ramps: [],
+  columns: [],
+  inlet: { x: RAMP_FOOT[0], z: 0, r: 0.02, halfW: 1.5 * IN(5.95) },
+  spawn: [0, FLOOR_TOP + IN(4), 0],
+  pack: 0.93,
+};
+
 const mech: RebuiltMech = {
   intakes: [INTAKE.spec],
   hopper: {
-    bins: insideRacks(
-      [
-        { kind: 'box', x0: PLATE_FRONT, x1: HOOD_REACH, z0: -PANEL_Z + IN(0.1), z1: PANEL_Z - IN(0.1), floor0: FLOOR_TOP, floor1: FLOOR_TOP, top: IN(15.6) },
-        { kind: 'box', x0: HOOD_REACH, x1: FLOOR_X_MAX + FLOOR_R, z0: -PANEL_Z + IN(0.1), z1: PANEL_Z - IN(0.1), floor0: FLOOR_TOP, floor1: FLOOR_TOP, top: PANEL_TOP },
-        // Between the intake's riding panels, over the roller (moves with the slide).
-        {
-          kind: 'box',
-          x0: MM(INTAKE_SIDE_X0 + INTAKE.dx + INTAKE.shift[0]),
-          x1: MM(FRONT_PANEL_X - 3 + INTAKE.dx + INTAKE.shift[0]),
-          z0: -MM(INTAKE_SIDE_Z - 3),
-          z1: MM(INTAKE_SIDE_Z - 3),
-          floor0: MM(ROLLER_TOP + INTAKE.shift[1]),
-          floor1: MM(ROLLER_TOP + INTAKE.shift[1]),
-          top: MM(FRONT_PANEL_TOP + INTAKE.shift[1]),
-          ride: { key: 'intake0', dx: -MM(INTAKE.shift[0]), dy: -MM(INTAKE.shift[1]) },
-        },
-      ],
-      [INTAKE],
-    ),
+    bins: [],
     feed: [RAMP_FOOT[0], FLOOR_TOP, 0],
     capacity: CAPACITY,
     flow: 2.2,
     pack: 0.93,
+    pile: PILE,
   },
   feeder: { lanes: 4, laneSpacing: IN(5.95), bps: 26 },
   shooter: SHOOTER,

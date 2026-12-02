@@ -48,7 +48,13 @@ side panels + black front and side panels on the intake (ride on the slide) + ro
 flat under it, `ElectronicsSpec.batteryFlat`) + drum shooter high at the back fed by a 70° roller
 ramp, shooting away from the hopper, with an articulating hood (46-66°, `hoodTop`, per-robot
 `ShooterBase.hoodMap`; `DrumShooter.wrapFrom` sets where FUEL meets the drum). Hopper + shooter are
-simulated again (owner: to test the shooter): capacity 22. Roster check 178/178. Waiting on the owner.
+simulated again (owner: to test the shooter). Its hopper is now physical loose FUEL (`pile.ts`, the
+same physics as 4414; owner: "the physics is wrong") on a roller-floor conveyor (`PileSpec.conveyor`)
+with a roof slab under the hood (`roofs`), a 4-wide line inlet at the ramp foot (`inlet.halfW`, each
+lane takes the ball nearest it), the stowed roller as a ledge and its motors solid (`ledges`, `blocks`,
+`hightideBlocks`). Capacity 28 (more crushes FUEL when the intake stows; team: 70+). 4414: FUEL rests
+on the bumper top and the intake roller instead of inside them (owner). Preloads settle as they drop in.
+Waiting on the owner (open: 254's real capacity needs a taller hopper or a net, the owner's call).
 
 **Next (owner, waiting on drawings):** the side panels, hoppers and shooters of 7769, 1323, 2056,
 1690 and 5000 do not match the real robots (owner). Rebuild them from the owner's drawings, one

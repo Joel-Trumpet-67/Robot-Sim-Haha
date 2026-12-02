@@ -120,7 +120,9 @@ describe('Hopper pile mode', () => {
     const c = carried({} as never, h.spawnPoint(0));
     expect(h.settle(c, {})).toBe(true);
     expect(h.count).toBe(1);
-    expect(h.take(), 'it is still falling, not at the inlet').toBeUndefined();
+    expect(c.pos.y, 'it has dropped onto the surface (no floating preload)').toBeLessThan(pile.floorAt(c.pos.x, c.pos.z) + FUEL_R + 0.01);
+    c.pos.set(-0.2, pile.floorAt(-0.2, 0.2) + FUEL_R, 0.2);
+    expect(h.take(), 'a ball away from the inlet stays').toBeUndefined();
     h.clear();
     expect(h.count).toBe(0);
   });
@@ -150,7 +152,8 @@ describe('Hopper pile mode', () => {
   });
 
   it('a ball can rest on the rotor disc under the turret housing (the housing starts above the disc)', () => {
-    expect(pile.fits(new THREE.Vector3(0.21, restOnDisc, 0), [], {})).toBe(true);
+    // Intake out: stowed, its roller and motors sit over the front of the disc and funnels.
+    expect(pile.fits(new THREE.Vector3(0.21, restOnDisc, 0), [], deployed)).toBe(true);
   });
 });
 
@@ -180,8 +183,12 @@ function restAt(rr: number, deg: number, vr = 0, vt = 0) {
 describe('4414 physical FUEL: no teleporting (continuous surfaces, solid columns)', () => {
   it('a ball rolling inward across a funnel edge or sector end does not step up it', () => {
     // Front funnel: in from its outer edge (r 0.302 m), then along its sector end (38°). These used to step 34 mm and more.
-    expect(largestStep([restAt(0.36, 50, -0.4)], 1.2, () => still), 'funnel outer edge').toBeLessThan(0.02);
-    expect(largestStep([restAt(0.27, 30, 0, 0.3)], 1.2, () => still), 'funnel sector end').toBeLessThan(0.02);
+    // Intake out (stowed, its roller motors sit over these funnels).
+    const out = { ...still, values: deployed };
+    pile.frontX(deployed);
+    expect(largestStep([restAt(0.36, 50, -0.4)], 1.2, () => out), 'funnel outer edge').toBeLessThan(0.02);
+    expect(largestStep([restAt(0.27, 30, 0, 0.3)], 1.2, () => out), 'funnel sector end').toBeLessThan(0.02);
+    pile.frontX({});
   });
 
   it('a ball rising under the turret housing overhang is pushed down, not sideways (it used to snap 92 mm)', () => {
