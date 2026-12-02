@@ -125,9 +125,9 @@ const PC_T = 3.18; // .125"
 const SRPP_W = 62;
 const HOPPER_FLOOR = 100;
 // Extending shell on the slide (deployed pose, mm). Assumed: kept inside the hopper walls and the
-// rear chamfers when stowed (rear end 80 → -225), top 525 (552 stowed, under the TRENCH).
+// rear chamfers when stowed (rear end 80 → -225; front panel over the roller, 588 → 283), top 525 (552 stowed, under the TRENCH).
 const SHELL_X0 = 80;
-const SHELL_X1 = 500;
+const SHELL_X1 = ROLLER[0]; // front panel straight above the roller (owner)
 const SHELL_TOP = 525;
 const SHELL_FRONT_TOP = 450;
 const SHELL_FRONT_BOTTOM = 300;
