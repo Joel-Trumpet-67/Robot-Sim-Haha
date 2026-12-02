@@ -7,7 +7,7 @@ import { bumpers, electronics, frame, swerveConfig, swerveModules } from '../../
 import type { IntakeSpec } from '../../../robot/mech/intake';
 import type { Alliance } from '../../types';
 import type { RebuiltMech, ShooterBase, TurretShooter } from '../mechanisms';
-import { def2026, dyeRotorModel, IN, linear, modeledOn, netTop } from './common';
+import { arcBand, def2026, IN, linear, modeledOn, netTop, trussPlate } from './common';
 
 /*
  * Team 4414 HighTide, 2026 "RIPCURRENT" (Championship winner). REBUILD IN PROGRESS, one subsystem
@@ -130,7 +130,10 @@ const HOPPER_FLOOR = 100;
 const ROTOR_C: P2 = [0, 0]; // dye rotor center (x, z), assumed
 const ROTOR_R = 250; // assumed
 const TUBE_R = 98; // kicker tube (FUEL 75 + clearance)
-const DECK_Y = 380; // turret arm / bearing plate height
+const DECK_Y = 410; // turret bearing deck (bottom of the shooter housing)
+const RING_Y = 540; // top turret ring: bottom face (owner's renders: the ring reaches the wall top)
+const RING_OUT = 190;
+const RING_IN = 140;
 const WHEEL_Y = 470; // 3" copper flywheel center (stowed hood + frame stay under the TRENCH)
 const WU = 60; // flywheel ahead of the turret axis, in the firing plane
 const SHOOTER_W = 165; // between the hood side plates
@@ -141,10 +144,9 @@ const MOTOR_D = 62; // 1:1 gear centers (flywheel ↔ X44s)
 const BEARING_R = 120; // shoulder-bolt bearing circle
 const CAN_R = 108; // rotating kicker can
 const CAN_Y0 = DECK_Y - 90;
-const KICK_Y0 = HOPPER_FLOOR + 60; // kicker tube starts on the rotor hub
+const KICK_Y0 = HOPPER_FLOOR + 6; // kicker tube starts on the rotor disc
 const TURRET_GEAR_R = 135;
 const IDLER_R = 22;
-const ARM_X = -250;
 const BIN_HZ = 362; // FUEL stays inside the racks (368)
 const BOX_FLOOR = HOPPER_FLOOR + 6 + 2 * 75 + 10;
 // FUEL heaped under the net above the walls (binder: 100+ with the net; makes the robot too tall
@@ -1022,173 +1024,173 @@ function band(r0: number, r1: number, a0: number, a1: number, teeth = 0): P2[] {
   return out;
 }
 
-/** Spur gear (mm in, meters out) with a bore, as a plate. */
+/** Spur gear (mm in) with a bore, as a plate in the XY plane. */
 function spur(teeth: number, rp: number, t: number, mat: THREE.Material, bore = 4) {
-  return plate(gear(teeth, rp, rp / teeth * 2, rp / teeth * 2.5), [hole([0, 0], bore, 8)], MM(t), mat, 0.0003);
+  return plate(gear(teeth, rp, (rp / teeth) * 2, (rp / teeth) * 2.5), [hole([0, 0], bore, 8)], MM(t), mat, 0.0003);
 }
 
 /**
- * Turret + shooter (binder "Turret." and "Shooter."), in the turret's firing plane: u along the
- * turret yaw, y up, z across. Fixed: the turret arm (flat truss across the robot with a teardrop
- * loop around the bearing), its shoulder-bolt bearing stack, the X44 drive with the thin 44T idler,
- * the kicker tube up from the dye rotor. Rotating: the kicker can and 7075 turret gear, the
- * staggered shooter side plates, the 3" flywheel with copper disks and 4 stacked X44s (1:1), the
- * hood (doubled 7075 20DP sector gear, steel side plates, GT2 belts, 1" hood roller), Limelight
- * and the cable chain.
+ * Dye rotor (owner's renders): a dark spoked disc with a lighter raised rim, a collar where the
+ * kicker tube meets it, and two passive omni rollers on the rim (fixed to the frame, so they stay
+ * put while the disc turns). The disc spins about the kicker (driver 'rotor').
+ */
+function dyeRotorModel4414(m: RobotModel) {
+  const R = m.root;
+  const g = new THREE.Group();
+  g.position.set(MM(ROTOR_C[0]), MM(HOPPER_FLOOR - 4), MM(ROTOR_C[1]));
+  R.add(g);
+  const disc = M.plastic(0x2a2d32, 0.5);
+  const rimMat = M.anodized(0x5a6069);
+  const holes: P2[][] = [];
+  for (let i = 0; i < 8; i++) {
+    const a0 = (i / 8) * Math.PI * 2 + 0.12;
+    const a1 = ((i + 1) / 8) * Math.PI * 2 - 0.12;
+    holes.push(arcBand(MM(ROTOR_R * 0.3), MM(ROTOR_R * 0.84), a0, a1, 6).reverse());
+  }
+  const discMesh = plate(circle(0, 0, MM(ROTOR_R), 64).reverse(), holes, IN(0.25), disc, 0);
+  discMesh.rotation.x = -Math.PI / 2;
+  g.add(discMesh);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(MM(ROTOR_R), MM(ROTOR_R), MM(34), 64, 1, true), rimMat);
+  (rim.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+  rim.position.y = MM(17);
+  g.add(rim);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(MM(ROTOR_R), MM(5), 8, 64), rimMat);
+  lip.rotation.x = Math.PI / 2;
+  lip.position.y = MM(34);
+  g.add(lip);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(MM(TUBE_R + 4), MM(7), 8, 36), M.plastic(0x15171a, 0.5));
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = MM(KICK_Y0 - (HOPPER_FLOOR - 4));
+  g.add(collar);
+  m.addDriver('rotor', (a) => (g.rotation.y = -a));
+  // Passive omni rollers on the rim (static), 3" wheels on a light hub.
+  for (const a of [-0.62, -0.22]) {
+    const om = new THREE.Group();
+    om.add(new THREE.Mesh(new THREE.CylinderGeometry(MM(38), MM(38), MM(46), 20), M.plastic(0x111214, 0.6)));
+    om.add(new THREE.Mesh(new THREE.CylinderGeometry(MM(14), MM(14), MM(56), 12), M.anodized(0xb9c0c8)));
+    om.position.set(MM(ROTOR_C[0] + Math.cos(a) * ROTOR_R * 0.8), MM(HOPPER_FLOOR + 24), MM(ROTOR_C[1] + Math.sin(a) * ROTOR_R * 0.8));
+    R.add(om);
+  }
+}
+
+/**
+ * Turret, shooter, kicker and the teal beams, styled after the owner's renders (references 7 and 8):
+ * a dark turret ring with light bolt tabs on top and a lid with the hood opening, a dark shooter
+ * housing under it, a dark kicker can from the rotor, and teal beams across the middle. The binder
+ * mechanisms stay: bearing stack, X44 turret drive, staggered side plates, 4 X44s on the flywheel,
+ * the sushi feeder, the hood with GT2 belts and sector gear, the Limelight and the cable tensioner.
  */
 function turretModel(m: RobotModel) {
   const R = m.root;
-  const black = M.plastic(0x15171a, 0.45);
+  const black = M.plastic(0x15171a, 0.4);
+  const charcoal = M.plastic(0x23262b, 0.45);
   const darkAl = M.anodized(0x202226);
   const steel = M.anodized(0x8d949c);
+  const teal = M.anodized(TEAL);
+  const light = M.anodized(0xb9c0c8);
   const copper = new THREE.MeshStandardMaterial({ color: 0xb87333, metalness: 0.85, roughness: 0.32 });
+  const tubeMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.5, side: THREE.DoubleSide });
   const tx = MM(ROTOR_C[0]);
   const tz = MM(ROTOR_C[1]);
+  const flat = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0));
 
-  // ---- Fixed: kicker tube from the rotor up to the turret ---------------------------------------
-  const tubeMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.5, side: THREE.DoubleSide });
-  const tube = new THREE.Mesh(new THREE.CylinderGeometry(MM(TUBE_R), MM(TUBE_R), MM(CAN_Y0 - KICK_Y0), 28, 1, true), tubeMat);
+  // ---- Fixed: teal beams across the robot under the turret, and the kicker tube from the rotor --
+  for (const dx of [-IN(8.2), IN(8.2)]) {
+    const beam = trussPlate(-MM(BIN_HZ), MM(BIN_HZ), -IN(0.9), IN(0.9), teal, 9, IN(0.3));
+    beam.quaternion.setFromRotationMatrix(flat);
+    beam.position.set(tx + dx, MM(DECK_Y - 36), 0);
+    R.add(beam);
+  }
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(MM(TUBE_R), MM(TUBE_R), MM(CAN_Y0 - KICK_Y0), 36, 1, true), tubeMat);
   tube.position.set(tx, MM((CAN_Y0 + KICK_Y0) / 2), tz);
   R.add(tube);
-  for (const y of [KICK_Y0 + 4, CAN_Y0 - 6]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(MM(TUBE_R + 2), MM(3), 6, 32), black);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(tx, MM(y), tz);
-    R.add(ring);
+  for (const y of [KICK_Y0, CAN_Y0]) {
+    const fl = new THREE.Mesh(new THREE.TorusGeometry(MM(TUBE_R + 3), MM(5), 8, 36), black);
+    fl.rotation.x = Math.PI / 2;
+    fl.position.set(tx, MM(y), tz);
+    R.add(fl);
   }
-
-  // ---- Fixed: turret arm (flat plate, built in x/z then laid flat at the deck) -----------------
-  // Plate coordinates: (x, -z) so that after rotation.x = -π/2 it lands at (x, DECK, z).
-  const loopR = BEARING_R + 34;
-  const armX = ARM_X;
-  const hullPts: P2[] = [];
-  for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * Math.PI * 2;
-    hullPts.push([ROTOR_C[0] + Math.cos(a) * loopR, -ROTOR_C[1] + Math.sin(a) * loopR]);
-  }
-  hullPts.push([armX + 34, 150], [armX + 34, -150]);
-  // Convex hull of the loop and the arm junction = the teardrop.
-  const hull = (() => {
-    const p = [...hullPts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    const cr = (o: P2, a: P2, b: P2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-    const lo: P2[] = [];
-    for (const q of p) {
-      while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop();
-      lo.push(q);
-    }
-    const up: P2[] = [];
-    for (const q of [...p].reverse()) {
-      while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop();
-      up.push(q);
-    }
-    return [...lo.slice(0, -1), ...up.slice(0, -1)];
-  })();
-  const loopHoles: P2[][] = [circle(MM(ROTOR_C[0]), MM(-ROTOR_C[1]), MM(BEARING_R - 4), 48)];
-  // Arc slots around the loop (lightening + cable chain tie points).
-  for (let i = 0; i < 10; i++) {
-    const a0 = (i / 10) * Math.PI * 2 + 0.08;
-    const a1 = ((i + 1) / 10) * Math.PI * 2 - 0.08;
-    if (Math.cos((a0 + a1) / 2) < -0.55) continue; // solid where it meets the arm
-    const pts = band(BEARING_R + 14, BEARING_R + 22, a0, a1).map(([x, y]): P2 => [x + ROTOR_C[0], y - ROTOR_C[1]]);
-    loopHoles.push(toM(pts.reverse()));
-  }
-  // Truss pockets in the web between the loop and the arm.
-  const webX0 = armX + 40;
-  const webX1 = ROTOR_C[0] - loopR + 8;
-  if (webX1 - webX0 > 20) {
-    loopHoles.push(pocket([webX0, -120], [webX1, -40], [webX0, 40], 6), pocket([webX0, 120], [webX0, 60], [webX1, 40], 6));
-  }
-  const loop = plate(toM(hull), loopHoles, MM(6.35), black, 0.0005);
-  loop.rotation.x = -Math.PI / 2;
-  loop.position.y = MM(DECK_Y);
-  R.add(loop);
-  // The arm: a flat Warren-truss strip wall to wall (it is the hopper walls that carry the shooter).
-  const armHoles = warren(-FRAME_HW + 30, FRAME_HW - 30, armX - 26, armX + 26, 7).map((h) => h.map(([a, b]): P2 => [b, a]).reverse());
-  const arm = plate(
-    toM(rounded([[armX - 34, -FRAME_HW, 3], [armX + 34, -FRAME_HW, 3], [armX + 34, FRAME_HW, 3], [armX - 34, FRAME_HW, 3]])),
-    armHoles,
-    MM(6.35),
-    black,
-    0.0005,
-  );
-  arm.rotation.x = -Math.PI / 2;
-  arm.position.y = MM(DECK_Y);
-  R.add(arm);
-  // Bearing stack: WCP shoulder bolts (bearings) around the inside of the loop, above and below.
+  // Bearing stack: WCP shoulder bolts around the can, below the turret gear.
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + 0.2;
-    for (const dy of [-8, 8]) {
+    for (const dy of [-16, -6]) {
       const b = new THREE.Mesh(new THREE.CylinderGeometry(MM(9.5), MM(9.5), MM(6), 14), steel);
       b.position.set(tx + MM(Math.cos(a) * (BEARING_R - 2)), MM(DECK_Y + dy), tz + MM(Math.sin(a) * (BEARING_R - 2)));
       R.add(b);
     }
-    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(MM(6), MM(6), MM(5), 6), black);
-    bolt.position.set(tx + MM(Math.cos(a) * (BEARING_R - 2)), MM(DECK_Y + 14), tz + MM(Math.sin(a) * (BEARING_R - 2)));
-    R.add(bolt);
   }
-  // Turret drive: Kraken X44 hanging under the arm, 0.275" 44T idler (double-stacked 7075) to the
-  // turret gear.
-  const idlerX = -(TURRET_GEAR_R + IDLER_R);
-  const pinX = idlerX - IDLER_R - 9;
+  // Turret drive: X44 on the frame, a 44T idler (double-stacked 7075) meshing the turret gear.
+  const phi = -1.0;
+  const onRing = (r: number, y: number) => new THREE.Vector3(tx + MM(Math.cos(phi) * r), MM(y), tz + MM(Math.sin(phi) * r));
   const idler = spur(44, IDLER_R, 7, darkAl);
   idler.rotation.x = -Math.PI / 2;
-  idler.position.set(tx + MM(idlerX), MM(DECK_Y + 16), tz);
+  idler.position.copy(onRing(TURRET_GEAR_R + IDLER_R, DECK_Y + 16));
   R.add(idler);
-  const pin = spur(10, 9, 9, steel, 3);
-  pin.rotation.x = -Math.PI / 2;
-  pin.position.set(tx + MM(pinX), MM(DECK_Y + 16), tz);
-  R.add(pin);
-  const x44 = motor(IN(1.18), IN(1.9));
-  x44.position.set(tx + MM(pinX), MM(DECK_Y - 40), tz);
-  R.add(x44);
-  const gbox = new THREE.Mesh(new THREE.CylinderGeometry(MM(24), MM(24), MM(16), 18), darkAl);
-  gbox.position.set(tx + MM(pinX), MM(DECK_Y - 12), tz);
-  R.add(gbox);
-  // Cable-chain tensioner: 1.625" flex wheel on a slide with two thrust-bushing stacks.
-  const flex = zCylinder(MM(20.6), MM(25), M.plastic(0x2c8f3a, 0.6), 18);
+  const pinion = spur(10, 9, 9, steel, 3);
+  pinion.rotation.x = -Math.PI / 2;
+  pinion.position.copy(onRing(TURRET_GEAR_R + 2 * IDLER_R + 9, DECK_Y + 16));
+  R.add(pinion);
+  const drive = motor(IN(1.18), IN(1.9));
+  drive.position.copy(onRing(TURRET_GEAR_R + 2 * IDLER_R + 9 + 42, DECK_Y + 16));
+  R.add(drive);
+  // Cable-chain tensioner: flex wheel on the frame, outside the shooter.
+  const flex = zCylinder(MM(20.6), MM(25), M.plastic(0x1f3324, 0.6), 18);
   flex.rotation.set(Math.PI / 2, 0, 0);
-  flex.position.set(tx + MM(armX + 10), MM(DECK_Y + 22), tz + MM(150));
+  flex.position.set(MM(-120), MM(DECK_Y + 60), MM(150));
   R.add(flex);
 
-  // ---- Rotating turret ---------------------------------------------------------------------------
+  // ---- Rotating turret (driver 'turret' = yaw) ---------------------------------------------------
   const yawG = new THREE.Group();
   yawG.position.set(tx, 0, tz);
   R.add(yawG);
-  // Kicker can riding in the bearing, with the double-stacked 7075 turret gear at its top flange.
-  const can = new THREE.Mesh(new THREE.CylinderGeometry(MM(CAN_R), MM(CAN_R), MM(DECK_Y + 10 - CAN_Y0), 32, 1, true), tubeMat);
+  // Kicker can: the rotating part of the kicker, up into the housing.
+  const can = new THREE.Mesh(new THREE.CylinderGeometry(MM(CAN_R), MM(CAN_R), MM(DECK_Y + 10 - CAN_Y0), 40, 1, true), tubeMat);
   can.position.y = MM((DECK_Y + 10 + CAN_Y0) / 2);
   yawG.add(can);
-  const canFloor = new THREE.Mesh(new THREE.TorusGeometry(MM(CAN_R), MM(4), 6, 32), black);
-  canFloor.rotation.x = Math.PI / 2;
-  canFloor.position.y = MM(CAN_Y0);
-  yawG.add(canFloor);
-  for (const dy of [0, 3.3]) {
-    const tg = plate(gear(96, TURRET_GEAR_R, 1.27, 1.6), [circle(0, 0, MM(CAN_R - 2), 40)], MM(3.18), M.anodized(0x2a2d32), 0.0002);
-    tg.rotation.x = -Math.PI / 2;
-    tg.position.y = MM(DECK_Y + 14 + dy);
-    yawG.add(tg);
+  const canBase = new THREE.Mesh(new THREE.TorusGeometry(MM(CAN_R), MM(5), 8, 40), black);
+  canBase.rotation.x = Math.PI / 2;
+  canBase.position.y = MM(CAN_Y0);
+  yawG.add(canBase);
+  // Turret gear ring under the housing.
+  const turretGear = plate(gear(96, TURRET_GEAR_R, 1.27, 1.6), [circle(0, 0, MM(CAN_R + 4), 40)], MM(3.18), darkAl, 0.0002);
+  turretGear.rotation.x = -Math.PI / 2;
+  turretGear.position.y = MM(DECK_Y + 4);
+  yawG.add(turretGear);
+  // Turret ring on top: dark ring with light bolt tabs, and a lid with the hood opening.
+  const ring = plate(circle(0, 0, MM(RING_OUT), 72), [circle(0, 0, MM(RING_IN), 72)], MM(14), black, 0.0006);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = MM(RING_Y);
+  yawG.add(ring);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const tab = new THREE.Mesh(new THREE.BoxGeometry(MM(10), MM(6), MM(8)), light);
+    tab.position.set(Math.cos(a) * MM(RING_OUT - 10), MM(RING_Y + 17), Math.sin(a) * MM(RING_OUT - 10));
+    tab.rotation.y = -a;
+    yawG.add(tab);
   }
-  // Firing plane: shooter body on the turret, u along the turret yaw.
+  const lid = plate(circle(0, 0, MM(RING_IN + 6), 64), [toM(rounded([[0, -66, 6], [120, -66, 6], [120, 66, 6], [0, 66, 6]]))], MM(6), charcoal, 0.0003);
+  lid.rotation.x = -Math.PI / 2;
+  lid.position.y = MM(RING_Y + 8);
+  yawG.add(lid);
+
+  // ---- Shooter housing: dark side plates with pockets, staggered outer pair ----------------------
   const body = new THREE.Group();
   yawG.add(body);
   const W = SHOOTER_W;
-  // Staggered side plates (inner smaller, outer taller) with truss pockets.
-  const plateOutline = (grow: number) =>
+  const housing = (grow: number) =>
     toM(
       rounded([
-        [-150 - grow, DECK_Y + 16, 6],
-        [150 + grow, DECK_Y + 16, 6],
-        [150 + grow, WHEEL_Y + 18, 16],
-        [WU + 40, WHEEL_Y + 62 + grow, 24],
-        [-60, WHEEL_Y + 40 + grow, 22],
-        [-150 - grow, WHEEL_Y - 8, 10],
+        [-160 - grow, DECK_Y + 16, 6],
+        [160 + grow, DECK_Y + 16, 6],
+        [160 + grow, RING_Y - 2, 14],
+        [-160 - grow, RING_Y - 2, 14],
       ]),
     );
-  const platePockets = (): P2[][] => [
-    pocket([-130, DECK_Y + 30], [-30, DECK_Y + 30], [-80, WHEEL_Y - 10], 6),
-    pocket([-30, DECK_Y + 30], [-80, WHEEL_Y - 10], [10, WHEEL_Y - 30], 6),
-    pocket([60, DECK_Y + 30], [130, DECK_Y + 30], [130, WHEEL_Y], 6),
-    pocket([-140, WHEEL_Y - 6], [-90, WHEEL_Y - 2], [-110, DECK_Y + 70], 6),
+  const pockets = (): P2[][] => [
+    pocket([-130, DECK_Y + 40], [-30, DECK_Y + 40], [-80, WHEEL_Y - 10], 6),
+    pocket([-30, DECK_Y + 40], [-80, WHEEL_Y - 10], [10, WHEEL_Y - 30], 6),
+    pocket([60, DECK_Y + 40], [130, DECK_Y + 40], [130, WHEEL_Y], 6),
+    pocket([-140, WHEEL_Y - 6], [-90, WHEEL_Y - 2], [-110, DECK_Y + 90], 6),
     hole([WU, WHEEL_Y], 14, 16),
     hole([WU - MOTOR_D, WHEEL_Y], 12, 12),
   ];
@@ -1197,11 +1199,10 @@ function turretModel(m: RobotModel) {
       [W / 2 + 12, 0],
       [W / 2 + 22, 10],
     ] as const) {
-      const p = plate(plateOutline(grow), platePockets(), MM(3.18), black, 0.0004);
+      const p = plate(housing(grow), pockets(), MM(3.18), black, 0.0004);
       p.position.z = s * MM(dz);
       body.add(p);
     }
-    // Standoffs tying the plate pairs.
     for (const [u, y] of [
       [-140, DECK_Y + 24],
       [140, DECK_Y + 24],
@@ -1212,91 +1213,74 @@ function turretModel(m: RobotModel) {
       so.position.set(MM(u), MM(y), 0);
       body.add(so);
     }
-    // 4x Kraken X44 (two per side, stacked vertically), 1:1 gears to the flywheel.
+    // Four X44s on 1:1 gears to the flywheel: two on the flywheel axis, two staggered behind it.
     for (const [mu, my] of [
       [WU - MOTOR_D, WHEEL_Y],
-      [WU - MOTOR_D, WHEEL_Y + MOTOR_D],
+      [WU + MOTOR_D, WHEEL_Y - MOTOR_D],
     ] as P2[]) {
       const k = motor(IN(1.18), IN(1.9));
       k.rotation.x = s * (Math.PI / 2);
       k.position.set(MM(mu), MM(my), s * MM(W / 2 + 26 + 4));
       body.add(k);
-      const g = spur(30, MOTOR_D / 2, 8, darkAl);
-      g.position.set(MM(mu), MM(my), s * MM(W / 2 + 6));
-      body.add(g);
-      m.addRoller('flywheel', g);
+      const gm = spur(30, MOTOR_D / 2, 8, darkAl);
+      gm.position.set(MM(mu), MM(my), s * MM(W / 2 + 6));
+      body.add(gm);
+      m.addRoller('flywheel', gm);
     }
     const fg = spur(30, MOTOR_D / 2, 8, darkAl);
     fg.position.set(MM(WU), MM(WHEEL_Y), s * MM(W / 2 + 6));
     body.add(fg);
     m.addRoller('flywheel', fg);
   }
-  // 3" flywheel: stealth wheels with mass disks, 1/4" copper flywheels between them.
+  // 3" flywheel: dark stealth wheel covers hide the copper mass disks inside them.
   const fly = new THREE.Group();
   fly.position.set(MM(WU), MM(WHEEL_Y), 0);
-  const nW = 4;
-  for (let i = 0; i < nW; i++) {
-    const z = -W / 2 + 4 + ((W - 8) * (i + 0.5)) / nW;
-    const w = zCylinder(MM(38.1), MM((W - 8) / nW - 7), M.plastic(0x2a2c30, 0.75), 28);
-    w.position.z = MM(z);
-    fly.add(w);
-  }
-  for (let i = 0; i <= nW; i++) {
-    const c = zCylinder(MM(36), MM(6.35), copper, 28);
-    c.position.z = MM(-W / 2 + 4 + ((W - 8) * i) / nW);
-    fly.add(c);
-  }
+  fly.add(zCylinder(MM(38.1), MM(W - 6), M.plastic(0x222428, 0.7), 32));
+  fly.add(zCylinder(MM(36), MM(W - 14), copper, 28));
   fly.add(zCylinder(MM(6.35), MM(W + 20), M.alu(), 6));
-  const key = new THREE.Mesh(new THREE.BoxGeometry(MM(50), MM(4), MM(W + 2)), copper);
-  fly.add(key);
   body.add(fly);
   m.addRoller('flywheel', fly);
-  // 3x 1" sushi wheel feeder on one side of the kicker exit (16:14), under the ball's wrap.
+  // Three 1" sushi wheels feed the ball into the wrap, on the side of the flywheel.
   for (let i = 0; i < 3; i++) {
     const a = Math.PI * 1.25 + 0.25 + i * 0.2;
-    const sw = zCylinder(MM(12.7), MM(W * 0.7), M.plastic(0x1d1f23, 0.6), 12);
     const sg = new THREE.Group();
-    sg.add(sw);
+    sg.add(zCylinder(MM(12.7), MM(W * 0.7), M.plastic(0x1d1f23, 0.6), 12));
     sg.position.set(MM(WU + Math.cos(a) * (BALL_RR + 75 + 4)), MM(WHEEL_Y + Math.sin(a) * (BALL_RR + 75 + 4)), 0);
     body.add(sg);
     m.addRoller('feeder', sg);
   }
 
-  // Hood: pivots about the flywheel axis (driver 'hood'); built with its lip at +y, rotation = elev.
+  // Hood: pivots about the flywheel axis (driver 'hood'); lip at +y when the hood is at 0.
   const hood = new THREE.Group();
   hood.position.set(MM(WU), MM(WHEEL_Y), 0);
   body.add(hood);
   const A0 = Math.PI / 2;
   const A1 = Math.PI / 2 + 1.25;
-  // 3D printed hood backing (the compression surface).
-  const backing = plate(toM(band(HOOD_R, HOOD_R + 6, A0, A1)), [], MM(W), black, 0.0006);
-  hood.add(backing);
+  hood.add(plate(toM(band(HOOD_R, HOOD_R + 6, A0, A1)), [], MM(W), black, 0.0006));
   for (const s of [1, -1]) {
-    // .10" steel side plates (also the belt guides), pocketed.
     const sideHoles = [0.25, 0.55, 0.85].map((k) => toM(band(HOOD_R + 14, HOOD_R + 30, A0 + k - 0.11, A0 + k + 0.11).reverse()));
-    const side = plate(toM(band(HOOD_R - 4, HOOD_R + 44, A0 - 0.14, A1)), sideHoles, MM(2.54), steel, 0.0003);
+    const side = plate(toM(band(HOOD_R - 4, HOOD_R + 44, A0 - 0.14, A1)), sideHoles, MM(2.54), M.anodized(0x3a3e45), 0.0003);
     side.position.z = s * MM(W / 2 + 2);
     hood.add(side);
-    // GT2 6 mm belt over the side plate: flywheel-axis pulley to the hood roller pulley.
     const lip: P2 = [Math.cos(A0 + 0.04) * (HOOD_R + 8), Math.sin(A0 + 0.04) * (HOOD_R + 8)];
     const bl = belt([0, 0], 9, lip, 7, 1.4, 6, M.rubber());
     bl.position.z = s * MM(W / 2 + 6.5);
     hood.add(bl);
   }
-  // Doubled 1/8" 7075 20DP sector gear on one side, driven by an X44 on the shooter frame.
+  // Doubled 7075 20DP sector gear on one side.
   for (const dz of [0, 3.3]) {
-    const sg = plate(toM(band(SECTOR_R - 22, SECTOR_R, A0 + 0.3, A0 + 0.98, 30)), [], MM(3.18), M.anodized(0x2a2d32), 0.0002);
+    const sg = plate(toM(band(SECTOR_R - 22, SECTOR_R, A0 + 0.3, A0 + 0.98, 30)), [], MM(3.18), darkAl, 0.0002);
     sg.position.z = -MM(W / 2 + 9 + dz);
     hood.add(sg);
   }
-  // 1" sushi hood roller at the lip (50% surface speed, 1" compression).
+  // 1" sushi hood roller at the lip.
   const hr = new THREE.Group();
   hr.add(zCylinder(MM(12.7), MM(W - 6), M.plastic(0x1d1f23, 0.6), 14));
   hr.add(zCylinder(MM(4), MM(W + 16), M.alu(), 6));
   hr.position.set(MM(Math.cos(A0 + 0.04) * (HOOD_R + 8)), MM(Math.sin(A0 + 0.04) * (HOOD_R + 8)), 0);
   hood.add(hr);
   m.addRoller('hoodRoller', hr);
-  // Hood motor + pinion (fixed on the frame) meshing with the sector gear.
+  // Hood motor and pinion (fixed on the frame) meshing with the sector gear.
   const hpA = Math.PI * 1.06;
   const hp = spur(12, 9, 7, steel, 3);
   hp.position.set(MM(WU + Math.cos(hpA) * (SECTOR_R + 9)), MM(WHEEL_Y + Math.sin(hpA) * (SECTOR_R + 9)), -MM(W / 2 + 10.5));
@@ -1310,27 +1294,22 @@ function turretModel(m: RobotModel) {
   m.addDriver('hood', (f) => (hood.rotation.z = toAngle(f)));
   hood.rotation.z = toAngle(1);
 
-  // Limelight on the back of the shooter, cable chain looping around the turret.
+  // Limelight on the back of the housing.
   const cam = new THREE.Group();
   cam.add(new THREE.Mesh(new THREE.BoxGeometry(MM(24), MM(56), MM(97)), black));
   const lens = zCylinder(MM(9), MM(4), M.glow(0x30ff7a, 0.6), 12);
   lens.rotation.set(0, Math.PI / 2, 0);
-  lens.position.x = MM(13);
+  lens.position.x = -MM(13);
   cam.add(lens);
-  cam.position.set(MM(-150), MM(WHEEL_Y + 70), 0);
+  cam.position.set(MM(-172), MM(WHEEL_Y + 20), 0);
   body.add(cam);
-  const chain = new THREE.Mesh(new THREE.TorusGeometry(MM(BEARING_R + 52), MM(9), 6, 40, Math.PI * 1.25), M.plastic(0x141516, 0.7));
-  chain.rotation.x = Math.PI / 2;
-  chain.position.y = MM(DECK_Y + 30);
-  yawG.add(chain);
 
   m.addDriver('turret', (yaw) => (yawG.rotation.y = yaw));
   yawG.rotation.y = SHOOTER.turret.home;
 }
 
 function shooterModel(m: RobotModel) {
-  // Dye rotor: spoked disk with fins and a rim, spinning slowly backwards to agitate.
-  dyeRotorModel(m, { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r: MM(ROTOR_R), y: MM(HOPPER_FLOOR - 4), color: 0x15171a, rim: 0x1d1f23 });
+  dyeRotorModel4414(m);
   turretModel(m);
 }
 

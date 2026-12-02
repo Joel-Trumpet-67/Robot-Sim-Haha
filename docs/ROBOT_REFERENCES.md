@@ -107,7 +107,10 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
     (binder "Shooter."): staggered side plates, 4x X44 stacked vertically on 1:1 gears, 3" stealth
     wheels with 1/4" copper disks, 3x 1" sushi feeder wheels, hood pivoting on the flywheel axis with
     .10" steel side plates, GT2 belts to a 1" hood roller, doubled 7075 20DP sector gear and X44,
-    Limelight, cable chain. Net across the top of the extending shell. Capacity 79 (modeled lattice;
+    Limelight, cable chain. Net across the top of the extending shell.
+    *Look (owner's renders 7/8):* a dark turret ring with light bolt tabs reaching the wall top,
+    a lid with the hood opening, a dark housing, a dark kicker can, a flat spoked dye rotor with a
+    lighter raised rim and two passive omnis, and a thin teal beam across the middle. Capacity 79 (modeled lattice;
     binder 85+). Intake modeled as compression: FUEL squeezed under the roller, then lifted over the
     bumper. *Assumed:* rotor at the center (r 250 mm), deck 300 mm, flywheel 335 mm, turret travel
     ±200°, hood range; the real kicker (omni wheels, ramp, "dolphin fin", shrink wrap) and the 1.5"
