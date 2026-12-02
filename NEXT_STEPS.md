@@ -43,10 +43,10 @@ inside the racks (`BoxBin.keepOut`), so their capacities went down (254 65, 7769
 1690 42, 5000 32). Open: whether to give those six robots physical piles like 4414 and grow their hoppers
 back to the teams' numbers.
 
-**254 rebuild, step by step like 4414 (owner):** step 1 done = chassis + HighTide intake only
-(hopper, walls and shooter models removed; the sim's hopper/shooter still run). Waiting on the owner
-for step 2. Optional `DrumLook` fields `flywheel.spokes`, `hoodRollerR`, `hoodSector` and `carbon()`
-exist in common.ts from the first attempt, unused for now.
+**254 rebuild, step by step like 4414 (owner):** chassis + HighTide intake + black polycarbonate
+side panels. Hopper/feeder/shooter simulation removed as well (capacity 0, no shooter), like 4414's
+intake-only step. Waiting on the owner for the next step. Optional `DrumLook` fields
+`flywheel.spokes`, `hoodRollerR`, `hoodSector` and `carbon()` exist in common.ts, unused for now.
 
 **Next (owner, waiting on drawings):** the side panels, hoppers and shooters of 7769, 1323, 2056,
 1690 and 5000 do not match the real robots (owner). Rebuild them from the owner's drawings, one
