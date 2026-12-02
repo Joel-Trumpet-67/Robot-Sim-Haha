@@ -6,8 +6,8 @@ import { bumperRing, circle, M, motor, plate, zCylinder, type P2 } from '../../.
 import { bumpers, electronics, frame, swerveConfig, swerveModules } from '../../../robot/kit';
 import type { IntakeSpec } from '../../../robot/mech/intake';
 import type { Alliance } from '../../types';
-import type { RebuiltMech } from '../mechanisms';
-import { def2026, IN, linear, modeledOn } from './common';
+import type { RebuiltMech, ShooterBase, TurretShooter } from '../mechanisms';
+import { def2026, dyeRotorModel, IN, linear, modeledOn, netTop, trussPlate, turretShooterModel } from './common';
 
 /*
  * Team 4414 HighTide, 2026 "RIPCURRENT" (Championship winner). REBUILD IN PROGRESS, one subsystem
@@ -124,6 +124,35 @@ const SKIN = 2.29; // .090"
 const PC_T = 3.18; // .125"
 const SRPP_W = 62;
 const HOPPER_FLOOR = 100;
+// ---- Dye rotor, kicker tube, turret shooter (binder "Dye Rotor." / "Shooter." / "Turret." pages,
+// simplified per the owner: the rotor spins FUEL to the center, a kicker tube carries it straight
+// up into the turret). Assumed heights keep the stowed robot under the TRENCH (hood stowed).
+const ROTOR_C: P2 = [0, 0]; // dye rotor center (x, z), assumed
+const ROTOR_R = 250; // assumed
+const TUBE_R = 98; // kicker tube (FUEL 75 + clearance)
+const DECK_Y = 300; // turret bearing / arm height
+const WHEEL_Y = 335; // 3" copper flywheel center
+const BIN_HZ = 362; // FUEL stays inside the racks (368)
+const BOX_FLOOR = HOPPER_FLOOR + 6 + 2 * 75 + 10;
+// FUEL heaped under the net above the walls (binder: 100+ with the net; makes the robot too tall
+// for the TRENCH while heaped).
+const NET_HEAP = 160;
+// Binder: 85+ (squeezed foam); the modeled rotor + hopper + shell + net heap lattice holds 79.
+const CAPACITY = 79;
+const SHOOTER: TurretShooter & ShooterBase = {
+  kind: 'turret',
+  turret: { x: ROTOR_C[0] / 1000, z: ROTOR_C[1] / 1000, home: Math.PI, min: -(200 * Math.PI) / 180, max: (200 * Math.PI) / 180, rate: 7 },
+  wheel: [IN(2.6), WHEEL_Y / 1000],
+  wheelR: IN(1.5),
+  // Off the rotor at the bottom of the kicker tube, straight up it into the turret.
+  feedIn: [[ROTOR_C[0] / 1000, (HOPPER_FLOOR + 80) / 1000, ROTOR_C[1] / 1000]],
+  columnTop: (DECK_Y - 10) / 1000,
+  // 20DP sector-gear hood (85.3:1, 1x X44); stows flat for the TRENCH.
+  hood: { min: 0.84, max: 1.36, rate: 4, stow: 1.36 },
+  maxSpeed: 12.5,
+  spinUp: 0.45,
+  range: 7.2,
+};
 // Extending shell on the slide (deployed pose, mm). Assumed: kept inside the hopper walls and the
 // rear chamfers when stowed (rear end 80 → -225, front face 675 → 370), top 525 (552 stowed, under the TRENCH).
 const SHELL_X0 = 80;
@@ -136,8 +165,6 @@ const SHELL_FRONT_TOP = 450;
 const SHELL_FRONT_BOTTOM = ROLLER[1] + ROLLER_R; // bottom edge level with the top of the roller (owner)
 const SHELL_Z = 401; // outside the roller belt (≈ 397), inside the walls (406.4)
 const GUARD_Z = 404.5;
-const ROTOR_C: P2 = [0, 0]; // dye rotor center (x, z): next subsystem
-const ROTOR_R = 250;
 
 const rotAbout = (p: P2, c: P2, a: number): P2 => {
   const dx = p[0] - c[0];
@@ -223,10 +250,13 @@ const INTAKE: IntakeSpec = {
   rollerR: MM(ROLLER_R),
   deployTime: 0.6,
   speed: 3.5,
-  // Where captured FUEL would go once the hopper is rebuilt (unused while capacity is 0).
+  // Compression intake: the roller rides on top of the FUEL and squeezes it under itself; the
+  // scoop then lifts it up behind the roller, over the bumper and into the shell / hopper.
+  under: true,
   entry: [
-    [-0.08, 0.06],
-    [-0.2, 0.1],
+    [MM(-78), MM(30)],
+    [MM(-158), MM(90)],
+    [MM(-288), MM(125)],
   ],
   holdTime: 0.5,
   // The scoop's bars push FUEL (with the scoop resting against the bumper, up into the roller).
@@ -239,16 +269,23 @@ const INTAKE: IntakeSpec = {
 
 const mech: RebuiltMech = {
   intakes: [INTAKE],
-  // Hopper walls are built (structural bumper, binder "Bumpers." page); the open front is closed by
-  // the extending section and FUEL leaves through the dye rotor, neither of which is rebuilt yet,
-  // so the hopper takes no FUEL (capacity 0). Its volume is defined once here for when they are.
   hopper: {
-    bins: [{ kind: 'box', x0: -MM(FRAME_HL), x1: MM(FRAME_HL), z0: -MM(FRAME_HW), z1: MM(FRAME_HW), floor0: MM(HOPPER_FLOOR), floor1: MM(HOPPER_FLOOR), top: MM(WALL_TOP) }],
-    feed: [MM(ROTOR_C[0]), MM(HOPPER_FLOOR), MM(ROTOR_C[1])],
-    capacity: 0,
-    flow: 1,
+    bins: [
+      // FUEL riding the dye rotor (around the kicker tube), the hopper above it (inside the racks),
+      // and the extending shell (defined stowed; rides out with the intake slide).
+      { kind: 'ring', x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r0: MM(TUBE_R + 8), r1: MM(ROTOR_R - 8), floor: MM(HOPPER_FLOOR + 6), top: MM(HOPPER_FLOOR + 6) + 2 * IN(2.955) + IN(0.4) },
+      { kind: 'box', x0: -MM(FRAME_HL), x1: MM(FRAME_HL), z0: -MM(BIN_HZ), z1: MM(BIN_HZ), floor0: MM(BOX_FLOOR), floor1: MM(BOX_FLOOR), top: MM(WALL_TOP + NET_HEAP) },
+      { kind: 'box', x0: MM(345 + SHIFT[0]), x1: MM(SHELL_X1 - 8 + SHIFT[0]), z0: -MM(BIN_HZ), z1: MM(BIN_HZ), floor0: MM(275 + SHIFT[1]), floor1: MM(275 + SHIFT[1]), top: MM(SHELL_TOP + SHIFT[1]), ride: { key: 'intake0', dx: -MM(SHIFT[0]), dy: -MM(SHIFT[1]) } },
+    ],
+    feed: [MM(ROTOR_C[0]), MM(HOPPER_FLOOR + 6), MM(ROTOR_C[1])],
+    // Binder: 85+ under the TRENCH, 100+ with the net heaped over the BUMP.
+    capacity: CAPACITY,
+    flow: 2.0,
+    pack: 0.93,
   },
-  feeder: { lanes: 0, laneSpacing: 0, bps: 0 },
+  feeder: { lanes: 1, laneSpacing: 0, bps: 14 },
+  shooter: SHOOTER,
+  rotor: { idle: -1.1, feed: 7 },
   climb: 0,
   climbTime: 1,
 };
@@ -954,6 +991,39 @@ function hopperModel(m: RobotModel) {
   }
 }
 
+function shooterModel(m: RobotModel) {
+  const R = m.root;
+  // Dye rotor: spoked disk with fins and a rim, spinning slowly backwards to agitate.
+  dyeRotorModel(m, { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r: MM(ROTOR_R), y: MM(HOPPER_FLOOR - 4), color: 0x15171a, rim: 0x1d1f23 });
+  // Turret + 3" copper flywheel shooter with the hood roller, camera and cable chain; its kicker
+  // tube runs from the rotor up into the turret.
+  turretShooterModel(m, SHOOTER, {
+    ringR: IN(7),
+    ring: M.plastic(0x111214, 0.45),
+    gear: M.plastic(0x1d1f23, 0.4),
+    plate: M.plastic(0x15171a, 0.45),
+    wheel: 0xc8753a,
+    hood: M.plastic(0x15171a, 0.4),
+    width: IN(6.5),
+    camera: true,
+    chain: true,
+    hoodRoller: 0x15171a,
+    deckY: MM(DECK_Y),
+  });
+  // Turret arm (binder "Turret."): teal truss beams wall to wall either side of the bearing.
+  const flat = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0));
+  for (const dx of [-IN(8.2), IN(8.2)]) {
+    const beam = trussPlate(-MM(FRAME_HW), MM(FRAME_HW), -IN(1.5), IN(1.5), M.anodized(TEAL), 9, IN(0.45));
+    beam.quaternion.setFromRotationMatrix(flat);
+    beam.position.set(MM(ROTOR_C[0]) + dx, MM(DECK_Y - 8), MM(ROTOR_C[1]));
+    R.add(beam);
+  }
+  // Net over the top in front of and behind the turret (domes up when FUEL heaps above the walls).
+  const clear = 200;
+  netTop(R, MM(ROTOR_C[0] + clear), MM(FRAME_HL), -MM(FRAME_HW), MM(FRAME_HW), MM(WALL_TOP + 3), IN(0.6), 0.045, m);
+  netTop(R, -MM(FRAME_HL - 40), MM(ROTOR_C[0] - clear), -MM(FRAME_HW - 40), MM(FRAME_HW - 40), MM(WALL_TOP + 3), IN(0.6), 0.045);
+}
+
 function buildModel(alliance: Alliance): RobotModel {
   const m = new RobotModel();
   const R = m.root;
@@ -976,6 +1046,7 @@ function buildModel(alliance: Alliance): RobotModel {
   electronics(m, { deck, battery: [-MM(190), 0, Math.PI / 2], pdh: [MM(60), -MM(190)], rio: [MM(60), MM(190)], radio: [MM(150), 0], wire: TEAL });
   intakeModel(m);
   hopperModel(m);
+  shooterModel(m);
   m.setAlliance(alliance);
   m.finalize();
   return m;
@@ -987,18 +1058,20 @@ export const ripcurrent4414 = def2026({
   teamName: 'HighTide',
   robotName: 'RIPCURRENT',
   location: 'Ventura, CA',
-  archetype: 'Rebuild in progress: drivetrain + intake + hopper walls',
+  archetype: 'Turret shooter with dye rotor and extending hopper',
   summary:
-    'Being rebuilt from the team CAD one subsystem at a time: so far the swerve drivetrain and the rack-and-pinion scoop intake. Doubled polycarbonate racks slide the intake out 306 mm along a 5° path; the L-shaped scoop rides over the bumper, then drops down against it so its bars push FUEL up into the roller. The structural bumper rises into the hopper walls (teal truss skin, polycarbonate panels, SRPP corners, stadium funnels toward the dye rotor). No dye rotor or shooter yet, so it holds no FUEL.',
+    'Being rebuilt from the team CAD one subsystem at a time: so far the swerve drivetrain and the rack-and-pinion scoop intake. Doubled polycarbonate racks slide the intake out 306 mm along a 5° path; the L-shaped scoop rides over the bumper, then drops down against it so its bars push FUEL up into the roller. The structural bumper rises into the hopper walls (teal truss skin, polycarbonate panels, SRPP corners, stadium funnels toward the dye rotor). A slowly spinning dye rotor feeds FUEL up a kicker tube into a turret with a 3\" copper flywheel. Holds about 80 FUEL with a net over the top.',
   inspiredBy: modeledOn('4414', 'RIPCURRENT'),
   mechanisms: [
     { name: 'Swerve (WCP X2-based)', description: '25" x 32", chamfered rear corners, structural bumpers' },
     { name: 'Rack-and-pinion intake', description: 'Doubled 1/4" polycarbonate 10DP racks, 1x Kraken X44 per side' },
     { name: 'Scoop', description: 'L plates with low and high bars; pivots and drops against the bumper to push FUEL into the roller' },
     { name: 'Roller', description: 'Clear polycarbonate roller, 2x Kraken X60' },
+    { name: 'Dye rotor + kicker tube', description: 'Rotor spins FUEL to the center, kicker tube lifts it into the turret' },
+    { name: 'Turret shooter', description: '3" copper flywheel, 4x Kraken X44, sector-gear hood with roller, camera' },
     { name: 'Structural bumper hopper', description: '.090" bent aluminum walls on the bumper backing, polycarbonate + SRPP panels, stadium funnels' },
   ],
-  ratings: { speed: 9, scoring: 1, auto: 1, endgame: 1, defense: 6 },
+  ratings: { speed: 9, scoring: 9, auto: 8, endgame: 1, defense: 6 },
   drivetrain,
   frameLength: L,
   frameWidth: W,

@@ -52,6 +52,11 @@ export interface IntakeSpec {
   speed: number;
   /** Ball-center path over the roller into the robot, as offsets from the deployed roller center. */
   entry: P2[];
+  /**
+   * The roller rides on top of the FUEL and squeezes it underneath (compression) instead of
+   * pulling it over the top: the captured path runs under the roller, then along `entry`.
+   */
+  under?: boolean;
   /** Deploys once at the start of the match and stays latched down (e.g. 4414). */
   latch?: boolean;
   /** Seconds the intake stays out after the button is released. */
@@ -128,9 +133,12 @@ export function capturePath(spec: IntakeSpec, u: number, p: THREE.Vector3, r: nu
   const xi = spec.side * p.x;
   const zi = Math.max(-spec.width / 2 + r, Math.min(spec.width / 2 - r, spec.side * p.z));
   const rr = spec.rollerR + r;
-  const a0 = Math.max(-0.4, Math.atan2(p.y - ry, xi - rx));
-  // Start exactly where the ball is (no jump), then ride the roller toward the intake's center.
-  const pts = [new THREE.Vector3(xi, p.y, spec.side * p.z), ...arcPoints(rx, ry, zi, rr, a0, Math.max(a0, Math.PI * 0.62), 5)];
+  const at = Math.atan2(p.y - ry, xi - rx);
+  const a0 = Math.max(-0.4, at);
+  // Start exactly where the ball is (no jump), then ride the roller toward the intake's center:
+  // over its top, or (compression intakes) squeezed under it.
+  const arc = spec.under ? arcPoints(rx, ry, zi, rr, at, Math.min(at, -Math.PI * 0.75), 6) : arcPoints(rx, ry, zi, rr, a0, Math.max(a0, Math.PI * 0.62), 5);
+  const pts = [new THREE.Vector3(xi, p.y, spec.side * p.z), ...arc];
   for (const [ex, ey] of spec.entry) pts.push(new THREE.Vector3(rx + ex, ry + ey, zi));
   return pts.map((q) => intakeToRobot(spec, q.x, q.y, q.z, q));
 }

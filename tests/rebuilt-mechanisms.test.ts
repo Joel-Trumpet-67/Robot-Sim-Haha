@@ -104,7 +104,10 @@ describe('REBUILT robots', () => {
         });
         it.skipIf(m.hopper.capacity === 0)('a FUEL in front of the deployed roller is captured and carried inside', () => {
           const [rx, ry] = rollerAt(spec, 1);
-          const ball = new THREE.Vector3(spec.side * (rx + spec.rollerR + FUEL_R + 0.005), FUEL_R, 0);
+          // A FUEL on the carpet just touching the roller (a compression roller sits above it).
+          const reach = spec.rollerR + FUEL_R + 0.005;
+          const dy = Math.min(reach * 0.95, Math.max(0, ry - FUEL_R));
+          const ball = new THREE.Vector3(spec.side * (rx + Math.sqrt(reach * reach - dy * dy)), FUEL_R, 0);
           expect(touchesRoller(spec, 1, ball, FUEL_R)).toBe(true);
           expect(rollerGap(spec, 1, ball, FUEL_R)).toBeLessThan(0.02);
           // Not when stowed.
