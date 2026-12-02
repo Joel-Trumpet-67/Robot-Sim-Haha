@@ -1,8 +1,9 @@
 import { LB } from '../../../util/units';
 import { RobotModel } from '../../../robot/RobotModel';
 import { bumpers, electronics, frame, swerveConfig, swerveModules } from '../../../robot/kit';
+import * as THREE from 'three';
 import { smoked } from '../../../robot/graphics';
-import { plate } from '../../../robot/parts';
+import { M, plate } from '../../../robot/parts';
 import type { Alliance } from '../../types';
 import type { RebuiltMech } from '../mechanisms';
 import {
@@ -12,6 +13,7 @@ import {
   def2026,
   IN,
   modeledOn,
+  roller,
   TRENCH_FIT,
   wallXY,
   wallZY,
@@ -66,6 +68,24 @@ const FRONT_PANEL_TOP = PANEL_TOP * 1000 - INTAKE.shift[1]; // mm, deployed
 const INTAKE_SIDE_X0 = (PANEL_X1 - IN(1)) * 1000 - INTAKE.dx; // mm, drawing frame (deployed)
 const INTAKE_SIDE_Z = FRONT_PANEL_HALF + 3.18 / 2; // mm
 
+// Roller floor in the hopper (owner): rollers across the width, a little smaller than the intake
+// roller (1" vs 1.125" radius, 570 mm vs 592 mm long), packed with very little space between them
+// (2 mm), from the back frame rail forward to just behind the stowed intake roller. Assumed (no
+// drawing): roller bottoms at 6.25", above the swerve motors (5.4") and the battery, which lies flat
+// under the floor; the rollers over the intake's rack drives are shortened to clear their inboard
+// Kraken X44s. Static for now: no hopper simulation yet.
+const FLOOR_R = IN(1);
+const FLOOR_GAP = 0.002;
+const FLOOR_Y = IN(6.25) + FLOOR_R; // roller centers
+const FLOOR_HALF = 0.285; // m, inside the racks' rack-drive plates (≈ 0.292)
+const FLOOR_X0 = -HL + FLOOR_R + 0.003; // back roller center
+/** Front limit: behind the stowed intake roller (and head), with 10 mm to spare. */
+const FLOOR_X_MAX = MM(HEAD_X0 + INTAKE.dx + INTAKE.shift[0]) - 0.01 - FLOOR_R;
+const FLOOR_N = Math.floor((FLOOR_X_MAX - FLOOR_X0) / (2 * FLOOR_R + FLOOR_GAP)) + 1;
+/** Rack drives (gearbox plates + X44s), robot x range (m): their rollers stop short of the X44s. */
+const DRIVE_X: [number, number] = [MM(62 + 85.8 + INTAKE.dx) - 0.01, MM(176 + 85.8 + INTAKE.dx) + 0.01];
+const FLOOR_HALF_SHORT = 0.205;
+
 // Rebuild step by step (owner): no hopper, feeder or shooter yet, so no FUEL is taken; the
 // deployed scoop's bars still push FUEL physically.
 const mech: RebuiltMech = {
@@ -81,10 +101,36 @@ function buildModel(alliance: Alliance): RobotModel {
   const deck = frame(m, { length: L, width: W, color: 0x2b2e33, cross: [IN(4), -IN(5)], pan: 0x15171a });
   bumpers(m, { length: L, width: W, thickness: BUMPER_T, bottom: BUMPER_BOTTOM, top: BUMPER_TOP, number: '254', numbers: ['left', 'right', 'back'] });
   swerveModules(m, drivetrain.modules, { style: 'mk5n', wheelR: drivetrain.wheelRadius, hub: BLUE, housing: 0x15171a });
-  electronics(m, { deck, battery: [IN(1), IN(7), 0], pdh: [-IN(3), -IN(6)], rio: [IN(5), -IN(6)], radio: [-IN(1), IN(1)], wire: 0xf2c230 });
+  electronics(m, { deck, battery: [IN(1), IN(7), 0], batteryFlat: true, pdh: [-IN(3), -IN(6)], rio: [IN(5), -IN(6)], radio: [-IN(1), IN(1)], wire: 0xf2c230 });
   // Rebuild step by step (owner): chassis, intake, side panels so far.
   const panel = smoked();
   for (const z of [PANEL_Z, -PANEL_Z]) wallXY(m.root, PANEL_X0, PANEL_X1, BUMPER_TOP, PANEL_TOP, z, panel);
+
+  // Roller floor: black rollers in black side rails (rails split around the rack drives).
+  const railMat = M.anodized(0x17191c);
+  const pitch = 2 * FLOOR_R + FLOOR_GAP;
+  const xs = Array.from({ length: FLOOR_N }, (_, i) => FLOOR_X0 + i * pitch);
+  const nearDrive = (x: number) => x + FLOOR_R > DRIVE_X[0] && x - FLOOR_R < DRIVE_X[1];
+  for (const x of xs) {
+    const half = nearDrive(x) ? FLOOR_HALF_SHORT : FLOOR_HALF;
+    const r = roller(FLOOR_R, 2 * half - IN(0.3), 0x1b1d21);
+    r.position.set(x, FLOOR_Y, 0);
+    m.root.add(r);
+  }
+  const rail = (x0: number, x1: number, z: number) => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, FLOOR_R * 2 + IN(0.6), IN(0.12)), railMat);
+    p.position.set((x0 + x1) / 2, FLOOR_Y, z);
+    m.root.add(p);
+  };
+  const xb = xs[0] - FLOOR_R - IN(0.2);
+  const xf = xs[xs.length - 1] + FLOOR_R + IN(0.2);
+  const d0 = xs.find(nearDrive)!;
+  const d1 = [...xs].reverse().find(nearDrive)!;
+  for (const s of [1, -1]) {
+    rail(xb, d0 - FLOOR_R - IN(0.1), s * FLOOR_HALF);
+    rail(d1 + FLOOR_R + IN(0.1), xf, s * FLOOR_HALF);
+    rail(d0 - FLOOR_R - IN(0.1), d1 + FLOOR_R + IN(0.1), s * FLOOR_HALF_SHORT);
+  }
 
   // HighTide intake (racks, scoop, compression roller, rack drives) + the riding front panel.
   const { slide } = INTAKE.build(m, 0);
@@ -122,6 +168,7 @@ export const overload254 = def2026({
     { name: 'MK5n swerve', description: 'Chassis' },
     { name: 'HighTide intake', description: '4414’s rack-and-pinion compression intake · 220 mm stroke' },
     { name: 'Side panels', description: 'Black polycarbonate on the bumpers' },
+    { name: 'Roller floor', description: 'Tightly packed rollers from the intake to the back' },
     { name: 'Intake panels', description: 'Black polycarbonate front and sides · ride out with the intake' },
   ],
   ratings: { speed: 9, scoring: 10, auto: 10, endgame: 1, defense: 7 },
