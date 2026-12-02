@@ -85,7 +85,7 @@ const SLOT_FRONT = 479;
 export const RACK_PLATE = 6.35;
 export const STACK = RACK_PLATE + 0.15; // half the doubled rack's thickness
 const SCOOP_T = 6.35;
-const GEAR_PLATE = 4.76;
+export const GEAR_PLATE = 4.76;
 /** The scoop's front mount hole, the only one that lines up with the rack arm. */
 const PIVOT: P2 = SCOOP_HOLES[1];
 /** Folded-up limit: the low bar meets the rack arm's rounded corner (≈ 0.9° past the drawing). */
