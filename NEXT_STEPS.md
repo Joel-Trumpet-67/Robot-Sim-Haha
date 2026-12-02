@@ -45,7 +45,9 @@ back to the teams' numbers.
 
 **254 rebuild, step by step like 4414 (owner):** chassis + HighTide intake + black polycarbonate
 side panels + black front and side panels on the intake (ride on the slide) + a static roller floor
-from the intake to the back (battery laid flat under it; `ElectronicsSpec.batteryFlat`). Hopper/feeder/shooter simulation removed as well (capacity 0, no shooter), like 4414's
+from the intake to the shooter (battery laid flat under it; `ElectronicsSpec.batteryFlat`) + the drum
+shooter at the back, high, fed by a 45° roller ramp, shooting away from the hopper (model only;
+hood left off: `DrumLook.noHood`, it would break the TRENCH height at this drum height). Hopper/feeder/shooter simulation removed as well (capacity 0, no shooter), like 4414's
 intake-only step. Waiting on the owner for the next step. Optional `DrumLook` fields
 `flywheel.spokes`, `hoodRollerR`, `hoodSector` and `carbon()` exist in common.ts, unused for now.
 

@@ -539,6 +539,10 @@ export interface DrumLook {
   hoodSpan?: number;
   hoodRollers?: number;
   hoodRollerColor?: number;
+  /** No hood at all (e.g. while a robot is being rebuilt). */
+  noHood?: boolean;
+  /** Hood side plates run all the way in to the drum shaft (the hood visibly pivots on it). */
+  hoodWedge?: boolean;
   /** Hood roller radius (default 0.75"). */
   hoodRollerR?: number;
   /** Hood arms with a toothed sector, outboard of both side plates, reaching out over the shooter end (radius about the drum axis). */
@@ -614,13 +618,15 @@ export function drumShooterModel(m: RobotModel, sh: DrumShooter & ShooterBase, l
   // Hood: pivots about the drum axis; its lip sets the launch angle.
   const hood = new THREE.Group();
   hood.position.set(du, dy, 0);
-  g.add(hood);
+  if (!look.noHood) g.add(hood);
   const span = look.hoodSpan ?? 1.25;
   const rin = rd + 2 * R + IN(0.25);
   const sheet = plate(arcBand(rin, rin + IN(0.15), Math.PI / 2, Math.PI / 2 + span, 14), [], W, look.hood, 0);
   hood.add(sheet);
   for (const z of [W / 2 + IN(0.1), -W / 2 - IN(0.1)]) {
-    const sp = plate(arcBand(rin - IN(0.6), rin + IN(1.1), Math.PI / 2 - 0.05, Math.PI / 2 + span, 10), [], IN(0.19), look.hood, 0);
+    // Hood side plates: a band at the hood, or (hoodWedge) a full wedge pivoting on the drum shaft.
+    const hin = look.hoodWedge ? IN(0.8) : rin - IN(0.6);
+    const sp = plate(arcBand(hin, rin + IN(1.1), Math.PI / 2 - 0.05, Math.PI / 2 + span, 10), [], IN(0.19), look.hood, 0);
     sp.position.z = z;
     hood.add(sp);
   }
