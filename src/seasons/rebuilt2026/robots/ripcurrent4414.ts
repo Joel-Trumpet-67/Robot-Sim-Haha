@@ -19,13 +19,17 @@ import { def2026, IN, linear, modeledOn } from './common';
  *   438 mm, top 156 mm, bottom 41 mm (CAD drawing).
  *   Intake (binder + CAD): per side, two 1/4" polycarbonate 10DP racks laminated together (they
  *   act as leaf springs), driven by one Kraken X44 per side at a 10T pinion. The racks are tilted
- *   5° nose-down and carry the head with the roller drive (2x Kraken X60). A 1/4" L-shaped scoop
- *   plate per side holds the low bar (under/in front of the roller) and the high bar. Stroke
- *   306.1 mm along the 5° rack: coming in, the 5° rise (26.7 mm) lifts the scoop over the
- *   bumper with ~1 mm to spare. The racks run through fixed gearbox plates on the frame rails
- *   (pinion below the teeth, a guide pin in the rack's slot), so the slide is always held.
- * Assumed (not in the drawing): rack length behind the teeth, pinion / guide-pin positions, the
- * roller drive belt on the outside of the head, roller hub details, colors.
+ *   5° nose-down (stroke 306.1 mm) and carry the head with the roller drive (2x Kraken X60). A
+ *   1/4" L-shaped scoop plate per side holds the low bar and the high bar. The racks run
+ *   through fixed gearbox plates on the frame rails (pinion below the teeth, a guide pin in the
+ *   rack's slot), so the slide is always held.
+ *   The scoop hangs on its front mount hole (the only one that lines up with the rack arm) and
+ *   drops until it rests on the bumper (owner): on top of it while the slide is in, then over
+ *   the front edge and down against the face when the slide is out. There its bars sit low
+ *   under the back of the roller and push FUEL up into it. Coming in, the face lifts it back up.
+ * Assumed (not in the drawing): rack length behind the teeth, pinion / guide-pin positions, what
+ * holds the scoop against the face past hanging straight down (a spring or the binder's
+ * latches), the roller drive belt on the outside of the head, roller hub details, colors.
  */
 const MM = (v: number) => v / 1000;
 const DEG5 = (5 * Math.PI) / 180;
@@ -96,6 +100,70 @@ const GEAR_Z_OUT = RACK_Z + STACK + 1.5 + GEAR_PLATE / 2;
 const ROLLER_HALF = RACK_Z - STACK - 3; // roller ends just inside the racks
 const OUT_Z = SCOOP_Z + SCOOP_T / 2 + 5; // roller drive belt, outside the scoop
 
+// ---- The scoop swings on its pivot and rests on the bumper ----------------------------------
+/** Pivot: the scoop's front mount hole, the only one that lines up with the rack arm. */
+const PIVOT: P2 = SCOOP_HOLES[1];
+/** Folded-up limit: the low bar meets the rack arm's rounded corner (≈ 0.9° past the drawing). */
+const SCOOP_UP = -0.0153;
+const SCOOP_DOWN = (130 * Math.PI) / 180;
+const FACE = FRAME_HL + BACKING_T + FOAM_T;
+
+const rotAbout = (p: P2, c: P2, a: number): P2 => {
+  const dx = p[0] - c[0];
+  const dy = p[1] - c[1];
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  return [c[0] + dx * ca - dy * sa, c[1] + dx * sa + dy * ca];
+};
+/** A scoop point (drawn pose, deployed, mm) with the scoop fallen by `fall` (rad, front end down) and the slide at u. */
+const scoopPt = (p: P2, fall: number, u: number): P2 => {
+  const q = rotAbout(p, PIVOT, -fall);
+  return [q[0] + SHIFT[0] * (1 - u), q[1] + SHIFT[1] * (1 - u)];
+};
+/** Do the scoop plates (capsules rear→low bar→high bar) dig into the bumper (x ≤ face, y ≤ top)? */
+function scoopHitsBumper(fall: number, u: number) {
+  const [a, b, c] = [SCOOP_REAR, LOW_BAR, HIGH_BAR].map((p) => scoopPt(p, fall, u));
+  const out = (x: number, y: number) => Math.hypot(Math.max(0, x - FACE), Math.max(0, y - BUMPER_TOP));
+  // Distance to a convex region is convex along a segment: ternary search for its minimum.
+  const seg = (p: P2, q: P2) => {
+    const f = (t: number) => out(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t);
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 30; i++) {
+      const m1 = lo + (hi - lo) / 3;
+      const m2 = hi - (hi - lo) / 3;
+      if (f(m1) < f(m2)) hi = m2;
+      else lo = m1;
+    }
+    return f((lo + hi) / 2);
+  };
+  return Math.min(seg(a, b), seg(b, c)) < SCOOP_HW;
+}
+/** Where the scoop comes to rest at slide position u: dropping from folded up until it touches the bumper. */
+function restFall(u: number) {
+  const step = Math.PI / 180;
+  let a = SCOOP_UP;
+  if (scoopHitsBumper(a, u)) return a;
+  while (a + step <= SCOOP_DOWN && !scoopHitsBumper(a + step, u)) a += step;
+  if (a + step > SCOOP_DOWN) return SCOOP_DOWN;
+  let hi = a + step;
+  for (let i = 0; i < 30; i++) {
+    const mid = (a + hi) / 2;
+    if (scoopHitsBumper(mid, u)) hi = mid;
+    else a = mid;
+  }
+  return a;
+}
+const FALL_N = 120;
+let fallTable: number[] | null = null;
+/** Scoop fall angle (rad, front end down) at slide position u (tabulated once, interpolated). */
+export function scoopFall(u: number) {
+  fallTable ??= Array.from({ length: FALL_N + 1 }, (_, i) => restFall(i / FALL_N));
+  const x = Math.max(0, Math.min(1, u)) * FALL_N;
+  const i = Math.min(FALL_N - 1, Math.floor(x));
+  return fallTable[i] + (fallTable[i + 1] - fallTable[i]) * (x - i);
+}
+
 const L = MM(2 * FRAME_HL);
 const W = MM(2 * FRAME_HW);
 const CHAMFER = IN(3.4);
@@ -130,12 +198,12 @@ const INTAKE: IntakeSpec = {
     [-0.2, 0.1],
   ],
   holdTime: 0.5,
-  // The scoop's bars and the roller are the physical parts that meet FUEL when deployed.
-  bars: [
-    { at: m2(LOW_BAR), r: MM(BAR_R) },
-    { at: ROLLER_DEPLOYED, r: MM(ROLLER_R) },
-    { at: m2(HIGH_BAR), r: MM(BAR_R) },
-  ],
+  // The scoop's bars push FUEL (with the scoop resting against the bumper, up into the roller).
+  // The roller is not a pusher: it spins and pulls FUEL under itself.
+  bars: (u) => {
+    const fall = scoopFall(u);
+    return [LOW_BAR, HIGH_BAR].map((b) => ({ at: m2(scoopPt(b, fall, u)), r: MM(BAR_R) }));
+  },
 };
 
 const mech: RebuiltMech = {
@@ -352,6 +420,13 @@ function intakeModel(m: RobotModel) {
 
   const rack = plate(rackOutline(), rackHoles(), MM(RACK_PLATE), rackMat, 0.0006);
   const scoop = plate(scoopOutline(), SCOOP_HOLES.map((h) => hole(h, 2.4, 10)), MM(SCOOP_T), scoopMat, 0.0008);
+  // The scoop (plates + bars) swings on its pivot; its parts are built in the drawn pose.
+  const scoopArm = new THREE.Group();
+  scoopArm.position.set(MM(PIVOT[0]), MM(PIVOT[1]), 0);
+  slide.add(scoopArm);
+  const scoopParts = new THREE.Group();
+  scoopParts.position.set(-MM(PIVOT[0]), -MM(PIVOT[1]), 0);
+  scoopArm.add(scoopParts);
   for (const s of [1, -1]) {
     // Doubled racks (two 1/4" plates, a hair apart).
     for (const dz of [-(STACK - RACK_PLATE / 2), STACK - RACK_PLATE / 2]) {
@@ -361,19 +436,17 @@ function intakeModel(m: RobotModel) {
     }
     const sp = scoop.clone();
     sp.position.z = s * MM(SCOOP_Z);
-    slide.add(sp);
-    // Scoop mount bolts through scoop + racks.
+    scoopParts.add(sp);
+    // Pivot bolt through the scoop and both racks (the rear hole does not meet the rack arm).
     const z0 = RACK_Z - STACK - 1.5;
     const z1 = SCOOP_Z + SCOOP_T / 2 + 1.5;
-    for (const h of SCOOP_HOLES) {
-      const b = zCylinder(MM(2.4), MM(z1 - z0), steel, 6);
-      b.position.set(MM(h[0]), MM(h[1]), s * MM((z0 + z1) / 2));
-      slide.add(b);
-      for (const z of [z0, z1]) {
-        const head = zCylinder(MM(4.2), MM(2.5), steel, 6);
-        head.position.set(MM(h[0]), MM(h[1]), s * MM(z));
-        slide.add(head);
-      }
+    const b = zCylinder(MM(2.4), MM(z1 - z0), steel, 6);
+    b.position.set(MM(PIVOT[0]), MM(PIVOT[1]), s * MM((z0 + z1) / 2));
+    slide.add(b);
+    for (const z of [z0, z1]) {
+      const head = zCylinder(MM(4.2), MM(2.5), steel, 6);
+      head.position.set(MM(PIVOT[0]), MM(PIVOT[1]), s * MM(z));
+      slide.add(head);
     }
     // Roller drive: Kraken X60 inside the head, belt down to the roller on the outside.
     const k = motor(IN(1.18), IN(2.6));
@@ -403,11 +476,11 @@ function intakeModel(m: RobotModel) {
   for (const c of [LOW_BAR, HIGH_BAR]) {
     const bar = zCylinder(MM(BAR_R), MM(2 * SCOOP_Z + SCOOP_T), M.alu(), 14);
     bar.position.set(MM(c[0]), MM(c[1]), 0);
-    slide.add(bar);
+    scoopParts.add(bar);
     for (const s of [1, -1]) {
       const cap = zCylinder(MM(5.2), MM(2.5), steel, 6);
       cap.position.set(MM(c[0]), MM(c[1]), s * MM(SCOOP_Z + SCOOP_T / 2 + 1.25));
-      slide.add(cap);
+      scoopParts.add(cap);
     }
   }
 
@@ -501,6 +574,8 @@ function intakeModel(m: RobotModel) {
   const pose = (u: number) => {
     const back = 1 - u;
     slide.position.set(MM(SHIFT[0] * back), MM(SHIFT[1] * back), 0);
+    // The scoop rests on the bumper: on top, then dropped against the face (front end down).
+    scoopArm.rotation.z = -scoopFall(u);
     // The pinion turns with the rack (pitch radius 12.7 mm).
     for (const p of pinions) p.rotation.z = (-STROKE * u) / 12.7;
   };
@@ -542,12 +617,12 @@ export const ripcurrent4414 = def2026({
   location: 'Ventura, CA',
   archetype: 'Rebuild in progress: drivetrain + intake',
   summary:
-    'Being rebuilt from the team CAD one subsystem at a time: so far the swerve drivetrain and the rack-and-pinion scoop intake. Doubled polycarbonate racks slide the scoop out 306 mm along a 5° path that lifts it over the bumper with about a millimetre to spare. No hopper or shooter yet.',
+    'Being rebuilt from the team CAD one subsystem at a time: so far the swerve drivetrain and the rack-and-pinion scoop intake. Doubled polycarbonate racks slide the intake out 306 mm along a 5° path; the L-shaped scoop rides over the bumper, then drops down against it so its bars push FUEL up into the roller. No hopper or shooter yet.',
   inspiredBy: modeledOn('4414', 'RIPCURRENT'),
   mechanisms: [
     { name: 'Swerve (WCP X2-based)', description: '25" x 32", chamfered rear corners, structural bumpers' },
     { name: 'Rack-and-pinion intake', description: 'Doubled 1/4" polycarbonate 10DP racks, 1x Kraken X44 per side' },
-    { name: 'Scoop', description: 'L plates with low and high bars, 5° slide over the bumper' },
+    { name: 'Scoop', description: 'L plates with low and high bars; pivots and drops against the bumper to push FUEL into the roller' },
     { name: 'Roller', description: 'Clear polycarbonate roller, 2x Kraken X60' },
   ],
   ratings: { speed: 9, scoring: 1, auto: 1, endgame: 1, defense: 6 },

@@ -177,7 +177,7 @@ export class RebuiltMechanisms implements MechanismSystem {
       // pressed into the carpet; or the intake's own bars (spec.bars, deployed positions).
       // Active once the intake is (nearly) all the way out.
       const [rx, ry] = rollerAt(spec, 1);
-      const bars = spec.bars ?? [{ at: [rx, Math.min(ry, C.FUEL_R)] as [number, number], r: spec.rollerR }];
+      const bars = spec.bars ? spec.bars(1) : [{ at: [rx, Math.min(ry, C.FUEL_R)] as [number, number], r: spec.rollerR }];
       bars.forEach((b, k) => {
         const key = `${i}:${k}`;
         let c = this.barMap.get(key);

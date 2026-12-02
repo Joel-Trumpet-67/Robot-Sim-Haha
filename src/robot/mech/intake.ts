@@ -57,10 +57,16 @@ export interface IntakeSpec {
   /** Seconds the intake stays out after the button is released. */
   holdTime?: number;
   /**
-   * Physical bars that push game pieces when deployed (intake frame, deployed positions, radius):
-   * e.g. a scoop's low bar, the roller and a high bar. Default: the main roller at ball height.
+   * Physical bars that push game pieces (e.g. a scoop's bars), in the intake frame at deploy
+   * fraction u, so parts that swing as the intake moves are described once for the model, the
+   * colliders (u = 1) and the tests. Default: the deployed main roller at ball height.
    */
-  bars?: { at: [number, number]; r: number }[];
+  bars?: (u: number) => IntakeBar[];
+}
+
+export interface IntakeBar {
+  at: P2;
+  r: number;
 }
 
 /** Arm/link angle at deploy fraction u (pivot and four-bar intakes). */

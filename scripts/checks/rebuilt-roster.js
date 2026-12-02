@@ -61,15 +61,15 @@
       check(st.maxStep < 0.07, `${tag}: carried FUEL moves continuously (largest step ${(st.maxStep * 1000).toFixed(0)} mm)`);
       check(S.pieces.filter((p) => p.carried).length === M().stored, `${tag}: every stored FUEL is visible inside the robot`);
     } else {
-      // Being rebuilt without a hopper: the deployed scoop's bars and roller are physical and
-      // push FUEL; nothing is taken.
+      // Being rebuilt without a hopper: the deployed scoop's bars are physical and push FUEL;
+      // nothing is taken.
       let worst = 1;
       for (let i = 0; i < 300; i++) {
         run(1 / 120, { x: 0.3, intake: true });
         worst = Math.min(worst, barGap());
       }
       check(M().stored === 0 && !S.pieces.some((p) => p.carried), `${tag}: no hopper yet, so no FUEL is taken`);
-      check(M().contacts.length === m.intakes[0].bars.length && M().contacts.every((c) => c.on), `${tag}: deployed scoop bars + roller are physical (${M().contacts.length} colliders)`);
+      check(M().contacts.length === m.intakes[0].bars(1).length && M().contacts.every((c) => c.on), `${tag}: deployed scoop bars are physical (${M().contacts.length} colliders)`);
       check(worst > -0.02, `${tag}: deployed scoop pushes FUEL without overlapping it (closest ${(worst * 1000).toFixed(0)} mm)`);
     }
     // Released: the intake stays out for its hold time, then retracts over its deploy time.

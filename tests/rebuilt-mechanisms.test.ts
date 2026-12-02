@@ -41,6 +41,29 @@ describe('mechanism primitives', () => {
   });
 });
 
+describe('4414 scoop: drops against the bumper and pushes FUEL into the roller', () => {
+  const def = rebuilt2026.robots.find((r) => r.teamNumber === '4414')!;
+  const spec = (def.mech as RebuiltMech).intakes[0];
+  const face = def.frameLength / 2 + def.bumperThickness;
+  it('rests against the bumper face, low, when the slide is out', () => {
+    const bars = spec.bars!(1);
+    const gap = Math.min(...bars.map((b) => b.at[0] - b.r - face));
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThan(0.005);
+    for (const b of bars) expect(b.at[1] + b.r).toBeLessThan(def.bumperTop);
+  });
+  it('a FUEL coming in under the roller is pushed up into it', () => {
+    // The ball (on the carpet) stops on the first bar it meets.
+    const hits = spec.bars!(1).map((b) => ({ b, x: b.at[0] + Math.sqrt((FUEL_R + b.r) ** 2 - (FUEL_R - b.at[1]) ** 2) }));
+    const first = hits.reduce((p, q) => (q.x > p.x ? q : p));
+    expect(first.b.at[1], 'bar below the ball center: pushes it up').toBeLessThan(FUEL_R);
+    expect(rollerGap(spec, 1, new THREE.Vector3(first.x, FUEL_R, 0), FUEL_R), 'ball against the roller').toBeLessThan(0.006);
+  });
+  it('is folded up above the bumper when the slide is in', () => {
+    for (const b of spec.bars!(0)) expect(b.at[1] - b.r).toBeGreaterThan(def.bumperTop);
+  });
+});
+
 describe('REBUILT robots', () => {
   for (const def of rebuilt2026.robots) {
     const m = def.mech as RebuiltMech;
@@ -59,23 +82,19 @@ describe('REBUILT robots', () => {
           expect(ry - spec.rollerR, 'roller low enough to meet a FUEL').toBeLessThan(FUEL_R * 2);
           expect(ry - spec.rollerR, 'roller above the carpet').toBeGreaterThan(0);
         });
-        if (spec.bars && spec.motion.kind === 'slide') {
-          it('the sliding scoop never passes through the bumper', () => {
-            // Bars ride with the roller along the slide; over the bumper they must stay above it.
-            const [dx1, dy1] = rollerAt(spec, 1);
+        if (spec.bars) {
+          it("the intake's bars never pass through the bumper", () => {
+            // Side view (intake frame): the bumper is the box frame edge → face, bottom → top.
             let minClear = Infinity;
             for (let k = 0; k <= 400; k++) {
-              const u = k / 400;
-              const [x, y] = rollerAt(spec, u);
-              for (const b of spec.bars!) {
-                const bx = b.at[0] + x - dx1;
-                const by = b.at[1] + y - dy1;
-                if (bx + b.r < def.frameLength / 2 || bx - b.r > face) continue;
-                minClear = Math.min(minClear, by - b.r - def.bumperTop);
+              for (const b of spec.bars!(k / 400)) {
+                const dx = Math.max(def.frameLength / 2 - b.at[0], 0, b.at[0] - face);
+                const dy = Math.max(def.bumperBottom - b.at[1], 0, b.at[1] - def.bumperTop);
+                minClear = Math.min(minClear, Math.hypot(dx, dy) - b.r);
               }
             }
-            expect(minClear, 'clearance over the bumper top').toBeGreaterThan(0);
-            console.log(`${def.teamNumber}: scoop clears the bumper by ${(minClear * 1000).toFixed(1)} mm`);
+            expect(minClear, 'bar clearance from the bumper').toBeGreaterThan(0);
+            console.log(`${def.teamNumber}: intake bars stay ${(minClear * 1000).toFixed(1)} mm clear of the bumper`);
           });
         }
         it('intake stows inside the robot', () => {

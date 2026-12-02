@@ -92,11 +92,19 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
     scoop plate and both bars, a clear roller with printed hubs, a belt drive from the X60, and the
     structural backing plus the fabric bumper with chamfered rear corners. A side-view render
     overlaid on the drawing matches its edges.
-  - *Slide motion:* the slide moves along the 5° path; coming in, the 26.7 mm rise lifts the scoop
-    over the bumper (1.1 mm clearance at the closest point, unit-tested).
+  - *Slide motion:* the slide moves along the 5° path (306.1 mm).
+  - *Scoop drop (owner's correction):* the scoop hangs on its front mount hole (the only one that
+    lines up with the rack arm) and drops until it rests on the bumper. While the slide is in, it
+    lies on the bumper top. Going out, it tips over the front edge and swings down until its
+    corner rests against the bumper face (about 83 mm up). Its bars then sit low under the back of
+    the roller and push FUEL up into it. Coming in, the face lifts it back up. The rest angle is
+    computed from the bumper contact over the whole stroke; the bars stay ≥ 2 mm off the bumper
+    (unit-tested).
   - *Mounting:* fixed teal gearbox plates on the frame hold the racks for the whole stroke (pinion
     under the teeth, guide pin in the slot), so the intake never floats.
-  - *Physics:* the deployed bars and roller are physical colliders that push FUEL.
+  - *Physics:* the dropped scoop's two bars are physical colliders. FUEL coming in under the roller
+    stops against them, snug under the roller. The spinning roller is not a pusher: it pulls FUEL
+    under itself.
   - *Not yet:* there is no hopper, so no FUEL is taken (the HUD says so), and the scoring autos
     are hidden until it has a shooter.
 - **Assumed:**
@@ -106,6 +114,10 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
   - *Roller drive:* the belt on the outside of the head and the roller hub details.
   - *Scoop placement:* the scoop plate on the racks' outer face (the bars cross the rack plane
     through the notch and under the rounded corner).
+  - *Scoop drop:* what holds it against the bumper face past hanging straight down (a spring, or
+    the binder's steel latches: its bottom roller "deploys at the beginning of the match between
+    ~1.3" wide bumper gaps and stays down"). The plates rest on the bumper; the bumper gaps they
+    would pass through are not modeled.
   - *Other:* swerve module positions, electronics layout, colors (black racks, gray scoop, teal
     gearbox plates).
 - **Binder facts kept for the next steps:** the extending hopper deploys between ~1.3" bumper gaps

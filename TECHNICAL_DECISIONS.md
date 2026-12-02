@@ -32,7 +32,7 @@
 | Hopper storage = close-packed slots that flow toward the feed; nets dome over heaped FUEL and the robot collider grows with the heap | Visible, believable storage at the teams' published capacities; a heaped robot can't use the TRENCH (as 4414's binder notes). |
 | Shot solve compensates robot translation, not rotation | Feeding the robot's own spin back into the aim fought the heading controller (oscillation). The launch still inherits the real spin. |
 | A REBUILT robot may have no shooter and a capacity-0 hopper (`shooter?`, guarded feeder; autos `requires: shoots`) | Lets a robot be rebuilt one subsystem at a time (4414 from its CAD) and stay drivable, with the HUD stating what is missing instead of faking it. |
-| `IntakeSpec.bars`: an intake's physical push bars (e.g. a scoop's low bar, roller, high bar) as contact capsules | A scoop pushes FUEL with the parts that really touch it; the same coordinates are drawn by the model and unit-tested to clear the bumper over the whole slide. |
+| `IntakeSpec.bars(u)`: an intake's physical push bars as a function of the deploy fraction (e.g. 4414's swinging scoop bars), used as contact capsules at u = 1 | A scoop pushes FUEL with the parts that really touch it; one function drives the model, the colliders and the test that the bars never pass through the bumper. 4414's scoop rest angle is solved from bumper contact once and tabulated. |
 | Frame/bumper kit supports chamfered rear corners (`chamferRect`; bumper bevel clamped to 30 % of the ring thickness) | 4414's frame and structural bumper have chamfered rear corners; a thin backing ring with the old fixed bevel inverted into a solid slab. |
 
 ## Dependencies
