@@ -15,7 +15,7 @@ import {
   wallXY,
   wallZY,
 } from './common';
-import { FRONT_X, GEAR_PLATE, hightideIntake, MM, ROLLER_TOP, STACK, standardFit } from './hightideIntake';
+import { GEAR_PLATE, HEAD_X1, hightideIntake, MM, ROLLER_TOP, STACK, standardFit } from './hightideIntake';
 
 /*
  * Team 254 The Cheesy Poofs, 2026 "Overload" (Curie champion). Sources: team254.com/frc/2026
@@ -50,10 +50,11 @@ const PANEL_X1 = HL + IN(1.6);
 const INTAKE = hightideIntake(standardFit(HL, HW, BUMPER_T, BUMPER_TOP, { stroke: 220, look: { gearbox: BLUE } }));
 
 // Black polycarbonate front panel above the outer (compression) roller, riding on the intake
-// slide (owner). Placed like 4414's front panel: across the front of the heads, bottom edge level
+// slide (owner). Across the front of the heads (flush against them), bottom edge level
 // with the top of the roller. Assumed: 1/8" sheet, as wide as the heads' outer gearbox plates, top
 // flush with the side panels when stowed (the slide rises as it retracts).
-const FRONT_PANEL_X = FRONT_X - 1.6; // mm, drawing frame (deployed)
+// Owner: no gap, the panel is mounted flat against the front edge of the black heads.
+const FRONT_PANEL_X = HEAD_X1 + 3.18 / 2; // mm, drawing frame (deployed): 1/8" sheet touching the head front
 const FRONT_PANEL_HALF = INTAKE.fit.rackZ + STACK + 1.5 + GEAR_PLATE + 2; // mm
 const FRONT_PANEL_TOP = PANEL_TOP * 1000 - INTAKE.shift[1]; // mm, deployed
 
