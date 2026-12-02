@@ -81,7 +81,10 @@
       // Its own stow input (V / L3) brings it in.
       S.requestStow();
       run(m.intakes[0].deployTime + 0.3);
-      check(M().deploy[0].pos < 0.05, `${tag}: intake comes in on the stow input (${M().deploy[0].pos.toFixed(2)})`);
+      // A physical pile can stop it partway: brought in against a heap squeezed as far as foam goes, it stalls.
+      const pile = M().hopper.pile;
+      const sq = pile ? pile.squeeze(M().hopper.items) : 0;
+      check(M().deploy[0].pos < 0.05 || (sq > 0.03 && M().deploy[0].pos < 0.95), `${tag}: intake comes in on the stow input (${M().deploy[0].pos.toFixed(2)}${sq > 0.03 ? `, stopped by the full heap, ${M().stored} FUEL` : ''})`);
     }
     if (!m.shooter) {
       S.robot.reset({ x: 2.6, y: CY + 1.0, heading: Math.PI / 2 });
