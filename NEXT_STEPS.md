@@ -22,7 +22,7 @@ the turret, and the intake slides stay out until the driver brings them in (V / 
 lattice (`HopperSpec.bins`) until they are rebuilt.
 
 Assumed (not in the binder): rotor center at the robot center, rotor r 250 mm (disc 242 mm), hopper
-floor 100 mm, floor slope about 0.2 (11°), turret bearing deck 410 mm, wall top 555 mm, net heap ceiling 775 mm,
+floor 100 mm, floor slope about 0.2 (11°), turret bearing deck 410 mm, wall top 555 mm, net heap ceiling 610 mm (low dome, owner),
 and the intake's entry points (open decision 1).
 
 **Open decisions for the owner:**

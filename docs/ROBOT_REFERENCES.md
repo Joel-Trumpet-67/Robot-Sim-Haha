@@ -120,9 +120,9 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
     stored count 22 → 53 → 69 → 79 when the capacity was 79; it is now 100, see below). *Open:* the
     intake's entry points are not measured against the CAD; the path runs under the front corners of the hopper
     floor before it rises into the heap (joins happen only above the floor, so nothing jumps). Capacity 100 (owner:
-    "closer to 100" with the net over the whole robot; binder: 100+ with the net heaped). Measured in a unit
-    fill: 100 FUEL settle loosely with the intake out (net dome 220 mm above the walls, assumed); brought in, the
-    shell squeezes the foam by up to 30 mm (79 FUEL already squeezed 24 mm).
+    "closer to 100" with the net over the whole robot; binder: 100+ with the net heaped). Net dome 55 mm above the
+    walls (owner: a low dome). Measured in a unit fill with the intake out: about 92 FUEL settle loosely, and the
+    last ones are squeezed in by the intake (foam); brought in, a full hopper squeezes the foam further (up to about 60 mm).
   - *Dye rotor, kicker, turret, shooter (binder pages, simplified by the owner):* the rotor spins
     FUEL to the center, a kicker tube lifts it into the turret. Turret (binder "Turret."): flat
     truss arm wall to wall with a teardrop loop around the bearing, shoulder-bolt bearing stack,

@@ -151,7 +151,7 @@ const IDLER_R = 22;
 const BIN_HZ = 362; // FUEL stays inside the racks (368)
 // FUEL heaped under the net above the walls (binder: 100+ with the net; makes the robot too tall
 // for the TRENCH while heaped). Assumed dome height.
-const NET_HEAP = 220;
+const NET_HEAP = 55;
 // Binder: 85+ under the TRENCH, 100+ with the net heaped. Owner: about 100 with the net over the whole
 // robot. Deployed, 100 FUEL settle loosely under the net; stowed, the shell squeezes the foam (as the
 // real robot does).
