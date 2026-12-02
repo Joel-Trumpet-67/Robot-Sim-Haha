@@ -616,7 +616,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     else if (h) model.drive('hoodUp', this.hoodUp.pos);
     model.drive('rotor', this.rotorAngle);
     model.drive('heap', this.heapTop);
-    model.spin('intake', this.intaking ? 42 : 0, dt);
+    model.spin('intake', this.intaking ? 70 : 0, dt);
     model.spin('floor', this.feeding || this.intaking ? 26 : this.stored ? 3 : 0, dt);
     model.spin('feeder', this.feeding ? 34 : 0, dt);
     model.spin('flywheel', this.flywheel.pos * 30, dt);
