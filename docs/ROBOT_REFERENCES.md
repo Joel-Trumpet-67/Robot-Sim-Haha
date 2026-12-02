@@ -101,9 +101,13 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
     cones. *Assumed* (no dimensions given): wall top 555 mm (kept under the 22.25" TRENCH), rail,
     column and pocket sizes, dye rotor at the center with r 250 mm, stadium/floor slopes.
   - *Dye rotor, kicker, turret, shooter (binder pages, simplified by the owner):* the rotor spins
-    FUEL to the center, a kicker tube lifts it into the turret (55.7:1, 1x X44), 3" copper flywheel
-    (4x X44), 20DP sector-gear hood with a hood roller, camera, cable chain; teal turret arm beams;
-    net over the top (heaped FUEL raises the robot above the TRENCH). Capacity 79 (modeled lattice;
+    FUEL to the center, a kicker tube lifts it into the turret. Turret (binder "Turret."): flat
+    truss arm wall to wall with a teardrop loop around the bearing, shoulder-bolt bearing stack,
+    X44 + thin 44T idler to a doubled 7075 turret gear, flex-wheel cable-chain tensioner. Shooter
+    (binder "Shooter."): staggered side plates, 4x X44 stacked vertically on 1:1 gears, 3" stealth
+    wheels with 1/4" copper disks, 3x 1" sushi feeder wheels, hood pivoting on the flywheel axis with
+    .10" steel side plates, GT2 belts to a 1" hood roller, doubled 7075 20DP sector gear and X44,
+    Limelight, cable chain. Net across the top of the extending shell. Capacity 79 (modeled lattice;
     binder 85+). Intake modeled as compression: FUEL squeezed under the roller, then lifted over the
     bumper. *Assumed:* rotor at the center (r 250 mm), deck 300 mm, flywheel 335 mm, turret travel
     ±200°, hood range; the real kicker (omni wheels, ramp, "dolphin fin", shrink wrap) and the 1.5"
