@@ -125,11 +125,12 @@ const PC_T = 3.18; // .125"
 const SRPP_W = 62;
 const HOPPER_FLOOR = 100;
 // Extending shell on the slide (deployed pose, mm). Assumed: kept inside the hopper walls and the
-// rear chamfers when stowed (rear end 80 → -225, front face 636 → 330), top 525 (552 stowed, under the TRENCH).
+// rear chamfers when stowed (rear end 80 → -225, front face 675 → 370), top 525 (552 stowed, under the TRENCH).
 const SHELL_X0 = 80;
-// Owner: stowed, the shell's front face is flush with the front edge of the hopper wall's SRPP
-// strip, and its top is level with the top of that strip (the wall top).
-const SHELL_X1 = FRAME_HL + BACKING_T / 2 - PC_T / 2 - SHIFT[0];
+// Owner: the shell's front face is flush with the front edge of the intake's SRPP impact guards
+// (their bent lip), and stowed its top is level with the top of the hopper wall's SRPP strip.
+const GUARD_FRONT = HEAD_X1 + 30;
+const SHELL_X1 = GUARD_FRONT + SKIN / 2 - PC_T / 2;
 const SHELL_TOP = WALL_TOP - SHIFT[1];
 const SHELL_FRONT_TOP = 450;
 const SHELL_FRONT_BOTTOM = 300;
@@ -631,8 +632,8 @@ function intakeModel(m: RobotModel) {
     rounded([
       [HEAD_X0 - 14, 300, 6],
       [HEAD_X1 + 18, 300, 6],
-      [HEAD_X1 + 30, 270, 8],
-      [HEAD_X1 + 30, 178, 8],
+      [GUARD_FRONT, 270, 8],
+      [GUARD_FRONT, 178, 8],
       [610, 162, 10],
       [540, 162, 10],
       [HEAD_X0 - 14, 200, 6],
@@ -652,7 +653,7 @@ function intakeModel(m: RobotModel) {
     slide.add(gd);
     // Bent-over front lip of the guard (what slides along the perimeter).
     const lip = new THREE.Mesh(new THREE.BoxGeometry(MM(SKIN), MM(92), MM(GUARD_Z - SHELL_Z + 6)), gearboxMat);
-    lip.position.set(MM(HEAD_X1 + 30), MM(224), s * MM((GUARD_Z + SHELL_Z) / 2 - 3));
+    lip.position.set(MM(GUARD_FRONT), MM(224), s * MM((GUARD_Z + SHELL_Z) / 2 - 3));
     slide.add(lip);
   }
   // Front panel across the shell, top cut out in the middle.
