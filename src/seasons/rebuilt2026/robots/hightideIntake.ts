@@ -690,7 +690,7 @@ export function rideBin(ht: HightideIntake, index: number, back: number, floor: 
 /**
  * Physical-hopper obstacles for a fitted HighTide intake: the roller's Kraken X60s inside the heads
  * (Ø 60 mm, 66 mm long, inboard of the racks) and the roller itself, as boxes that slide with it.
- * Coordinates: stowed pose + ride (dx, dy) · deploy, as PileSpec.blocks.
+ * Coordinates: stowed pose + ride (dx, dy) · deploy, as PileSpec.blocks (mirrored to the back for side −1).
  */
 export function hightideBlocks(ht: HightideIntake, index = 0) {
   const [sx, sy] = ht.shift;
@@ -703,5 +703,7 @@ export function hightideBlocks(ht: HightideIntake, index = 0) {
   const [rx, ry] = at(ROLLER[0], ROLLER[1]);
   const rr = MM(ROLLER_R) * 0.85;
   blocks.push({ x0: rx - rr, x1: rx + rr, y0: ry - rr, y1: ry + rr, z0: -zIn, z1: zIn, ride });
+  // A back-facing intake (side −1): the same boxes mirrored to the back (x → −x, sliding backward).
+  if (ht.fit.side < 0) return blocks.map((b) => ({ ...b, x0: -b.x1, x1: -b.x0, ride: { ...b.ride, dx: -b.ride.dx } }));
   return blocks;
 }

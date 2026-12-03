@@ -74,6 +74,11 @@ export interface IntakeSpec {
   bars?: (u: number) => IntakeBar[];
   /** How far the intake's front edge (its side plates) reaches ahead of the roller axis (m): FUEL the roller is not taking is held ahead of it. */
   front?: number;
+  /**
+   * Half-width of the hopper the path ends in (m), when it is narrower than the roller (e.g. 5000's front
+   * intake is wider than its hopper): the entry points steer the ball in to it.
+   */
+  pathHalfW?: number;
 }
 
 export interface IntakeBar {
@@ -146,6 +151,8 @@ export function capturePath(spec: IntakeSpec, u: number, p: THREE.Vector3, r: nu
   // over its top, or (compression intakes) squeezed under it.
   const arc = spec.under ? arcPoints(rx, ry, zi, rr, at, Math.min(at, -Math.PI * 0.75), 6) : arcPoints(rx, ry, zi, rr, a0, Math.max(a0, Math.PI * 0.62), 5);
   const pts = [new THREE.Vector3(xi, p.y, spec.side * p.z), ...arc];
-  for (const [ex, ey] of spec.entry) pts.push(new THREE.Vector3(rx + ex, ry + ey, zi));
+  const hw = spec.pathHalfW;
+  const ze = hw === undefined ? zi : Math.max(-hw + r, Math.min(hw - r, zi));
+  for (const [ex, ey] of spec.entry) pts.push(new THREE.Vector3(rx + ex, ry + ey, ze));
   return pts.map((q) => intakeToRobot(spec, q.x, q.y, q.z, q));
 }

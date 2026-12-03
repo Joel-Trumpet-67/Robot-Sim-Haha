@@ -101,6 +101,8 @@
     // Shooting: turret robots aim the turret, dumpers turn the robot.
     S.robot.reset({ x: 2.6, y: CY + 1.0, heading: Math.PI / 2 });
     load(16);
+    // A physical hopper holds what fits (5000's stowed hopper takes about 10): everything loaded must leave.
+    const loaded = M().stored;
     const f0 = fuel();
     const shots0 = M().stats.shots;
     const hdg0 = S.robot.pose.heading;
@@ -114,7 +116,7 @@
     }
     run(5.2, { shoot: true });
     run(2);
-    check(M().stats.shots - shots0 >= 16 && fuel() - f0 >= 14, `${tag}: FUEL leaves the shooter and scores (${fuel() - f0}/${M().stats.shots - shots0})`);
+    check(loaded >= 8 && M().stats.shots - shots0 >= loaded && fuel() - f0 >= loaded - 2, `${tag}: FUEL leaves the shooter and scores (${fuel() - f0}/${M().stats.shots - shots0} of ${loaded} loaded)`);
     // Hood: adjustable hoods change with distance; 7769's static hood rises to shoot.
     if ('fixed' in m.shooter.hood) {
       S.robot.reset({ x: 2.6, y: CY + 1.0, heading: 0 });

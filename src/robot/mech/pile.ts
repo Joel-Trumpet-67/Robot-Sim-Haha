@@ -56,6 +56,8 @@ export interface PileSpec {
   back: number;
   front: number;
   frontRide?: { key: string; dx: number };
+  /** The back wall moves too (a second intake facing back): x + dx · the value of `backRide.key`. */
+  backRide?: { key: string; dx: number };
   /** Side walls at z = ±halfW, the deck (floor) height, and the ceiling (the net above the walls). */
   halfW: number;
   deck: number;
@@ -74,7 +76,16 @@ export interface PileSpec {
    * roller): from x0 forward the floor is at least y, reached by a ramp `run` long behind x0 (FUEL
    * on it rolls back into the hopper). Both may move with a mechanism value (offset · value).
    */
-  ledges?: { x0: number; y: number; run: number; /** The ramp never starts behind this x (e.g. the frame front). */ from?: number; ride?: { key: string; dx: number; dy?: number } }[];
+  ledges?: {
+    x0: number;
+    y: number;
+    run: number;
+    /** The ramp never starts behind this x (e.g. the frame front). */
+    from?: number;
+    ride?: { key: string; dx: number; dy?: number };
+    /** A ledge at the back (a back-facing intake): given in the mirrored frame (x → −x). */
+    back?: boolean;
+  }[];
   /** Solid boxes inside the hopper (e.g. intake motors), optionally moving with a mechanism value. */
   blocks?: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; ride?: { key: string; dx: number; dy?: number } }[];
   /** Lower ceilings over parts of the hopper (e.g. under a shooter hood): from x0 to x1 the ceiling is y. */
@@ -182,6 +193,8 @@ export class Pile {
   /** The blocks and roof slabs. */
   private readonly solids: NonNullable<PileSpec['blocks']>;
 
+  /** Ball positions at the start of the current step (speed cap). */
+  private start: THREE.Vector3[] = [];
   /** Mechanism values last seen (for ledges that move with the intake). */
   private vals: Record<string, number> = {};
 
@@ -189,6 +202,11 @@ export class Pile {
     this.vals = values;
     const f = this.spec.frontRide;
     return this.spec.front + (f ? f.dx * (values[f.key] ?? 0) : 0);
+  }
+
+  backX(values: Record<string, number> = this.vals) {
+    const b = this.spec.backRide;
+    return this.spec.back + (b ? b.dx * (values[b.key] ?? 0) : 0);
   }
 
   /** A block's box at the current mechanism values. */
@@ -282,12 +300,13 @@ export class Pile {
       const y = l.y + (l.ride?.dy ? l.ride.dy * v : 0);
       const start = Math.max(x0 - l.run, l.from ?? -Infinity);
       const run = Math.max(1e-3, x0 - start);
-      if (x <= start || y <= base) continue;
-      const t = Math.min(1, (x - start) / run);
+      const lx = l.back ? -x : x;
+      if (lx <= start || y <= base) continue;
+      const t = Math.min(1, (lx - start) / run);
       const hl = base + (y - base) * t;
       if (hl <= o.h) continue;
       o.h = hl;
-      o.gx = t < 1 ? (y - base) / run : 0;
+      o.gx = t < 1 ? ((l.back ? -1 : 1) * (y - base)) / run : 0;
       o.gz = 0;
     }
     const d = s.disc;
@@ -346,7 +365,7 @@ export class Pile {
   private free(p: THREE.Vector3, balls: Carried[], front: number) {
     const s = this.spec;
     const r = this.r;
-    if (p.x < s.back + r || p.x > front - r || Math.abs(p.z) > s.halfW - r || p.y > this.topAt(p.x) - r) return false;
+    if (p.x < this.backX() + r || p.x > front - r || Math.abs(p.z) > s.halfW - r || p.y > this.topAt(p.x) - r) return false;
     const sf = this.surface(p.x, p.z);
     if ((p.y - sf.h) / Math.hypot(1, sf.gx, sf.gz) < r) return false;
     for (const c of s.columns) if (this.columnDist(p, c) < r) return false;
@@ -363,7 +382,7 @@ export class Pile {
     const s = this.spec;
     const r = this.r;
     const slack = 0.005;
-    if (p.x < s.back + r - slack || p.x > this.frontX(values) - r + slack || Math.abs(p.z) > s.halfW - r + slack || p.y > this.topAt(p.x) - r + slack) return false;
+    if (p.x > this.frontX(values) - r + slack || p.x < this.backX(values) + r - slack || Math.abs(p.z) > s.halfW - r + slack || p.y > this.topAt(p.x) - r + slack) return false;
     const sf = this.surface(p.x, p.z);
     if ((p.y - sf.h) / Math.hypot(1, sf.gx, sf.gz) < r) return false;
     for (const c of s.columns) if (this.columnDist(p, c) < r) return false;
@@ -380,7 +399,7 @@ export class Pile {
     const s = this.spec;
     const lim = s.halfW - this.r;
     return out.set(
-      Math.min(Math.max(at.x, s.back + this.r), this.frontX(values) - this.r),
+      Math.min(Math.max(at.x, this.backX(values) + this.r), this.frontX(values) - this.r),
       Math.min(at.y, this.topAt(at.x) - this.r),
       Math.min(Math.max(at.z, -lim), lim),
     );
@@ -471,7 +490,10 @@ export class Pile {
   step(balls: Carried[], dt: number, env: PileEnv, obstacles: readonly THREE.Vector3[] = []) {
     if (!balls.length) return;
     const front = this.frontX(env.values);
+    const back = this.backX(env.values);
     const w2 = env.omega * env.omega;
+    while (this.start.length < balls.length) this.start.push(new THREE.Vector3());
+    balls.forEach((b, i) => this.start[i].copy(b.pos));
     for (const b of balls) {
       if (!b.vel) b.vel = new THREE.Vector3();
       // Gravity, plus the pseudo-forces of the robot's motion: translation, centrifugal, Euler and Coriolis.
@@ -499,7 +521,21 @@ export class Pile {
         }
       }
     }
-    for (let it = 0; it < ITER; it++) this.contacts(balls, front, obstacles);
+    for (let it = 0; it < ITER; it++) this.contacts(balls, front, obstacles, back);
+    // No ball moves faster than the speed cap, contact corrections included: where a squeezed heap would shove a
+    // ball further in one step (a deep overlap from a ball coming in under it), it moves the rest over the next
+    // steps. Then the walls and ceiling again.
+    const cap = MAX_V * dt;
+    const zw = this.spec.halfW - this.r;
+    balls.forEach((b, i) => {
+      const p = b.pos;
+      const d = p.distanceTo(this.start[i]);
+      if (d <= cap) return;
+      p.lerpVectors(this.start[i], p, cap / d);
+      p.x = Math.min(Math.max(p.x, back + this.r), front - this.r);
+      p.z = Math.min(Math.max(p.z, -zw), zw);
+      p.y = Math.min(p.y, this.topAt(p.x) - this.r);
+    });
     const damp = Math.max(0, 1 - ROLL_DAMP * dt);
     for (const b of balls) {
       const v = b.vel!;
@@ -531,7 +567,7 @@ export class Pile {
   }
 
   /** One position-based pass: ball-ball contacts, walls, ceiling, surfaces and columns. */
-  private contacts(balls: Carried[], front: number, obstacles: readonly THREE.Vector3[]) {
+  private contacts(balls: Carried[], front: number, obstacles: readonly THREE.Vector3[], back: number) {
     const s = this.spec;
     const r = this.r;
     const min = 2 * this.rc;
@@ -625,7 +661,7 @@ export class Pile {
       const p = b.pos;
       const v = b.vel!;
       // Walls and ceiling (the net).
-      const xlo = s.back + r;
+      const xlo = back + r;
       if (p.x < xlo) {
         p.x = xlo;
         if (v.x < 0) v.x = -E_WALL * v.x;
@@ -732,7 +768,7 @@ export class Pile {
       }
       // The walls last: a surface or column push can have a sideways part (a funnel's rounded outer edge), and
       // under a squeezed heap it must not carry a ball through a wall.
-      const lo = s.back + r;
+      const lo = back + r;
       if (p.x < lo) p.x = lo;
       if (p.x > xhi) p.x = xhi;
       if (p.z > zw) p.z = zw;

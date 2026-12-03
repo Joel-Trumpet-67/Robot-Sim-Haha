@@ -6,6 +6,7 @@ import { bumpers, electronics, frame, swerveConfig, swerveModules } from '../../
 import { ledBar } from '../../../robot/graphics';
 import type { Alliance } from '../../types';
 import type { RebuiltMech, ShooterBase, TurretShooter } from '../mechanisms';
+import type { PileSpec } from '../../../robot/mech/pile';
 import {
   BUMPER_BOTTOM,
   BUMPER_T,
@@ -20,7 +21,7 @@ import {
   turretShooterModel,
   voronoiPlate,
 } from './common';
-import { FRONT_X, hightideIntake, insideRacks, MM, rideBin, ROLLER_TOP, standardFit } from './hightideIntake';
+import { FRONT_X, hightideBlocks, hightideIntake, MM, ROLLER, ROLLER_R, ROLLER_TOP, standardFit } from './hightideIntake';
 
 /*
  * Team 5000 Hammerheads, 2026 "Icarus 2.0" (championship version). Sources: the team's tech
@@ -31,10 +32,11 @@ import { FRONT_X, hightideIntake, insideRacks, MM, rideBin, ROLLER_TOP, standard
  *   out with it · coaxial DYE ROTOR in a low bowl (1.3" off the floor) feeding up the middle ·
  *   low-profile "inverted pancake" TURRET (~3" tall, 18" ring gear, 45:1) with a hood that moves
  *   6.4°→48° under a black top plate with a round opening. Black lattice side plates, red bumpers,
- *   LED strip. Turret travel limit not published (±200° assumed). No climber modeled.
+ *   LED strip. Binder: frame 26" x 28.75" (the intake sides are the 28.75" ones), 21.75" tall, 114.9 lb;
+ *   turret travel 420°. No climber in the binder.
  */
-const L = IN(27);
-const W = IN(27);
+const L = IN(26);
+const W = IN(28.75);
 const HL = L / 2;
 const HW = W / 2;
 const COLORS = { primary: 0x111214, accent: 0xd62d3c, frame: 0x111214 };
@@ -42,7 +44,8 @@ const drivetrain = swerveConfig(L, W, { driveRatio: 7.03 });
 
 const SHOOTER: TurretShooter & ShooterBase = {
   kind: 'turret',
-  turret: { x: 0, z: 0, home: 0, min: -(200 * Math.PI) / 180, max: (200 * Math.PI) / 180, rate: 6 },
+  // 420° of travel (binder): 210° either side of home.
+  turret: { x: 0, z: 0, home: 0, min: -(210 * Math.PI) / 180, max: (210 * Math.PI) / 180, rate: 6 },
   wheel: [IN(3), IN(18.6)],
   wheelR: IN(2),
   feedIn: [[0, IN(5.5), 0]],
@@ -68,24 +71,60 @@ const NET_Z = (i: number) => (i === 0 ? FRONT_RACK : BACK_RACK) + 24;
 const NET_DEPTH = IN(11) * 1000;
 const NET_TOP = IN(19.6) * 1000;
 
+// Hopper (owner: physical FUEL, no set number): loose FUEL settles in the low bowl on the coaxial dye rotor
+// (binder: the bowl's base about 1.3" above the robot floor), its hook drags it to the center, where the feed
+// wheels lift it up the rotor lid into the turret. Assumed: the floor outside the rotor slopes down into the
+// bowl; the rotor lid (r 3.2") and the pancake turret under the top plate are solid; the top plate is the
+// ceiling over the frame, the half-box nets the ceiling over the intakes. Both intakes carry their end of the
+// hopper out (front and back walls ride on the slides).
+const DECK = IN(3.4);
+const ROTOR_R = IN(11.2);
+const LID_R = IN(3.2);
+const TOP_PLATE = IN(17.1);
+const [FRONT, BACK] = INTAKES;
+const rollerLedge = (t: (typeof INTAKES)[number], i: number) => ({
+  x0: MM(ROLLER[0] - ROLLER_R - 20 + t.dx + t.shift[0]),
+  y: MM(ROLLER_TOP + t.shift[1]),
+  run: 0.05,
+  from: HL,
+  ride: { key: `intake${i}`, dx: -MM(t.shift[0]), dy: -MM(t.shift[1]) },
+  back: i === 1,
+});
+const PILE: PileSpec = {
+  back: -MM(FRONT_X - 3 + BACK.dx + BACK.shift[0]),
+  backRide: { key: 'intake1', dx: MM(BACK.shift[0]) },
+  front: MM(FRONT_X - 3 + FRONT.dx + FRONT.shift[0]),
+  frontRide: { key: 'intake0', dx: -MM(FRONT.shift[0]) },
+  halfW: Math.min(FRONT.rackInner, BACK.rackInner) - 0.002,
+  deck: DECK,
+  top: NET_TOP / 1000 - IN(0.25), // under the sewn net (it sags 0.2")
+  roofs: [{ x0: -HL, x1: HL, y: TOP_PLATE }],
+  disc: { x: 0, z: 0, r: ROTOR_R - 0.008, y: DECK + 0.006, pitch: 0.44 },
+  ramps: [],
+  floor: { x: 0, z: 0, r0: ROTOR_R - 0.008, slope: 0.25 },
+  blocks: [...hightideBlocks(FRONT, 0), ...hightideBlocks(BACK, 1)],
+  // FUEL ahead of either end of the frame rests on the bumper top and on the intake roller. (The bumper ledge is
+  // 14 mm under the bumper top so the intake path over it, which rides up to 12 mm lower, can join the heap there.)
+  ledges: [
+    { x0: HL, y: BUMPER_TOP - 0.014, run: 0.06 },
+    { x0: HL, y: BUMPER_TOP - 0.014, run: 0.06, back: true },
+    rollerLedge(FRONT, 0),
+    rollerLedge(BACK, 1),
+  ],
+  columns: [
+    { x: 0, z: 0, r: LID_R, y0: DECK + 0.006, y1: IN(14.6) },
+    { x: 0, z: 0, r: IN(9.6), y0: IN(14.6), y1: TOP_PLATE + 0.1 },
+  ],
+  inlet: { x: 0, z: 0, r: LID_R },
+  // Preloads drop in beside the rotor lid, toward the front (found by trial: 9 settle in the stowed hopper).
+  spawn: [IN(4.7), DECK + IN(6.5), 0],
+  pack: 0.93,
+};
+
 const mech: RebuiltMech = {
-  intakes: INTAKES.map((t) => t.spec),
-  hopper: {
-    bins: insideRacks(
-      [
-      { kind: 'ring', x: 0, z: 0, r0: IN(3.2), r1: IN(12.2), floor: IN(3.7), top: IN(3.7) + 2 * IN(2.955) + IN(0.4) },
-      { kind: 'box', x0: -HL + IN(0.6), x1: HL - IN(0.6), z0: -HW + IN(0.6), z1: HW - IN(0.6), floor0: IN(9.6), floor1: IN(9.6), top: IN(17.1) },
-        // The half-box nets ride out with each intake.
-        ...INTAKES.map((t, i) => rideBin(t, i, FRONT_X - NET_DEPTH, ROLLER_TOP, NET_TOP, MM(NET_Z(i)) - 0.004)),
-      ],
-      INTAKES,
-    ),
-    feed: [0, IN(3.7), 0],
-    // Capacity not published; modeled bowl, hopper and intake nets hold 32 beside the HighTide racks (was 38).
-    capacity: 32,
-    flow: 2.0,
-    pack: 0.93,
-  },
+  // The front intake's roller is wider than the hopper between the back racks: its path steers FUEL in.
+  intakes: INTAKES.map((t) => ({ ...t.spec, pathHalfW: PILE.halfW })),
+  hopper: { bins: [], feed: [0, DECK + 0.006, 0], capacity: Infinity, flow: 2.0, pack: 0.93, pile: PILE },
   feeder: { lanes: 1, laneSpacing: 0, bps: 9 },
   shooter: SHOOTER,
   rotor: { idle: 0.8, feed: 6.5 },
@@ -100,7 +139,7 @@ function buildModel(alliance: Alliance): RobotModel {
   bumpers(m, { length: L, width: W, thickness: BUMPER_T, bottom: BUMPER_BOTTOM, top: BUMPER_TOP, number: '5000', numbers: ['left', 'right'] });
   swerveModules(m, drivetrain.modules, { style: 'mk5n', wheelR: drivetrain.wheelRadius, hub: 0x2a2d31, housing: 0x15171a });
   electronics(m, { deck, battery: [IN(8), -IN(8), 0], pdh: [-IN(8), IN(8)], rio: [-IN(8), -IN(8)], radio: [IN(8), IN(8)], wire: 0xd62d3c });
-  dyeRotorModel(m, { x: 0, z: 0, r: IN(11.2), y: IN(3.4), color: 0x15171a, rim: 0x1d1f23 });
+  dyeRotorModel(m, { x: 0, z: 0, r: ROTOR_R, y: DECK, color: 0x15171a, rim: 0x1d1f23 });
 
   // Black lattice side plates up to the top plate.
   const black = M.plastic(0x111214, 0.4);

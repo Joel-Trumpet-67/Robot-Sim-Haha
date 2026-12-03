@@ -317,3 +317,38 @@ describe('7769 physical FUEL: belt floor to the two chambers', () => {
     expect(reached, `ended at (${b.pos.x.toFixed(3)}, ${b.pos.z.toFixed(3)})`).toBe(true);
   });
 });
+
+describe('5000 physical FUEL: both ends of the hopper ride out with their intakes', () => {
+  const d5000 = rebuilt2026.robots.find((r) => r.teamNumber === '5000')!;
+  const s5000 = (d5000.mech as RebuiltMech).hopper.pile!;
+  const p5000 = new Pile(s5000, FUEL_R);
+
+  it('the back wall moves back with the back intake, the front wall with the front one', () => {
+    const stowed = { intake0: 0, intake1: 0 };
+    const out = { intake0: 1, intake1: 1 };
+    expect(p5000.backX(out)).toBeLessThan(p5000.backX(stowed) - 0.2);
+    expect(p5000.frontX(out)).toBeGreaterThan(p5000.frontX(stowed) + 0.2);
+    expect(p5000.backX(stowed)).toBeCloseTo(-p5000.frontX(stowed), 6);
+  });
+
+  it('a ball ahead of either end of the frame rests on the bumper (the back ledge is mirrored)', () => {
+    const out = { intake0: 1, intake1: 1 };
+    p5000.frontX(out);
+    for (const side of [1, -1]) {
+      const b = ball(side * 0.37, 0.4, 0);
+      const env: PileEnv = { values: out, rotorW: 0, ax: 0, az: 0, omega: 0, alpha: 0 };
+      run(p5000, [b], 1, env);
+      expect(b.pos.y, `side ${side}`).toBeGreaterThan(0.13 + FUEL_R - 0.005);
+    }
+  });
+
+  it('no ball moves more than the speed cap in one step, even shoved by an obstacle into a full heap', () => {
+    const out = { intake0: 1, intake1: 1 };
+    const env: PileEnv = { values: out, rotorW: 0, ax: 0, az: 0, omega: 0, alpha: 0 };
+    const balls = [ball(0.45, 0.2, 0), ball(0.45, 0.35, 0)];
+    run(p5000, balls, 0.5, env);
+    const before = balls.map((b) => b.pos.clone());
+    p5000.step(balls, STEP, env, [balls[0].pos.clone().add(new THREE.Vector3(0, -0.02, 0))]);
+    balls.forEach((b, i) => expect(b.pos.distanceTo(before[i])).toBeLessThanOrEqual(6 * STEP + 1e-9));
+  });
+});
