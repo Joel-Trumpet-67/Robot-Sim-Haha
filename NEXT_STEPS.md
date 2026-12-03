@@ -67,7 +67,9 @@ wheels, blue 4" stealth stacks, static hood; about 80-85 by physics). **5000** (
 pancake turret 420°, dual intakes whose ends of the hopper both ride out (`PileSpec.backRide`, mirrored ledges and
 `hightideBlocks`), `IntakeSpec.pathHalfW`; about 10 stowed, 75-80 with both intakes out). Pile speed cap: no ball moves
 more than `MAX_V · dt` in one step, contact corrections included. The roster's shooting check now expects what was
-loaded (at least 8). Next: 1323 (photos only).
+loaded (at least 8). **1323** (photos only, low confidence: blue lattice deck over the back carrying the turret,
+dye rotor under it, rope net over the front, front MADTOWN box rides on the intake; about 73-80 by physics). All five
+rebuilds done; next: better sources for 1323 if the team publishes any.
 
 **Previously (owner, waiting on drawings):** the side panels, hoppers and shooters of 7769, 1323, 2056,
 1690 and 5000 do not match the real robots (owner). Rebuild them from the owner's drawings, one

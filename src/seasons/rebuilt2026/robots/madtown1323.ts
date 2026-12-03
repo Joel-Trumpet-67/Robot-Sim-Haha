@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { LB } from '../../../util/units';
 import { RobotModel } from '../../../robot/RobotModel';
-import { M } from '../../../robot/parts';
+import { circle, M, plate, roundedRect } from '../../../robot/parts';
+import type { PileSpec } from '../../../robot/mech/pile';
 import { bumpers, electronics, frame, swerveConfig, swerveModules } from '../../../robot/kit';
 import { smoked } from '../../../robot/graphics';
 import type { Alliance } from '../../types';
@@ -16,13 +17,14 @@ import {
   modeledOn,
   netTop,
   netWall,
+  rideWall,
   textOn,
   TRENCH_FIT,
   turretShooterModel,
   wallXY,
   wallZY,
 } from './common';
-import { hightideIntake, insideRacks, standardFit } from './hightideIntake';
+import { FRONT_X, hightideBlocks, hightideIntake, MM, ROLLER, ROLLER_R, ROLLER_TOP, standardFit } from './hightideIntake';
 
 /*
  * Team 1323 MadTown Robotics, 2026 (World Champion, Daly). LOW-CONFIDENCE subsystems: the team
@@ -33,6 +35,9 @@ import { hightideIntake, insideRacks, standardFit } from './hightideIntake';
  *   turret · FOUR-BAR ground intake with black link plates and carbon rollers at one end, netted
  *   hopper behind it. Swerve assumed. Dimensions, turret range (±180°) and capacity are estimates;
  *   no climber modeled (none documented, ~0 TOWER EPA). Kept conservative on purpose.
+ * Studio photos (rebuild): the turret sits on a blue lattice deck that covers the back of the robot at the
+ * wall tops, the hopper under it and ahead of it is open under a rope net, and the front "MADTOWN ROBOTICS"
+ * box (smoked walls, its side panels outboard of the main ones) slides out with the intake.
  */
 const L = IN(28);
 const W = IN(27);
@@ -61,20 +66,49 @@ const SHOOTER: TurretShooter & ShooterBase = {
 // of the secondary source (owner). Gearbox plates in MadTown blue.
 const INTAKE = hightideIntake(standardFit(HL, HW, BUMPER_T, BUMPER_TOP, { look: { gearbox: BLUE } }));
 
+const WALL_TOP = IN(20.4);
+/** Blue lattice deck over the back of the robot (photos): from the back to just ahead of the turret ring. */
+const DECK_Y = IN(16.2);
+const DECK_FRONT = ROTOR.x + IN(9);
+const FLOOR = IN(4.1);
+const ROTOR_R = IN(9.6);
+const LID_R = IN(3.2);
+
+// Hopper (owner: physical FUEL, no set number): loose FUEL on the dye rotor (secondary source) in the middle
+// of a floor sloping down to it, under the blue deck at the back and the rope net ahead of it; the rotor's
+// fins draw it to the lid, where the feed lifts it into the turret. Assumed: rotor radius and position, the
+// floor slope, the lid (solid), the deck as the ceiling over the back. The front box rides with the intake.
+const PILE: PileSpec = {
+  back: -HL + IN(0.6),
+  front: MM(FRONT_X - 3 + INTAKE.dx + INTAKE.shift[0]),
+  frontRide: { key: 'intake0', dx: -MM(INTAKE.shift[0]) },
+  halfW: INTAKE.rackInner - 0.002,
+  deck: FLOOR,
+  top: WALL_TOP,
+  roofs: [{ x0: -HL, x1: DECK_FRONT, y: DECK_Y }],
+  disc: { x: ROTOR.x, z: ROTOR.z, r: ROTOR_R - 0.008, y: FLOOR + 0.006, pitch: 0.44 },
+  ramps: [],
+  floor: { x: ROTOR.x, z: ROTOR.z, r0: ROTOR_R - 0.008, slope: 0.2 },
+  blocks: hightideBlocks(INTAKE),
+  ledges: [
+    { x0: HL, y: BUMPER_TOP - 0.014, run: 0.06 },
+    {
+      x0: MM(ROLLER[0] - ROLLER_R - 20 + INTAKE.dx + INTAKE.shift[0]),
+      y: MM(ROLLER_TOP + INTAKE.shift[1]),
+      run: 0.05,
+      from: HL,
+      ride: { key: 'intake0', dx: -MM(INTAKE.shift[0]), dy: -MM(INTAKE.shift[1]) },
+    },
+  ],
+  columns: [{ x: ROTOR.x, z: ROTOR.z, r: LID_R, y0: FLOOR + 0.006, y1: DECK_Y + 0.1 }],
+  inlet: { x: ROTOR.x, z: ROTOR.z, r: LID_R },
+  spawn: [IN(4), FLOOR + IN(6), 0],
+  pack: 0.93,
+};
+
 const mech: RebuiltMech = {
   intakes: [INTAKE.spec],
-  hopper: {
-    bins: insideRacks([
-      { kind: 'ring', x: ROTOR.x, z: ROTOR.z, r0: IN(3.2), r1: IN(12.2), floor: IN(4.4), top: IN(4.4) + 2 * IN(2.955) + IN(0.4) },
-      { kind: 'box', x0: ROTOR.x + IN(12.2), x1: HL - IN(0.9), z0: -HW + IN(0.4), z1: HW - IN(0.4), floor0: IN(4.4), floor1: IN(4.4), top: IN(10.4) },
-      { kind: 'box', x0: -HL + IN(0.6), x1: HL - IN(0.9), z0: -HW + IN(0.4), z1: HW - IN(0.4), floor0: IN(10.1), floor1: IN(10.1), top: IN(25) },
-    ], [INTAKE]),
-    feed: [ROTOR.x, IN(4.4), ROTOR.z],
-    // Capacity not published (estimate); 49 beside the HighTide racks (was 58).
-    capacity: 49,
-    flow: 2.0,
-    pack: 0.93,
-  },
+  hopper: { bins: [], feed: [ROTOR.x, FLOOR + 0.006, ROTOR.z], capacity: Infinity, flow: 2.0, pack: 0.93, pile: PILE },
   feeder: { lanes: 1, laneSpacing: 0, bps: 12 },
   shooter: SHOOTER,
   rotor: { idle: 0.8, feed: 6 },
@@ -89,22 +123,20 @@ function buildModel(alliance: Alliance): RobotModel {
   bumpers(m, { length: L, width: W, thickness: BUMPER_T, bottom: BUMPER_BOTTOM, top: BUMPER_TOP, number: '1323', numbers: ['left', 'right', 'back'] });
   swerveModules(m, drivetrain.modules, { style: 'mk5n', wheelR: drivetrain.wheelRadius, hub: BLUE, housing: 0x15171a });
   electronics(m, { deck, battery: [IN(9), -IN(8), 0], pdh: [-IN(10), IN(7)], rio: [-IN(10), -IN(7)], radio: [IN(10), IN(8)], wire: BLUE });
-  dyeRotorModel(m, { x: ROTOR.x, z: ROTOR.z, r: IN(11.6), y: IN(4.1), color: 0x15171a, rim: 0x23262b });
+  dyeRotorModel(m, { x: ROTOR.x, z: ROTOR.z, r: ROTOR_R, y: FLOOR, color: 0x15171a, rim: 0x23262b });
 
   // Glossy smoked-black hopper walls with white team graphics.
   const wallMat = smoked();
   const hz = HW + IN(0.3);
   const x0 = -HL + IN(0.3);
   const x1 = HL - IN(0.6);
-  const top = IN(20.4);
+  const top = WALL_TOP;
   for (const z of [hz, -hz]) {
     wallXY(R, x0, x1, BUMPER_TOP, top, z, wallMat);
     textOn(R, 'MADTOWN', IN(11), IN(2.6), -IN(5), IN(13), z + Math.sign(z) * IN(0.12), z > 0 ? 0 : Math.PI);
     textOn(R, '1323', IN(5), IN(2.2), -IN(5), IN(9.6), z + Math.sign(z) * IN(0.12), z > 0 ? 0 : Math.PI);
   }
   wallZY(R, -hz, hz, BUMPER_TOP, top, x0, wallMat);
-  wallZY(R, -hz, hz, IN(10), top, x1, wallMat);
-  textOn(R, 'MADTOWN ROBOTICS', W * 0.72, IN(3.6), x1 + IN(0.12), IN(15.5), 0, Math.PI / 2);
   // Black top edge with round lightening holes (as in the photos) and the net over the front half.
   for (const z of [hz, -hz]) {
     const edge = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, IN(1.2), IN(0.3)), M.plastic(0x111214, 0.5));
@@ -127,15 +159,23 @@ function buildModel(alliance: Alliance): RobotModel {
     deckY: IN(16.4),
     spokes: M.anodized(BLUE),
   });
-  // Blue lattice plate the turret ring sits in.
-  for (const dz of [-IN(9.5), IN(9.5)]) {
-    const tp = new THREE.Mesh(new THREE.BoxGeometry(IN(16), IN(0.25), IN(4)), M.anodized(BLUE));
-    tp.position.set(ROTOR.x, IN(16.2), dz);
-    R.add(tp);
-  }
+  // Blue lattice deck over the back (photos): the turret ring sits in its round opening; pockets around it.
+  const holes = [circle(ROTOR.x, -ROTOR.z, IN(8.4), 40)];
+  for (const zc of [-IN(10.4), IN(10.4)]) for (const xc of [-HL + IN(3), DECK_FRONT - IN(3)]) holes.push(roundedRect(xc, zc, IN(4), IN(3.2), IN(0.6)));
+  const deckPlate = plate(roundedRect((-HL + IN(0.4) + DECK_FRONT) / 2, 0, DECK_FRONT + HL - IN(0.4), 2 * hz, IN(0.6)), holes, IN(0.25), M.anodized(BLUE), 0);
+  deckPlate.rotation.x = -Math.PI / 2;
+  deckPlate.position.y = DECK_Y;
+  R.add(deckPlate);
 
-  // Four-bar intake: black link plates and carbon rollers.
-  INTAKE.build(m, 0);
+  // HighTide intake, with the front "MADTOWN ROBOTICS" box riding on it (photos: its smoked side panels run
+  // outboard of the main walls).
+  const { slide } = INTAKE.build(m, 0);
+  rideWall(slide, 2 * (hz + IN(0.35)), MM(FRONT_X), MM(ROLLER_TOP), top - IN(0.4), {
+    h: 0,
+    mat: wallMat,
+    sides: IN(10),
+    text: ['MADTOWN ROBOTICS', '#ffffff'],
+  });
   m.setAlliance(alliance);
   m.finalize();
   return m;
@@ -156,7 +196,7 @@ export const madtown1323 = def2026({
     { name: 'HighTide intake', description: '4414’s rack-and-pinion compression intake · scoop on the bumper' },
     { name: 'Dye rotor indexer', description: 'Under the turret' },
     { name: 'Turret shooter', description: 'Blue lattice ring, camera on top' },
-    { name: 'Netted hopper', description: 'Smoked walls with team graphics' },
+    { name: 'Netted hopper', description: 'Smoked walls, front box rides out · loose FUEL, holds what fits' },
   ],
   ratings: { speed: 9, scoring: 10, auto: 9, endgame: 1, defense: 7 },
   drivetrain,

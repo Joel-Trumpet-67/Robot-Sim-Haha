@@ -242,6 +242,7 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
 - **Modeled:** four-bar intake, dye rotor under a turret, net hopper; deliberately conservative.
 - **Assumed:** swerve, all dimensions, turret range ±180°, capacity, rates. No climber.
 - **Intake (owner):** HighTide intake in place of the four-bar, full stroke. Gearbox plates blue. Capacity 58 → 49.
+- **Rebuild (owner: "research and build the rest"), photos only (no binder, CAD or team posts found):** the turret sits on a blue lattice deck that covers the back of the robot at about the wall tops; ahead of it the hopper is open under the rope net; the front smoked "MADTOWN ROBOTICS" box (its side panels outboard of the main walls) slides out with the intake. The hopper is physical loose FUEL (`pile.ts`, no set number): about 73-80 by physics with the intake out (probe). **Assumed:** dye rotor (secondary source) 9.6" radius under the turret, floor sloping to it, a solid lid column up to the deck, the deck at 16.2" as the ceiling over the back, the deck's extent (back of the robot to 9" ahead of the rotor).
 
 ### 5. 2056 OP Robotics — Desperate Measures (Hopper champion)
 - **Version:** competition robot (not V1 "Desperate Times"). **Sources:** [technical binder + drawing packages](https://www.chiefdelphi.com/t/team-2056-op-robotics-2026-technical-binder-release/525183) ([binder PDF](https://2056.ca/wp-content/uploads/2026/10/OPR26-B-2056-Technical-Binder.pdf)), BtB, binder photos.

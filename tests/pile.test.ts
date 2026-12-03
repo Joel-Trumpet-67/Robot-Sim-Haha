@@ -352,3 +352,21 @@ describe('5000 physical FUEL: both ends of the hopper ride out with their intake
     balls.forEach((b, i) => expect(b.pos.distanceTo(before[i])).toBeLessThanOrEqual(6 * STEP + 1e-9));
   });
 });
+
+describe('1323 physical FUEL: the front box rides out, the deck covers the back', () => {
+  const d = rebuilt2026.robots.find((r) => r.teamNumber === '1323')!;
+  const spec = (d.mech as RebuiltMech).hopper.pile!;
+  const pile = new Pile(spec, FUEL_R);
+
+  it('the front of the hopper moves out with the intake', () => {
+    expect(pile.frontX({ intake0: 1 })).toBeGreaterThan(pile.frontX({ intake0: 0 }) + 0.2);
+  });
+
+  it('a ball under the deck stays below it', () => {
+    const roof = spec.roofs![0];
+    const b = ball((roof.x0 + roof.x1) / 2 + 0.1, roof.y + 0.05, 0.2);
+    const env: PileEnv = { values: { intake0: 1 }, rotorW: 0, ax: 0, az: 0, omega: 0, alpha: 0 };
+    run(pile, [b], 1, env);
+    expect(b.pos.y).toBeLessThanOrEqual(roof.y - FUEL_R + 1e-6);
+  });
+});
