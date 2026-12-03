@@ -62,7 +62,8 @@ deployed after each. Done: **2056** (binder + drawing package: roller floor, dia
 quarter pipe → feed wheels up through a turret 5.25" back / 7.25" right; about 85 FUEL by physics; assumed
 details in the manifest); **1690** (CAD-release team replies + photos: roller floor → one channel with a powered
 vertical roller → C ramp and kickers up through the turret's 8" bearing; front wall rides on the intake; about
-80-90 FUEL by physics). Next: 7769, 5000 (binder site), 1323 (photos only).
+80-90 FUEL by physics); **7769** (coach replies + CAD render: 105T belt floor → two chambers, green static lower
+wheels, blue 4" stealth stacks, static hood; about 80-85 by physics). Next: 5000 (binder site), 1323 (photos only).
 
 **Previously (owner, waiting on drawings):** the side panels, hoppers and shooters of 7769, 1323, 2056,
 1690 and 5000 do not match the real robots (owner). Rebuild them from the owner's drawings, one

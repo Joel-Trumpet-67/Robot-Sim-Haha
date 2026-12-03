@@ -300,3 +300,20 @@ describe('1690 physical FUEL: roller floor to the single channel', () => {
     });
   }
 });
+
+describe('7769 physical FUEL: belt floor to the two chambers', () => {
+  const d7769 = rebuilt2026.robots.find((r) => r.teamNumber === '7769')!;
+  const s7769 = (d7769.mech as RebuiltMech).hopper.pile!;
+  const p7769 = new Pile(s7769, FUEL_R);
+  const belt: PileEnv = { values: deployed, rotorW: 0, ax: 0, az: 0, omega: 0, alpha: 0, belt: 1 };
+
+  it('a ball on the belt floor is driven back to a chamber entry', () => {
+    const b = ball(0.25, s7769.deck + FUEL_R, 0.05);
+    let reached = false;
+    for (let i = 0; i < 4 * 120 && !reached; i++) {
+      p7769.step([b], STEP, belt);
+      reached = p7769.inletIndex([b]) === 0;
+    }
+    expect(reached, `ended at (${b.pos.x.toFixed(3)}, ${b.pos.z.toFixed(3)})`).toBe(true);
+  });
+});

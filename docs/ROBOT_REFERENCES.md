@@ -233,6 +233,8 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
 - **Modeled:** as confirmed; wide 2-stream chamber; hood rises to shoot; capacity 56 (modeled volume); single telescoping climber tube.
 - **Assumed:** dimensions (28" x 26"), launch angle 64°, BPS 18, climber position and level (Level 1).
 - **Intake (owner):** HighTide intake, full stroke, racks 31.4 mm inside the frame side (clear of the climber tube and the CHUNK panels). Gearbox plates yellow. Capacity 56 → 50.
+- **Rebuild (owner: "research and build the rest"), from the CAD-release thread (coach replies) + CAD render + match photo:** belt floor of 105T x 15 mm timing belts; two chambers side by side ("two chamber shooter"), each with a blue entry roller, a blue curved ramp, a row of green wheels as the lower surface (made static after it fed too fast; top rollers powered), and big blue 4" stealth wheel stacks on chain from two motors; static hood surface up to shoot; telescoping climber (hook removed at Worlds). The hopper is physical loose FUEL (`pile.ts`, no set number): about 80-85 by physics in the probe (team: almost 70, 50-60 in play).
+- **Assumed in the rebuild:** dimensions (CAD not readable as text), deck 4.4", net 21.3", the chambers' entry 9.2" from the back, the climber tube standing in the hopper; the two wheel stacks drawn as one drum.
 
 ### 4. 1323 MadTown Robotics (World Champion) — LOW CONFIDENCE
 - **Sources:** [TBA team page + studio photos](https://www.thebluealliance.com/team/1323/2026) ([photo](https://i.imgur.com/R6IoG5z.jpeg), [photo](https://i.imgur.com/afnr2QW.jpeg)); FRC StratAnalyst video (secondary, via the dashboard).
