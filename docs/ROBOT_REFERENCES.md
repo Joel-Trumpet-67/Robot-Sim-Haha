@@ -256,6 +256,8 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
 - **Modeled:** all of the above; capacity 48 (modeled low hopper + net heap).
 - **Assumed:** hood range, BPS 13. No climber.
 - **Intake (owner):** HighTide intake, full stroke, on the wide (29.5") side. Gearbox plates blue. Capacity 48 → 42.
+- **Rebuild (owner: "research and build the rest"), from the CAD-release thread's team replies + photos/CAD render:** turret is a two-plate sandwich on an 8" bearing and FUEL rises through it; one channel at the end of the roller floor with a powered vertical roller, bottom and top kickers into the shooter's S-curve; no added flywheel mass; hood on an X44 (Versa 1:4 + 1:19.3); clear polycarbonate walls on aluminum profiles (photos); gray arc plate across the top in front of the turret (CAD render). The hopper is physical loose FUEL (`pile.ts`, no set number): about 80-90 by physics in the probe (team ~60, BtB).
+- **Assumed in the rebuild (the CAD was not readable):** the channel mouth at the back wall just inside the turret base; FUEL drawn along the back wall and around the turret base to it; a clear C-ramp guard behind the mouth; deck 4.3"; the hopper's clear front wall rides on the HighTide slide (as 2056's) so the extended hopper section holds FUEL; battery laid flat under the turret base. Team says L1 climb was tried (L3 did not work well); no climber modeled (not confirmed what was used).
 
 ### 7. 1678 Citrus Circuits — Limestone (Milstein champion)
 - **Sources:** [robot page](https://www.citruscircuits.org/2026-robot) (detailed subsystem text), [CAD + code](https://www.chiefdelphi.com/t/1678-citrus-circuits-2026-cad-and-robot-code-release/521535), BtB, photos.

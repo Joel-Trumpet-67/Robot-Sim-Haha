@@ -186,7 +186,7 @@ function buildModel(alliance: Alliance): RobotModel {
   const deck = frame(m, { length: L, width: W, color: SILVER, cross: [IN(3)], pan: 0xb9bec4 });
   bumpers(m, { length: L, width: W, thickness: BUMPER_T, bottom: BUMPER_BOTTOM, top: BUMPER_TOP, number: '2056', numbers: ['front', 'left', 'right', 'back'] });
   swerveModules(m, drivetrain.modules, { style: 'mk5n', wheelR: drivetrain.wheelRadius, hub: 0x2a2d31, housing: 0x1c1f23 });
-  electronics(m, { deck, battery: [-IN(2), HW - IN(5), Math.PI / 2], pdh: [IN(4), -IN(8)], rio: [IN(4), IN(2)], radio: [-IN(6), IN(9)], wire: 0xe03030 });
+  electronics(m, { deck, battery: [-IN(2), HW - IN(5), Math.PI / 2], batteryFlat: true, pdh: [IN(4), -IN(8)], rio: [IN(4), IN(2)], radio: [-IN(6), IN(9)], wire: 0xe03030 });
   const alu = M.anodized(SILVER);
 
   // Silver Voronoi side plates rising toward the back (turret end).

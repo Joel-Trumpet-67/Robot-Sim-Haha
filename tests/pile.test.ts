@@ -281,3 +281,22 @@ describe('2056 physical FUEL: roller floor and singulator', () => {
     expect(p2056.joinable(v, deployed)).toBe(false);
   });
 });
+
+describe('1690 physical FUEL: roller floor to the single channel', () => {
+  const d1690 = rebuilt2026.robots.find((r) => r.teamNumber === '1690')!;
+  const s1690 = (d1690.mech as RebuiltMech).hopper.pile!;
+  const p1690 = new Pile(s1690, FUEL_R);
+  const belt: PileEnv = { values: deployed, rotorW: 0, ax: 0, az: 0, omega: 0, alpha: 0, belt: 1 };
+
+  for (const z of [-0.25, 0.25]) {
+    it(`a ball on the floor (z ${z}) is driven back to the channel mouth beside the turret`, () => {
+      const b = ball(0.2, s1690.deck + FUEL_R, z);
+      let reached = false;
+      for (let i = 0; i < 6 * 120 && !reached; i++) {
+        p1690.step([b], STEP, belt);
+        reached = p1690.inletIndex([b]) === 0;
+      }
+      expect(reached, `ended at (${b.pos.x.toFixed(3)}, ${b.pos.z.toFixed(3)})`).toBe(true);
+    });
+  }
+});
