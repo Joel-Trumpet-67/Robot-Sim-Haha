@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyFinish } from '../render/finish';
 import { RAPIER, GROUP, groups } from '../physics/Physics';
 import { planarFromWorld, yawFromQuat, type FieldFrame } from '../util/coords';
 import type { Alliance, Pose2d } from '../seasons/types';
@@ -76,6 +77,7 @@ export class Robot {
     );
 
     this.model = def.buildModel(alliance);
+    applyFinish(this.model.root);
     scene.add(this.model.root);
   }
 

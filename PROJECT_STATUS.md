@@ -27,6 +27,8 @@ REEFSCAPE and REBUILT fields rebuilt from the official manual figures (docs/VISU
 - **Mechanism components (`src/robot/mech`):** profiled axes, turret wrap, intake kinematics
   (slapdown / rack-and-pinion / four-bar; the shared HighTide intake), hopper storage with flowing close-packed slots, feeder
   lanes with staging. Used by all ten REBUILT robots; geometry is shared with the models.
+- **Rendering:** arena reflection map, GTAO ambient occlusion + bloom ("Lighting effects" setting), shared
+  surface finish on every robot/field material (`render/finish.ts`), venue with seated crowd (`render/venue.ts`).
 - **UI:** title, season select (SVG art), robot select (3D preview), match setup with an auto
   picker, HUD (scorebug, robot panel, capacity bar, level selector, minimap, banners), results
   with RPs.
@@ -34,4 +36,4 @@ REEFSCAPE and REBUILT fields rebuilt from the official manual figures (docs/VISU
 ## Known gaps
 - Single robot on the field: no AI partners or opponents (red score stays 0); no fouls.
 - Robots can't tip; climbs are kinematic lifts.
-- Frame rate only verified in software rendering (lower Shadows on slow GPUs).
+- Frame rate only verified in software rendering (lower Shadows or turn off Lighting effects on slow GPUs).

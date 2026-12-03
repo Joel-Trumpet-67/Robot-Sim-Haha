@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { fabricTexture, treadTexture, tubeTexture } from '../render/textures';
 import { inches } from '../util/units';
 
@@ -18,7 +19,8 @@ export const M = {
     once(`tube${color}`, () => {
       const map = tubeTexture().clone();
       map.needsUpdate = true;
-      return new THREE.MeshStandardMaterial({ color, map, roughness: 0.38, metalness: 0.85 });
+      // The hole pattern doubles as a bump map so the drilled holes read as recessed.
+      return new THREE.MeshStandardMaterial({ color, map, bumpMap: map, bumpScale: 1.5, roughness: 0.38, metalness: 0.85 });
     }),
   alu: () => once('alu', () => new THREE.MeshStandardMaterial({ color: 0xc3c8ce, roughness: 0.3, metalness: 0.9 })),
   anodized: (color: number) => once(`ano${color}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.7 })),
@@ -31,7 +33,8 @@ export const M = {
 
 /** Rectangular aluminum tube (e.g. 2x1). Axis along X. Holes every inch on the wide faces. */
 export function tube(length: number, height = inches(1), width = inches(2), color = 0xc9ced4): THREE.Mesh {
-  const geo = new THREE.BoxGeometry(length, height, width);
+  // Extruded tube has radiused corners (~1/16"): the edge highlight is what makes it read as metal stock.
+  const geo = new RoundedBoxGeometry(length, height, width, 2, Math.min(0.0016, height * 0.2, width * 0.2));
   // UV-scale: one hole per inch along the length.
   const uv = geo.attributes.uv as THREE.BufferAttribute;
   const n = length / inches(1);
@@ -143,7 +146,7 @@ export function wheel(radius: number, width: number, hubColor: number): THREE.Gr
   const tread = treadTexture().clone();
   tread.needsUpdate = true;
   tread.repeat.set(1, 3);
-  const tire = new THREE.Mesh(tireGeo, new THREE.MeshStandardMaterial({ map: tread, roughness: 0.92, metalness: 0 }));
+  const tire = new THREE.Mesh(tireGeo, new THREE.MeshStandardMaterial({ map: tread, bumpMap: tread, bumpScale: 2, roughness: 0.92, metalness: 0 }));
   tire.rotation.x = Math.PI / 2;
   g.add(tire);
   // Hub: disc with 5 pockets on each face.
@@ -196,6 +199,7 @@ export function bumperRing(outerL: number, outerW: number, thickness: number, he
   const map = fabricTexture().clone();
   map.needsUpdate = true;
   map.repeat.set(30, 30);
-  const mat = new THREE.MeshStandardMaterial({ color, map, roughness: 0.95, metalness: 0 });
+  // Cordura weave: the same texture as a bump map gives the fabric its tooth.
+  const mat = new THREE.MeshStandardMaterial({ color, map, bumpMap: map, bumpScale: 0.8, roughness: 0.92, metalness: 0 });
   return new THREE.Mesh(geo, mat);
 }

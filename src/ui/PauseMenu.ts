@@ -93,12 +93,14 @@ export class PauseMenu {
       ).join('')}
       <div class="setting"><div><div class="name">Shadows</div><div class="desc">Lower this if the frame rate drops</div></div>
         <select data-key="shadows"><option value="high">High</option><option value="medium">Medium</option><option value="off">Off</option></select></div>
+      <div class="setting"><div><div class="name">Lighting effects</div><div class="desc">Ambient occlusion and glow; turn off if the frame rate drops</div></div>
+        <select data-key="effects"><option value="on">On</option><option value="off">Off</option></select></div>
       <div class="setting"><div><div class="name">Swerve module overlay</div><div class="desc">Live wheel headings and speeds in the HUD</div></div>
         <input type="checkbox" data-key="showModuleOverlay" ${s.showModuleOverlay ? 'checked' : ''}></div>
       <div style="margin-top:18px"><button class="btn" data-reset>Restore defaults</button></div>`;
 
     body.querySelectorAll<HTMLSelectElement>('select[data-key]').forEach((sel) => {
-      const key = sel.dataset.key as 'driveMode' | 'shadows';
+      const key = sel.dataset.key as 'driveMode' | 'shadows' | 'effects';
       sel.value = String(s[key]);
       sel.addEventListener('change', () => settings.set(key, sel.value as never));
     });

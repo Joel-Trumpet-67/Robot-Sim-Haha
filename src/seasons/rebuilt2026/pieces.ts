@@ -1,9 +1,19 @@
 import * as THREE from 'three';
+import { foamTexture } from '../../render/textures';
 import type { GamePieceType } from '../types';
 import { FUEL_MASS, FUEL_R } from './constants';
 
-const geo = new THREE.SphereGeometry(FUEL_R, 14, 10);
-const mat = new THREE.MeshStandardMaterial({ color: 0xffd21a, roughness: 0.8, metalness: 0 });
+export const fuelGeometry = new THREE.SphereGeometry(FUEL_R, 20, 14);
+// High-density foam: matte, with fine surface pits (bump) so the balls don't read as plastic.
+export const fuelMaterial = new THREE.MeshStandardMaterial({ color: 0xffd21a, roughness: 0.85, metalness: 0 });
+if (typeof document !== 'undefined') {
+  // Canvas texture: browser only (unit tests import this module without a DOM).
+  const foam = foamTexture().clone();
+  foam.needsUpdate = true;
+  foam.repeat.set(3, 2);
+  fuelMaterial.bumpMap = foam;
+  fuelMaterial.bumpScale = 1.2;
+}
 
 /** FUEL: 5.91" high-density foam ball. Drawn instanced (hundreds on the field). */
 export const FUEL: GamePieceType = {
@@ -16,9 +26,9 @@ export const FUEL: GamePieceType = {
   restitution: 0.35,
   linearDamping: 0.5,
   angularDamping: 1.0,
-  instanced: { geometry: geo, material: mat },
+  instanced: { geometry: fuelGeometry, material: fuelMaterial },
   createMesh() {
-    const m = new THREE.Mesh(geo, mat);
+    const m = new THREE.Mesh(fuelGeometry, fuelMaterial);
     m.castShadow = true;
     return m;
   },

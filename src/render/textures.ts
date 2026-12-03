@@ -108,3 +108,92 @@ export function carpetBumpTexture(): THREE.CanvasTexture {
     false,
   );
 }
+
+/** Smooth value noise in [0,1] on a w x h tile (wraps), `cells` blobs across. */
+function valueNoise(w: number, h: number, cells: number, seed: number): Float32Array {
+  let s = seed >>> 0;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const g = Array.from({ length: cells * cells }, rnd);
+  const at = (i: number, j: number) => g[((j + cells) % cells) * cells + ((i + cells) % cells)];
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const fx = (x / w) * cells;
+      const fy = (y / h) * cells;
+      const i = Math.floor(fx);
+      const j = Math.floor(fy);
+      const u = (fx - i) * (fx - i) * (3 - 2 * (fx - i));
+      const v = (fy - j) * (fy - j) * (3 - 2 * (fy - j));
+      const a = at(i, j) + (at(i + 1, j) - at(i, j)) * u;
+      const b = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * u;
+      out[y * w + x] = a + (b - a) * v;
+    }
+  return out;
+}
+
+/**
+ * Roughness variation for painted/anodized/plastic parts: soft blotches (handling, wear) plus fine grain.
+ * Data texture (not sRGB), values about 0.8..1, multiplied into the material's roughness.
+ */
+export function grainTexture(): THREE.CanvasTexture {
+  return canvasTex(
+    'grain',
+    256,
+    256,
+    (c) => {
+      const big = valueNoise(256, 256, 6, 11);
+      const mid = valueNoise(256, 256, 24, 23);
+      const img = c.createImageData(256, 256);
+      for (let i = 0; i < 256 * 256; i++) {
+        const v = 0.8 + 0.12 * big[i] + 0.05 * mid[i] + 0.03 * Math.random();
+        img.data[4 * i] = img.data[4 * i + 1] = img.data[4 * i + 2] = Math.round(v * 255);
+        img.data[4 * i + 3] = 255;
+      }
+      c.putImageData(img, 0, 0);
+    },
+    false,
+  );
+}
+
+/** Brushed-metal roughness: fine streaks along U. Data texture. */
+export function brushedTexture(): THREE.CanvasTexture {
+  return canvasTex(
+    'brushed',
+    256,
+    256,
+    (c) => {
+      const big = valueNoise(256, 256, 5, 41);
+      const img = c.createImageData(256, 256);
+      const rows = Array.from({ length: 256 }, () => Math.random());
+      for (let y = 0; y < 256; y++)
+        for (let x = 0; x < 256; x++) {
+          const i = y * 256 + x;
+          const v = 0.72 + 0.16 * rows[y] + 0.1 * big[i] + 0.02 * Math.random();
+          img.data[4 * i] = img.data[4 * i + 1] = img.data[4 * i + 2] = Math.round(Math.min(1, v) * 255);
+          img.data[4 * i + 3] = 255;
+        }
+      c.putImageData(img, 0, 0);
+    },
+    false,
+  );
+}
+
+/** Closed-cell foam surface (FUEL): fine pits, as a bump map. Data texture. */
+export function foamTexture(): THREE.CanvasTexture {
+  return canvasTex(
+    'foam',
+    128,
+    128,
+    (c) => {
+      const mid = valueNoise(128, 128, 32, 5);
+      const img = c.createImageData(128, 128);
+      for (let i = 0; i < 128 * 128; i++) {
+        const v = 0.55 + 0.35 * mid[i] + 0.1 * Math.random();
+        img.data[4 * i] = img.data[4 * i + 1] = img.data[4 * i + 2] = Math.round(v * 255);
+        img.data[4 * i + 3] = 255;
+      }
+      c.putImageData(img, 0, 0);
+    },
+    false,
+  );
+}

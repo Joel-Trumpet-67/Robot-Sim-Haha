@@ -140,6 +140,7 @@ async function boot() {
   const applySettings = () => {
     const s = settings.get();
     renderer.setShadowQuality(s.shadows);
+    renderer.setEffects(s.effects);
     renderer.camera.fov = s.fov;
     renderer.camera.updateProjectionMatrix();
     sound.setVolume(s.volume);

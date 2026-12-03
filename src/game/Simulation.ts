@@ -15,6 +15,7 @@ import { clamp, rotate2, wrapAngle } from '../util/math';
 import { AutoController } from './Auto';
 import { GamePiece, PieceRenderer } from './GamePiece';
 import { Match } from './Match';
+import { applyFinish } from '../render/finish';
 
 export type SessionMode = 'match' | 'free';
 export type SimEvent = GameEvent | (MechEvent & { alliance: Alliance }) | { type: 'phase'; phase: Match['phase'] };
@@ -74,6 +75,7 @@ export class Simulation {
     this.world = createWorld();
     const builder = new FieldBuilder(season.field, this.world, renderer.scene, renderer.renderer);
     season.buildField(builder);
+    applyFinish(builder.group);
     this.fieldRoot = builder.group;
     this.frame = builder.frame;
     this.pieceRenderer = new PieceRenderer(renderer.scene);

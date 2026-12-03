@@ -7,6 +7,12 @@ Evidence manifest: docs/ROBOT_REFERENCES.md (2026 section). Checks: `scripts/che
 `tests/rebuilt-mechanisms.test.ts` + `tests/pile.test.ts` (geometry and physical FUEL). CRESCENDO/REEFSCAPE
 were intentionally left as they were (owner: no extra work beyond the ten robots).
 
+**Realism pass (owner: "make it about 50% more realistic"):** renderer and shared materials only, no model
+geometry changed: arena reflection map, ambient occlusion + bloom (pause menu "Lighting effects"), roughness/brushing
+finish on every robot and field material, radiused 2x1 tube with recessed holes, bumper weave, tire tread relief, foam
+FUEL, venue (seat rows, rails, seated crowd, hall walls, box-truss light rigs). Possible next: real-time
+reflections are not used; per-robot detail (fasteners, wiring) would be the next level if the owner wants it.
+
 **4414 RIPCURRENT is rebuilt from the team CAD/binder** (`src/seasons/rebuilt2026/robots/ripcurrent4414.ts`):
 drivetrain, rack-and-pinion compression intake (FUEL squeezed under the roller, lifted over the bumper
 into the shell), structural-bumper hopper walls, extending shell, dye rotor + kicker tube (owner's
