@@ -259,3 +259,25 @@ describe('4414 physical FUEL: the intake queue and the entry', () => {
     expect(worst, 'largest step (m); the speed cap is 6 m/s, 0.05 m a step').toBeLessThan(0.05);
   });
 });
+
+describe('2056 physical FUEL: roller floor and singulator', () => {
+  const d2056 = rebuilt2026.robots.find((r) => r.teamNumber === '2056')!;
+  const s2056 = (d2056.mech as RebuiltMech).hopper.pile!;
+  const p2056 = new Pile(s2056, FUEL_R);
+  const belt: PileEnv = { values: deployed, rotorW: 0, ax: 0, az: 0, omega: 0, alpha: 0, belt: 1 };
+
+  it('a ball on the floor beside the turret is driven back and steered to the singulator inlet', () => {
+    const b = ball(0.25, s2056.deck + FUEL_R, 0.2);
+    let reached = false;
+    for (let i = 0; i < 6 * 120 && !reached; i++) {
+      p2056.step([b], STEP, belt);
+      reached = p2056.inletIndex([b]) === 0;
+    }
+    expect(reached, `ended at (${b.pos.x.toFixed(3)}, ${b.pos.z.toFixed(3)})`).toBe(true);
+  });
+
+  it('no loose ball can sit where the singulator holds FUEL for the turret', () => {
+    const v = new THREE.Vector3(s2056.inlet.x + 0.04, s2056.deck + FUEL_R, -0.01);
+    expect(p2056.joinable(v, deployed)).toBe(false);
+  });
+});

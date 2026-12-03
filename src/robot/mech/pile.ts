@@ -38,6 +38,19 @@ export interface PileColumn {
   y1: number;
 }
 
+/**
+ * A driven floor zone: FUEL resting on the floor with x in [x0, x1] (and z in [z0, z1] if given) is driven along x
+ * (or along z with `alongZ`, e.g. a singulator belt sweeping FUEL sideways) at `speed` (m/s, signed) times the belt value.
+ */
+export interface PileConveyor {
+  x0: number;
+  x1: number;
+  z0?: number;
+  z1?: number;
+  speed: number;
+  alongZ?: boolean;
+}
+
 export interface PileSpec {
   /** Back wall x and front wall x (the front moves: x + dx · the value of `frontRide.key`), robot frame. */
   back: number;
@@ -70,7 +83,7 @@ export interface PileSpec {
    * Roller-floor conveyor: FUEL resting on the floor between x0 and x1 is driven along x at `speed`
    * (m/s, signed) times the belt value (PileEnv.belt, 0..1).
    */
-  conveyor?: { x0: number; x1: number; speed: number };
+  conveyor?: PileConveyor | PileConveyor[];
   columns: PileColumn[];
   /**
    * The feeder's inlet: a ball on the floor within (inlet radius + ball radius) of (x, z) can be taken.
@@ -472,14 +485,18 @@ export class Pile {
       p.addScaledVector(v, dt);
     }
     if (this.spec.disc) this.drive(balls, dt, env.rotorW);
-    const cv = this.spec.conveyor;
-    if (cv && env.belt) {
+    const cvs = this.spec.conveyor;
+    if (cvs && env.belt) {
       const k = Math.min(1, DRIVE_RATE * dt);
-      const want = cv.speed * env.belt;
-      for (const b of balls) {
-        if (b.pos.x < cv.x0 || b.pos.x > cv.x1) continue;
-        if (b.pos.y - this.r > this.surface(b.pos.x, b.pos.z).h + 0.006) continue;
-        b.vel!.x += (want - b.vel!.x) * k;
+      for (const cv of Array.isArray(cvs) ? cvs : [cvs]) {
+        const want = cv.speed * env.belt;
+        for (const b of balls) {
+          if (b.pos.x < cv.x0 || b.pos.x > cv.x1) continue;
+          if ((cv.z0 !== undefined && b.pos.z < cv.z0) || (cv.z1 !== undefined && b.pos.z > cv.z1)) continue;
+          if (b.pos.y - this.r > this.surface(b.pos.x, b.pos.z).h + 0.006) continue;
+          if (cv.alongZ) b.vel!.z += (want - b.vel!.z) * k;
+          else b.vel!.x += (want - b.vel!.x) * k;
+        }
       }
     }
     for (let it = 0; it < ITER; it++) this.contacts(balls, front, obstacles);
