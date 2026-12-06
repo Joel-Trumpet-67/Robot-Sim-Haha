@@ -21,6 +21,8 @@ import {
   roller,
   tint,
   TRENCH_FIT,
+  turretHoodStow,
+  turretHoodTop,
   turretShooterModel,
   turretSweep,
   voronoiPlate,
@@ -67,10 +69,12 @@ const SING_A: [number, number] = [-HL + IN(1.2), -IN(9.9)];
 const SING_B: [number, number] = [-IN(7.0), -IN(0.4)];
 const BALL_Y = DECK + IN(2.95);
 
+// Flywheel axis (x, height); the stowed hood lies level with the net (NET_Y).
+const WHEEL: [number, number] = [IN(2.6), IN(18.4)];
 const SHOOTER: TurretShooter & ShooterBase = {
   kind: 'turret',
   turret: { x: TURRET.x, z: TURRET.z, home: Math.PI, min: -(185 * Math.PI) / 180, max: (185 * Math.PI) / 180, rate: 6.5 },
-  wheel: [IN(2.6), IN(18.4)],
+  wheel: WHEEL,
   wheelR: IN(2),
   // Singulator belts (diagonal, back-left), the quarter pipe, then up through the turret bearing.
   feedIn: [
@@ -79,8 +83,10 @@ const SHOOTER: TurretShooter & ShooterBase = {
     [TURRET.x, BALL_Y + IN(4.2), TURRET.z],
   ],
   columnTop: IN(15),
-  // Release angle 73.5° (hood down) to 39.5° (hood up), continuously variable.
-  hood: { min: (39.5 * Math.PI) / 180, max: (73.5 * Math.PI) / 180, rate: 3, stow: (73.5 * Math.PI) / 180 },
+  // Release angle 73.5° (hood down) to 39.5° (hood up), continuously variable; stowed level with the net.
+  hood: { min: (39.5 * Math.PI) / 180, max: (73.5 * Math.PI) / 180, rate: 3, stow: turretHoodStow(WHEEL, IN(2), (39.5 * Math.PI) / 180, (73.5 * Math.PI) / 180, NET_Y) },
+  // Hood top (shared with the model): a hood raised to shoot makes the robot taller than the TRENCH allows.
+  hoodTop: (a) => turretHoodTop(WHEEL, IN(2), a),
   maxSpeed: 13,
   spinUp: 0.5,
   range: 7.6,

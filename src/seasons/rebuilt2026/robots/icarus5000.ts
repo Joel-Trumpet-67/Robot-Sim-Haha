@@ -18,6 +18,8 @@ import {
   modeledOn,
   textOn,
   TRENCH_FIT,
+  turretHoodStow,
+  turretHoodTop,
   turretShooterModel,
   voronoiPlate,
 } from './common';
@@ -42,15 +44,19 @@ const HW = W / 2;
 const COLORS = { primary: 0x111214, accent: 0xd62d3c, frame: 0x111214 };
 const drivetrain = swerveConfig(L, W, { driveRatio: 7.03 });
 
+// Flywheel axis (x, height); the stowed hood lies as low as its travel allows (the cage top is 19.6").
+const WHEEL: [number, number] = [IN(3), IN(18.6)];
 const SHOOTER: TurretShooter & ShooterBase = {
   kind: 'turret',
   // 420° of travel (binder): 210° either side of home.
   turret: { x: 0, z: 0, home: 0, min: -(210 * Math.PI) / 180, max: (210 * Math.PI) / 180, rate: 6 },
-  wheel: [IN(3), IN(18.6)],
+  wheel: WHEEL,
   wheelR: IN(2),
   feedIn: [[0, IN(5.5), 0]],
   columnTop: IN(15.8),
-  hood: { min: 0.74, max: 1.36, rate: 3.5, stow: 1.36 },
+  hood: { min: 0.74, max: 1.36, rate: 3.5, stow: turretHoodStow(WHEEL, IN(2), 0.74, 1.36, IN(19.6)) },
+  // Hood top (shared with the model): a hood raised to shoot makes the robot taller than the TRENCH allows.
+  hoodTop: (a) => turretHoodTop(WHEEL, IN(2), a),
   maxSpeed: 14,
   spinUp: 0.6,
   range: 8,

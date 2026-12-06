@@ -19,6 +19,8 @@ import {
   rideWall,
   textOn,
   TRENCH_FIT,
+  turretHoodStow,
+  turretHoodTop,
   turretShooterModel,
   turretSweep,
   wallXY,
@@ -48,14 +50,18 @@ const COLORS = { primary: BLUE, accent: 0x111214, frame: 0x111214 };
 const drivetrain = swerveConfig(L, W, { driveRatio: 7.03 });
 const ROTOR = { x: -IN(4), z: 0 };
 
+// Flywheel axis (x, height); the stowed hood lies level with the net on top (WALL_TOP + 0.6").
+const WHEEL: [number, number] = [IN(2.2), IN(18.4)];
 const SHOOTER: TurretShooter & ShooterBase = {
   kind: 'turret',
   turret: { x: ROTOR.x, z: ROTOR.z, home: 0, min: -Math.PI, max: Math.PI, rate: 6 },
-  wheel: [IN(2.2), IN(18.4)],
+  wheel: WHEEL,
   wheelR: IN(2),
   feedIn: [[ROTOR.x, IN(6.8), ROTOR.z]],
   columnTop: IN(15.8),
-  hood: { min: 0.84, max: 1.36, rate: 3.5, stow: 1.36 },
+  hood: { min: 0.84, max: 1.36, rate: 3.5, stow: turretHoodStow(WHEEL, IN(2), 0.84, 1.36, IN(21)) },
+  // Hood top (shared with the model): a hood raised to shoot makes the robot taller than the TRENCH allows.
+  hoodTop: (a) => turretHoodTop(WHEEL, IN(2), a),
   maxSpeed: 12,
   spinUp: 0.5,
   range: 7,

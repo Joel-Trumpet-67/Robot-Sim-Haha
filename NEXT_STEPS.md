@@ -19,7 +19,9 @@ the rotating plate; the hood pivots on the flywheel shaft, its drive-side plate 
 segment run by a small pinion inside the hood's swing; flywheel motors sit over the turret axis; a low Limelight-style
 case with a lens barrel is recessed at the front under a tie. `turretSweep()` measures what the turret sweeps above a
 height (all hood angles) and `netTop(..., hole)` cuts the net round it (1323, 2056, 1690). 2056's turret now sweeps
-7.09" against 7.3" to its side walls. Not deployed yet (owner asked to be asked).
+7.09" against 7.3" to its side walls. Stowed (not shooting), each hood folds down level with the robot's top line (`turretHoodStow`), and a hood raised to
+shoot counts toward the robot's height through `hoodTop` (`turretHoodTop`, same geometry as the model), so it can't
+shoot its way under the TRENCH. The model's resting pose is the stowed hood.
 
 **Realism pass (owner: "make it about 50% more realistic"):** renderer and shared materials only, no model
 geometry changed: arena reflection map, ambient occlusion + bloom (pause menu "Lighting effects"), roughness/brushing

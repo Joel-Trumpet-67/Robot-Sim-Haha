@@ -23,6 +23,8 @@ import {
   rollerFloor,
   textOn,
   tint,
+  turretHoodStow,
+  turretHoodTop,
   turretShooterModel,
   turretSweep,
   wallXY,
@@ -63,11 +65,13 @@ const BALL_Y = DECK + IN(2.95);
  */
 const INLET = { x: -HL + IN(3.6), z: TURRET.z - RING_R - IN(3.4) };
 
+// Flywheel axis (x, height); the stowed hood lies level with the net on top (H).
+const WHEEL: [number, number] = [IN(2.4), IN(17.4)];
 const SHOOTER: TurretShooter & ShooterBase = {
   kind: 'turret',
   // 640° total: 320° either side of home.
   turret: { x: TURRET.x, z: TURRET.z, home: Math.PI, min: -(320 * Math.PI) / 180, max: (320 * Math.PI) / 180, rate: 8 },
-  wheel: [IN(2.4), IN(17.4)],
+  wheel: WHEEL,
   wheelR: IN(2.25),
   // The C ramp: from the channel mouth back and up into the turret base, then up through the bearing
   // (bottom kicker, then the top kicker into the shooter's S-curve).
@@ -77,7 +81,9 @@ const SHOOTER: TurretShooter & ShooterBase = {
     [TURRET.x, IN(12.2), TURRET.z],
   ],
   columnTop: IN(14.2),
-  hood: { min: 0.8, max: 1.32, rate: 4, stow: 1.32 },
+  hood: { min: 0.8, max: 1.32, rate: 4, stow: turretHoodStow(WHEEL, IN(2.25), 0.8, 1.32, H) },
+  // Hood top (shared with the model): a hood raised to shoot makes the robot taller than the TRENCH allows.
+  hoodTop: (a) => turretHoodTop(WHEEL, IN(2.25), a),
   maxSpeed: 12,
   spinUp: 0.4,
   range: 7,

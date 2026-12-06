@@ -1066,6 +1066,31 @@ export interface TurretLook {
   kicker?: number;
 }
 
+/** Turret hood side plate span (hood frame, before the hood angle is added) and outer radius. */
+const HOOD_A0 = Math.PI / 2 - 0.05;
+const HOOD_A1 = Math.PI / 2 + 1.2;
+const turretHoodR = (wheelR: number) => wheelR + 2 * R + IN(0.9);
+
+/**
+ * Highest point of turretShooterModel's hood at hood angle `a` (m above the carpet): the shooter spec's
+ * `hoodTop`, so a hood raised to shoot counts toward the robot's height (TRENCH) and the model agrees.
+ */
+export function turretHoodTop(wheel: P2, wheelR: number, a: number) {
+  const t0 = HOOD_A0 + a;
+  const t1 = HOOD_A1 + a;
+  const s = t0 <= Math.PI / 2 && t1 >= Math.PI / 2 ? 1 : Math.max(Math.sin(t0), Math.sin(t1));
+  return wheel[1] + turretHoodR(wheelR) * s;
+}
+
+/**
+ * Stowed hood angle that lays the hood's top level with `top` (the robot's top line), within [min, max]:
+ * the hood folds down behind the wheel when not shooting, so the robot passes under the TRENCH.
+ */
+export function turretHoodStow(wheel: P2, wheelR: number, min: number, max: number, top: number) {
+  const sn = Math.max(-1, Math.min(1, (top - wheel[1]) / turretHoodR(wheelR)));
+  return Math.max(min, Math.min(max, Math.PI - Math.asin(sn) - HOOD_A0));
+}
+
 /** Convex hull (counter-clockwise) of 2D points. */
 function hull(points: P2[]): P2[] {
   const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -1221,13 +1246,13 @@ export function turretShooterModel(m: RobotModel, sh: TurretShooter & ShooterBas
   const aHi = 'fixed' in h ? h.fixed : h.max;
   const toAngle = (f: number) => ('fixed' in h ? h.fixed : h.min + (h.max - h.min) * f);
   const rin = sh.wheelR + 2 * R + IN(0.2); // hood inner radius (ball between wheel and hood)
-  const hoodA0 = Math.PI / 2 - 0.05; // hood side plate span (hood frame)
-  const hoodA1 = Math.PI / 2 + 1.2;
-  const ro = rin + IN(0.7); // hood side plate outer radius (covers the sheet and its ribs)
+  const hoodA0 = HOOD_A0; // hood side plate span (hood frame)
+  const hoodA1 = HOOD_A1;
+  const ro = turretHoodR(sh.wheelR); // hood side plate outer radius (covers the sheet and its ribs) = rin + 0.7"
   const rg = rin - IN(0.45); // pitch radius of the internal gear segment on the hood side plate's inner edge
   const toothD = IN(0.07);
   const pinR = IN(0.28);
-  const rw = sh.wheelR + IN(1); // side plate around the wheel
+  const rw = sh.wheelR + IN(0.75); // side plate around the wheel
   const plateY = IN(0.4); // top of the rotating plate
   const plateZ = W / 2 + IN(0.2);
   // Hood pinion inside the segment (internal mesh, so it sits inside the hood's swing rather than
@@ -1237,7 +1262,7 @@ export function turretShooterModel(m: RobotModel, sh: TurretShooter & ShooterBas
   const pin: P2 = [wf + Math.cos(phi) * rp, hy + Math.sin(phi) * rp];
   // Flywheel motors over the turret axis (outside the side plates), belted down to the shaft: keeps the
   // swept radius small.
-  const mot: P2 = [Math.min(0, wf - IN(2)), hy + IN(1.8)];
+  const mot: P2 = [Math.min(0, wf - IN(2)), hy + IN(1.4)];
   const camX = wf + sh.wheelR + IN(0.62);
   const camY = Math.max(hy, plateY + IN(1.3));
   const kick: P2 = [wf - sh.wheelR - IN(1.4), Math.max(plateY + IN(1.1), hy - IN(1.2))];
@@ -1336,7 +1361,7 @@ export function turretShooterModel(m: RobotModel, sh: TurretShooter & ShooterBas
     const zb = s * (plateZ + IN(0.95));
     const bl = Math.hypot(wf - mot[0], hy - mot[1]);
     const ang = Math.atan2(hy - mot[1], wf - mot[0]);
-    const bracket = plate(roundedRect(0, 0, bl + IN(2.2), IN(2), IN(0.5)), [circle(bl / 2, 0, IN(0.56), 16), circle(-bl / 2, 0, IN(0.6), 16)], IN(0.19), look.plate);
+    const bracket = plate(roundedRect(0, 0, bl + IN(2.2), IN(1.6), IN(0.5)), [circle(bl / 2, 0, IN(0.5), 16), circle(-bl / 2, 0, IN(0.55), 16)], IN(0.19), look.plate);
     bracket.position.set((wf + mot[0]) / 2, (hy + mot[1]) / 2, zb);
     bracket.rotation.z = ang;
     yawG.add(bracket);
@@ -1422,7 +1447,10 @@ export function turretShooterModel(m: RobotModel, sh: TurretShooter & ShooterBas
     hood.rotation.z = a;
     hoodPinion.rotation.z = (a * rg) / pinR; // internal mesh: pinion turns with the segment
   });
-  hood.rotation.z = toAngle(0);
+  // Stowed (not shooting) is the model's resting pose, as in the simulation.
+  const stowF = 'fixed' in h || h.max === h.min ? 0 : ((h.stow ?? h.min) - h.min) / (h.max - h.min);
+  m.drive('hood', stowF);
+  yawG.userData.hoodStow = stowF;
 
   // ---- Camera: low Limelight-style case recessed between the plates at the front, under a tie.
   if (look.camera) {
@@ -1491,7 +1519,7 @@ export function turretSweep(m: RobotModel, yawG: THREE.Object3D, y: number): num
       }
     });
   }
-  m.drive('hood', 0);
+  m.drive('hood', yawG.userData.hoodStow ?? 0);
   return r;
 }
 
