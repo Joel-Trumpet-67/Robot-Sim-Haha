@@ -7,6 +7,12 @@ Evidence manifest: docs/ROBOT_REFERENCES.md (2026 section). Checks: `scripts/che
 `tests/rebuilt-mechanisms.test.ts` + `tests/pile.test.ts` (geometry and physical FUEL). CRESCENDO/REEFSCAPE
 were intentionally left as they were (owner: no extra work beyond the ten robots).
 
+**Superstructure detail (owner):** shared builders now draw framed hopper panels (rails, gussets, bolts), laced woven
+nets, roller assemblies (hex shaft, flanged bearings, pulleys/belts, motor mounts), CNC link plates, and a turret/rotor
+broken into ring gear + yaw drive, two-stack flywheel with belts, hood sector gear + pinion, camera crossbar, vaned
+rotor on a hub. Applied to all REBUILT robots via the shared builders; 1323 uses black framing. Physics unchanged.
+Open: 1323's front box has no visible tie down to the racks at its back corners (it rides on the head at the front).
+
 **Realism pass (owner: "make it about 50% more realistic"):** renderer and shared materials only, no model
 geometry changed: arena reflection map, ambient occlusion + bloom (pause menu "Lighting effects"), roughness/brushing
 finish on every robot and field material, radiused 2x1 tube with recessed holes, bumper weave, tire tread relief, foam

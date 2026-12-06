@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { LB } from '../../../util/units';
 import { RobotModel } from '../../../robot/RobotModel';
 import { circle, M, plate, roundedRect } from '../../../robot/parts';
@@ -67,6 +66,8 @@ const SHOOTER: TurretShooter & ShooterBase = {
 const INTAKE = hightideIntake(standardFit(HL, HW, BUMPER_T, BUMPER_TOP, { look: { gearbox: BLUE } }));
 
 const WALL_TOP = IN(20.4);
+/** Hopper panel framing: black, like the top rail in the photos. */
+const FRAME = { color: 0x111214 };
 /** Blue lattice deck over the back of the robot (photos): from the back to just ahead of the turret ring. */
 const DECK_Y = IN(16.2);
 const DECK_FRONT = ROTOR.x + IN(9);
@@ -123,7 +124,7 @@ function buildModel(alliance: Alliance): RobotModel {
   bumpers(m, { length: L, width: W, thickness: BUMPER_T, bottom: BUMPER_BOTTOM, top: BUMPER_TOP, number: '1323', numbers: ['left', 'right', 'back'] });
   swerveModules(m, drivetrain.modules, { style: 'mk5n', wheelR: drivetrain.wheelRadius, hub: BLUE, housing: 0x15171a });
   electronics(m, { deck, battery: [IN(9), -IN(8), 0], pdh: [-IN(10), IN(7)], rio: [-IN(10), -IN(7)], radio: [IN(10), IN(8)], wire: BLUE });
-  dyeRotorModel(m, { x: ROTOR.x, z: ROTOR.z, r: ROTOR_R, y: FLOOR, color: 0x15171a, rim: 0x23262b });
+  dyeRotorModel(m, { x: ROTOR.x, z: ROTOR.z, r: ROTOR_R, y: FLOOR, color: 0x15171a, rim: 0x23262b, pitch: PILE.disc!.pitch, floor: deck });
 
   // Glossy smoked-black hopper walls with white team graphics.
   const wallMat = smoked();
@@ -132,17 +133,12 @@ function buildModel(alliance: Alliance): RobotModel {
   const x1 = HL - IN(0.6);
   const top = WALL_TOP;
   for (const z of [hz, -hz]) {
-    wallXY(R, x0, x1, BUMPER_TOP, top, z, wallMat);
+    wallXY(R, x0, x1, BUMPER_TOP, top, z, wallMat, undefined, FRAME);
     textOn(R, 'MADTOWN', IN(11), IN(2.6), -IN(5), IN(13), z + Math.sign(z) * IN(0.12), z > 0 ? 0 : Math.PI);
     textOn(R, '1323', IN(5), IN(2.2), -IN(5), IN(9.6), z + Math.sign(z) * IN(0.12), z > 0 ? 0 : Math.PI);
   }
-  wallZY(R, -hz, hz, BUMPER_TOP, top, x0, wallMat);
-  // Black top edge with round lightening holes (as in the photos) and the net over the front half.
-  for (const z of [hz, -hz]) {
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, IN(1.2), IN(0.3)), M.plastic(0x111214, 0.5));
-    edge.position.set((x0 + x1) / 2, top, z);
-    R.add(edge);
-  }
+  wallZY(R, -hz, hz, BUMPER_TOP, top, x0, wallMat, FRAME);
+  // The black top rail with round holes (photos) is the framing's top rail; the net is laced down onto it.
   netTop(R, -HL + IN(0.3), x1, -hz, hz, top + IN(0.6), IN(0.7), 0.05, m);
   for (const z of [hz, -hz]) netWall(R, -HL + IN(0.3), x1, top, top + IN(0.6), z, 0.05);
 
@@ -175,6 +171,7 @@ function buildModel(alliance: Alliance): RobotModel {
     mat: wallMat,
     sides: IN(10),
     text: ['MADTOWN ROBOTICS', '#ffffff'],
+    frame: FRAME,
   });
   m.setAlliance(alliance);
   m.finalize();
