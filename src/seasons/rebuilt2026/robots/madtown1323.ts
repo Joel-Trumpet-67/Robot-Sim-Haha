@@ -1,6 +1,6 @@
 import { LB } from '../../../util/units';
 import { RobotModel } from '../../../robot/RobotModel';
-import { circle, M, plate, roundedRect } from '../../../robot/parts';
+import { circle, M, plate, roundedRect, type P2 } from '../../../robot/parts';
 import type { PileSpec } from '../../../robot/mech/pile';
 import { bumpers, electronics, frame, swerveConfig, swerveModules } from '../../../robot/kit';
 import { smoked } from '../../../robot/graphics';
@@ -134,7 +134,10 @@ function buildModel(alliance: Alliance): RobotModel {
   dyeRotorModel(m, { x: ROTOR.x, z: ROTOR.z, r: ROTOR_R, y: FLOOR, color: 0x15171a, rim: 0x23262b, pitch: PILE.disc!.pitch, floor: deck });
 
   // Glossy smoked-black hopper walls with white team graphics.
+  // Near-black smoked polycarbonate (photos: the hopper reads almost black from outside).
   const wallMat = smoked();
+  wallMat.color.set(0x101115);
+  wallMat.opacity = 0.86;
   const hz = HW + IN(0.3);
   const x0 = -HL + IN(0.3);
   const x1 = HL - IN(0.6);
@@ -166,9 +169,48 @@ function buildModel(alliance: Alliance): RobotModel {
   netTop(R, -HL + IN(0.3), x1, -hz, hz, netY, IN(0.7), 0.05, m, undefined, { x: SHOOTER.turret.x, z: SHOOTER.turret.z, r: sweep });
   for (const z of [hz, -hz]) netWall(R, -HL + IN(0.3), x1, top, top + IN(0.6), z, 0.05);
 
-  // Blue lattice deck over the back (photos): the turret ring sits in its round opening; pockets around it.
+  // Blue lattice deck over the back (photos): the turret ring sits in its round opening, ringed by a
+  // triangulated lattice (triangle pockets on a polar grid about the turret, solid where they would reach
+  // the deck edge).
   const holes = [circle(ROTOR.x, -ROTOR.z, IN(8.4), 40)];
-  for (const zc of [-IN(10.4), IN(10.4)]) for (const xc of [-HL + IN(3), DECK_FRONT - IN(3)]) holes.push(roundedRect(xc, zc, IN(4), IN(3.2), IN(0.6)));
+  {
+    const cx = ROTOR.x;
+    const cy = -ROTOR.z;
+    const dx0 = -HL + IN(0.4) + IN(0.5);
+    const dx1 = DECK_FRONT - IN(0.5);
+    const dy = hz - IN(0.5);
+    const web = IN(0.28);
+    const N = 18;
+    const radii = [IN(9.1), IN(11.6), IN(14.1), IN(16.6)];
+    const pt = (r: number, i: number, k: number): P2 => {
+      const a = ((i + (k % 2) * 0.5) / N) * Math.PI * 2;
+      return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+    };
+    const inset = (tri: P2[]): P2[] => {
+      const [a, b, c] = tri;
+      const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+      const per = Math.hypot(b[0] - a[0], b[1] - a[1]) + Math.hypot(c[0] - b[0], c[1] - b[1]) + Math.hypot(a[0] - c[0], a[1] - c[1]);
+      const ir = (2 * area) / per;
+      const ox = (a[0] + b[0] + c[0]) / 3;
+      const oy = (a[1] + b[1] + c[1]) / 3;
+      const f = Math.max(0, 1 - web / ir);
+      return tri.map(([x, y]) => [ox + (x - ox) * f, oy + (y - oy) * f] as P2);
+    };
+    const inside = (q: P2) => q[0] > dx0 && q[0] < dx1 && Math.abs(q[1]) < dy;
+    for (let k = 0; k + 1 < radii.length; k++)
+      for (let i = 0; i < N; i++) {
+        for (const tri of [
+          [pt(radii[k], i, k), pt(radii[k], i + 1, k), pt(radii[k + 1], i, k + 1)],
+          [pt(radii[k], i + 1, k), pt(radii[k + 1], i + 1, k + 1), pt(radii[k + 1], i, k + 1)],
+        ] as P2[][]) {
+          const hole = inset(tri);
+          if (hole.every(inside) && Math.hypot((hole[0][0] + hole[1][0] + hole[2][0]) / 3 - cx, (hole[0][1] + hole[1][1] + hole[2][1]) / 3 - cy) > IN(9.3)) {
+            const area = (hole[1][0] - hole[0][0]) * (hole[2][1] - hole[0][1]) - (hole[2][0] - hole[0][0]) * (hole[1][1] - hole[0][1]);
+            holes.push(area > 0 ? hole.reverse() : hole);
+          }
+        }
+      }
+  }
   const deckPlate = plate(roundedRect((-HL + IN(0.4) + DECK_FRONT) / 2, 0, DECK_FRONT + HL - IN(0.4), 2 * hz, IN(0.6)), holes, IN(0.25), M.anodized(BLUE), 0);
   deckPlate.rotation.x = -Math.PI / 2;
   deckPlate.position.y = DECK_Y;

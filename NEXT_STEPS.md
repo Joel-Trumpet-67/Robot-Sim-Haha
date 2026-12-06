@@ -23,6 +23,10 @@ height (all hood angles) and `netTop(..., hole)` cuts the net round it (1323, 20
 shoot counts toward the robot's height through `hoodTop` (`turretHoodTop`, same geometry as the model), so it can't
 shoot its way under the TRENCH. The model's resting pose is the stowed hood.
 
+**Look (owner: "make it look like frsim"):** clean, bright, saturated style: Neutral tone mapping, low reflection-map
+intensity, strong even hemisphere fill, no bloom, softer AO; charcoal speckled carpet; glossier saturated FUEL. 1323:
+near-black smoked hopper walls and a triangulated blue lattice deck round the turret ring. Style only (no frsim assets).
+
 **Realism pass (owner: "make it about 50% more realistic"):** renderer and shared materials only, no model
 geometry changed: arena reflection map, ambient occlusion + bloom (pause menu "Lighting effects"), roughness/brushing
 finish on every robot and field material, radiused 2x1 tube with recessed holes, bumper weave, tire tread relief, foam
