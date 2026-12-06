@@ -20,6 +20,7 @@ import {
   textOn,
   TRENCH_FIT,
   turretShooterModel,
+  turretSweep,
   wallXY,
   wallZY,
 } from './common';
@@ -138,12 +139,8 @@ function buildModel(alliance: Alliance): RobotModel {
     textOn(R, '1323', IN(5), IN(2.2), -IN(5), IN(9.6), z + Math.sign(z) * IN(0.12), z > 0 ? 0 : Math.PI);
   }
   wallZY(R, -hz, hz, BUMPER_TOP, top, x0, wallMat, FRAME);
-  // The black top rail with round holes (photos) is the framing's top rail; the net is laced down onto it.
-  netTop(R, -HL + IN(0.3), x1, -hz, hz, top + IN(0.6), IN(0.7), 0.05, m);
-  for (const z of [hz, -hz]) netWall(R, -HL + IN(0.3), x1, top, top + IN(0.6), z, 0.05);
-
-  // Blue lattice turret: big ring, spoked top plate, blue shooter plates, camera on top.
-  turretShooterModel(m, SHOOTER, {
+  // Blue turret: big ring, spoked top plate, compact blue shooter plates, Limelight at the front.
+  const yawG = turretShooterModel(m, SHOOTER, {
     ringR: IN(8),
     ring: M.anodized(BLUE),
     gear: M.anodized(0x1a4fb0),
@@ -155,6 +152,14 @@ function buildModel(alliance: Alliance): RobotModel {
     deckY: IN(16.4),
     spokes: M.anodized(BLUE),
   });
+  // The black top rail with round holes (photos) is the framing's top rail; the net is laced down onto it.
+  // The turret rises through it: the net is cut around everything the turret sweeps above the sagged net
+  // (any yaw, any hood angle), plus 3/4" running clearance.
+  const netY = top + IN(0.6);
+  const sweep = turretSweep(m, yawG, netY - IN(0.7)) + IN(0.75);
+  netTop(R, -HL + IN(0.3), x1, -hz, hz, netY, IN(0.7), 0.05, m, undefined, { x: SHOOTER.turret.x, z: SHOOTER.turret.z, r: sweep });
+  for (const z of [hz, -hz]) netWall(R, -HL + IN(0.3), x1, top, top + IN(0.6), z, 0.05);
+
   // Blue lattice deck over the back (photos): the turret ring sits in its round opening; pockets around it.
   const holes = [circle(ROTOR.x, -ROTOR.z, IN(8.4), 40)];
   for (const zc of [-IN(10.4), IN(10.4)]) for (const xc of [-HL + IN(3), DECK_FRONT - IN(3)]) holes.push(roundedRect(xc, zc, IN(4), IN(3.2), IN(0.6)));

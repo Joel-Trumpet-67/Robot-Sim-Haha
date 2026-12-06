@@ -29,6 +29,9 @@ REEFSCAPE and REBUILT fields rebuilt from the official manual figures (docs/VISU
   lanes with staging. Used by all ten REBUILT robots; geometry is shared with the models.
 - **Rendering:** RoomEnvironment reflection map (PMREM), FOV 40°, GTAO ambient occlusion + bloom ("Lighting effects" setting), shared
   surface finish on every robot/field material (`render/finish.ts`), venue with seated crowd (`render/venue.ts`).
+- **Turrets (REBUILT):** shared `turretShooterModel` in GreyT-style proportions (compact pocketed plates, hood on the
+  flywheel axis with an internal fine-pitch gear segment, recessed Limelight case); nets cut round the turret's swept
+  envelope (`turretSweep`, `netTop` hole).
 - **UI:** title, season select (SVG art), robot select (3D preview), match setup with an auto
   picker, HUD (scorebug, robot panel, capacity bar, level selector, minimap, banners), results
   with RPs.

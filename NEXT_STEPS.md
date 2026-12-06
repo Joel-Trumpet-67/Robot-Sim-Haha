@@ -13,6 +13,14 @@ broken into ring gear + yaw drive, two-stack flywheel with belts, hood sector ge
 rotor on a hub. Applied to all REBUILT robots via the shared builders; 1323 uses black framing. Physics unchanged.
 Open: 1323's front box has no visible tie down to the racks at its back corners (it rides on the head at the front).
 
+**Turret redesign (owner, GreyT-style proportions):** `turretShooterModel` now builds compact pocketed side plates
+(rounded hull of the bosses they carry: flywheel bearing, hood pinion/motor, flywheel motor, camera, kicker) flush on
+the rotating plate; the hood pivots on the flywheel shaft, its drive-side plate carries a fine-pitch internal gear
+segment run by a small pinion inside the hood's swing; flywheel motors sit over the turret axis; a low Limelight-style
+case with a lens barrel is recessed at the front under a tie. `turretSweep()` measures what the turret sweeps above a
+height (all hood angles) and `netTop(..., hole)` cuts the net round it (1323, 2056, 1690). 2056's turret now sweeps
+7.09" against 7.3" to its side walls. Not deployed yet (owner asked to be asked).
+
 **Realism pass (owner: "make it about 50% more realistic"):** renderer and shared materials only, no model
 geometry changed: arena reflection map, ambient occlusion + bloom (pause menu "Lighting effects"), roughness/brushing
 finish on every robot and field material, radiused 2x1 tube with recessed holes, bumper weave, tire tread relief, foam

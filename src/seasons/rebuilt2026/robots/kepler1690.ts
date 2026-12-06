@@ -24,6 +24,7 @@ import {
   textOn,
   tint,
   turretShooterModel,
+  turretSweep,
   wallXY,
   wallZY,
 } from './common';
@@ -149,7 +150,22 @@ function buildModel(alliance: Alliance): RobotModel {
   for (const z of [hz, -hz]) wallXY(R, x0, x1, BUMPER_TOP, H - IN(2), z, clear);
   wallZY(R, -hz, hz, BUMPER_TOP, H - IN(2), x0, clear);
   boxEdges(R, x0, x1, BUMPER_TOP, H - IN(2), -hz, hz, 0xc9ced4, IN(0.8), true);
-  netTop(R, x0, x1, -hz, hz, H, IN(0.4), 0.05, m);
+  const yawG = turretShooterModel(m, SHOOTER, {
+    ringR: IN(5.6),
+    ring: M.anodized(0x2a2d31),
+    gear: M.plastic(0x3a3d42, 0.4),
+    plate: M.plastic(0x16181b, 0.45),
+    wheel: 0x16181b,
+    hood: M.plastic(0x16181b, 0.4),
+    width: IN(6.2),
+    camera: true,
+    chain: true,
+    led: BLUE,
+    deckY: IN(14.6),
+    kicker: 0x36b37e,
+  });
+  // The net is cut round everything the turret sweeps above it (any yaw, any hood angle) + 3/4".
+  netTop(R, x0, x1, -hz, hz, H, IN(0.4), 0.05, m, undefined, { x: SHOOTER.turret.x, z: SHOOTER.turret.z, r: turretSweep(m, yawG, H - IN(0.4)) + IN(0.75) });
   for (const z of [hz + IN(0.45), -hz - IN(0.45)]) ledBar(R, new THREE.Vector3(x0 + IN(1), H - IN(2.6), z), new THREE.Vector3(x1 - IN(1), H - IN(2.6), z), BLUE, IN(0.3));
   textOn(R, 'KEPLER', IN(9), IN(2.2), -IN(1), IN(10.5), -hz - IN(0.05), Math.PI, '#ffffff');
 
@@ -189,20 +205,6 @@ function buildModel(alliance: Alliance): RobotModel {
   R.add(arc);
   rail(R, new THREE.Vector3(TURRET.x + Math.cos(span) * (RING_R + IN(1.7)), H - IN(2), TURRET.z - Math.sin(span) * (RING_R + IN(1.7))), new THREE.Vector3(TURRET.x + Math.cos(span) * (RING_R + IN(1.7)), H - IN(2), -hz), 0x6b7078, IN(1), IN(0.5));
 
-  turretShooterModel(m, SHOOTER, {
-    ringR: IN(5.6),
-    ring: M.anodized(0x2a2d31),
-    gear: M.plastic(0x3a3d42, 0.4),
-    plate: M.plastic(0x16181b, 0.45),
-    wheel: 0x16181b,
-    hood: M.plastic(0x16181b, 0.4),
-    width: IN(6.2),
-    camera: true,
-    chain: true,
-    led: BLUE,
-    deckY: IN(14.6),
-    kicker: 0x36b37e,
-  });
 
   // HighTide intake on the wide side (owner).
   const { slide } = INTAKE.build(m, 0);

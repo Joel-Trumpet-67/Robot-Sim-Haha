@@ -22,6 +22,7 @@ import {
   tint,
   TRENCH_FIT,
   turretShooterModel,
+  turretSweep,
   voronoiPlate,
   wallXY,
   wallZY,
@@ -212,7 +213,22 @@ function buildModel(alliance: Alliance): RobotModel {
   const clear = tint(0xdfe9f2, 0.22);
   for (const z of [HW - IN(0.2), -HW + IN(0.2)]) wallXY(R, -HL + IN(7), HL - IN(1), IN(9), IN(18), z, clear);
   wallZY(R, -HW + IN(0.5), HW - IN(0.5), BUMPER_TOP, IN(16), -HL + IN(0.4), clear);
-  netTop(R, -HL + IN(7), HL + IN(0.5), -HW + IN(0.3), HW - IN(0.3), IN(21.3), IN(1.6), 0.04, m);
+  const yawG = turretShooterModel(m, SHOOTER, {
+    ringR: RING_R,
+    ring: M.anodized(0x2a2d31),
+    gear: alu,
+    plate: alu,
+    wheel: 0x1b1c1f,
+    hood: M.plastic(0x15171a, 0.45),
+    width: IN(6.6),
+    camera: true,
+    chain: true,
+    led: 0xff3030,
+    kicker: 0x1b1c1f,
+    deckY: IN(15.4),
+  });
+  // The net is cut round everything the turret sweeps above it (any yaw, any hood angle) + 3/4".
+  netTop(R, -HL + IN(7), HL + IN(0.5), -HW + IN(0.3), HW - IN(0.3), IN(21.3), IN(1.6), 0.04, m, undefined, { x: SHOOTER.turret.x, z: SHOOTER.turret.z, r: turretSweep(m, yawG, IN(21.3) - IN(1.6)) + IN(0.75) });
   for (const z of [HW - IN(0.2), -HW + IN(0.2)]) netWall(R, -HL + IN(7), HL - IN(1), IN(18), IN(21.3), z, 0.04);
   boxEdges(R, -HL + IN(0.3), HL - IN(0.6), IN(9), IN(18), -HW + IN(0.2), HW - IN(0.2), SILVER, IN(0.5), true);
   // Active roller floor: 1-1/2" polycarbonate rollers in silicone (binder), across the hopper, driving FUEL back.
@@ -250,20 +266,6 @@ function buildModel(alliance: Alliance): RobotModel {
     m.addRoller('feeder', w);
   }
 
-  turretShooterModel(m, SHOOTER, {
-    ringR: RING_R,
-    ring: M.anodized(0x2a2d31),
-    gear: alu,
-    plate: alu,
-    wheel: 0x1b1c1f,
-    hood: M.plastic(0x15171a, 0.45),
-    width: IN(6.6),
-    camera: true,
-    chain: true,
-    led: 0xff3030,
-    kicker: 0x1b1c1f,
-    deckY: IN(15.4),
-  });
 
   // HighTide intake, with the hopper’s white front wall riding on it: in front of the head (as 4414's
   // shell front panel), from the top of the roller up; its side walls run outside the Voronoi plates.

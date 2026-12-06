@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { inches } from '../../../util/units';
-import { boltHeads, boltRow, circle, cncPlate, cord, M, motor, plate, rollerAssembly, roundedRect, spurGear, tube, zCylinder, type P2 } from '../../../robot/parts';
-import { sectorGear } from '../../../robot/graphics';
+import { boltHeads, boltRow, circle, cord, M, motor, plate, rollerAssembly, roundedRect, spurGear, tube, zCylinder, type P2 } from '../../../robot/parts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { RobotModel } from '../../../robot/RobotModel';
 import type { RobotDefinition } from '../../../robot/types';
@@ -384,28 +383,131 @@ export function netEdge(parent: THREE.Object3D, edge: THREE.Vector3[], anchor: (
 /**
  * Netting stretched over a rectangle at height y (slight sag), laced to the frame around it: border rope,
  * eyelets and lacing down `drop` onto the rails. With `m`, the net domes up over FUEL heaped above it
- * (driver 'heap' = top of the highest stored FUEL).
+ * (driver 'heap' = top of the highest stored FUEL). `hole` cuts a round opening (robot x/z centre,
+ * radius), e.g. the swept envelope of a turret that rises through the net: the mesh is trimmed to the
+ * circle, pulled flat at its edge and finished with a rope ring (the border follows the circle where
+ * the opening reaches the rectangle's edge).
  */
-export function netTop(parent: THREE.Object3D, x0: number, x1: number, z0: number, z1: number, y: number, sag = IN(0.8), cell = 0.05, m?: RobotModel, drop = IN(0.6)) {
-  const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 16, 16);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const uv = geo.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const u = (pos.getX(i) / (x1 - x0)) * 2;
-    const v = (pos.getY(i) / (z1 - z0)) * 2;
-    // Unit dome; scale.z sets its height (negative = sagging).
-    pos.setZ(i, Math.max(0, 1 - u * u) ** 0.6 * Math.max(0, 1 - v * v) ** 0.6);
-    uv.setXY(i, uv.getX(i) * (x1 - x0), uv.getY(i) * (z1 - z0));
-  }
+export function netTop(parent: THREE.Object3D, x0: number, x1: number, z0: number, z1: number, y: number, sag = IN(0.8), cell = 0.05, m?: RobotModel, drop = IN(0.6), hole?: { x: number; z: number; r: number }) {
+  const cx = (x0 + x1) / 2;
+  const cz = (z0 + z1) / 2;
+  const hx = (x1 - x0) / 2;
+  const hz = (z1 - z0) / 2;
+  const dome = (x: number, z: number) => Math.max(0, 1 - ((x - cx) / hx) ** 2) ** 0.6 * Math.max(0, 1 - ((z - cz) / hz) ** 2) ** 0.6;
+  const nx = hole ? 40 : 16;
+  const nz = hole ? 40 : 16;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const inside: boolean[] = [];
+  const taper = IN(3);
+  for (let j = 0; j <= nz; j++)
+    for (let i = 0; i <= nx; i++) {
+      let x = x0 + ((x1 - x0) * i) / nx;
+      let z = z0 + ((z1 - z0) * j) / nz;
+      let f = 1;
+      if (hole) {
+        const d = Math.hypot(x - hole.x, z - hole.z);
+        inside.push(d < hole.r);
+        if (d < hole.r) {
+          // Pull onto the opening's edge (clamped to the rectangle).
+          const k = hole.r / Math.max(d, 1e-6);
+          x = Math.min(x1, Math.max(x0, hole.x + (x - hole.x) * k));
+          z = Math.min(z1, Math.max(z0, hole.z + (z - hole.z) * k));
+        }
+        f = Math.min(1, Math.max(0, Math.hypot(x - hole.x, z - hole.z) - hole.r) / taper);
+      }
+      // Unit dome (tied flat at the edges and the opening); scale.y sets its height (negative = sagging).
+      pos.push(x - cx, dome(x, z) * f, z - cz);
+      uv.push(x, z);
+    }
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const a = j * (nx + 1) + i;
+      const b = a + 1;
+      const c = a + nx + 1;
+      const d = c + 1;
+      for (const tri of [[a, c, b], [b, c, d]]) {
+        if (hole) {
+          // Drop cells whose original centre was inside the opening.
+          const gx = x0 + ((x1 - x0) * (tri.reduce((s2, v) => s2 + (v % (nx + 1)), 0) / 3)) / nx;
+          const gz = z0 + ((z1 - z0) * (tri.reduce((s2, v) => s2 + Math.floor(v / (nx + 1)), 0) / 3)) / nz;
+          if (Math.hypot(gx - hole.x, gz - hole.z) < hole.r || tri.every((v) => inside[v])) continue;
+        }
+        idx.push(...tri);
+      }
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
   geo.computeVertexNormals();
   const n = new THREE.Mesh(geo, wovenNet(0x111214, cell));
-  n.rotation.x = -Math.PI / 2;
-  n.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
-  n.scale.z = -sag || 1e-3;
+  n.position.set(cx, y, cz);
+  n.scale.y = -sag || 1e-3;
   parent.add(n);
   const V = (x: number, z: number) => new THREE.Vector3(x, y, z);
-  netEdge(parent, [V(x0, z0), V(x1, z0), V(x1, z1), V(x0, z1)], (p) => p.clone().setY(y - drop), true);
-  if (m) m.addDriver('heap', (top) => (n.scale.z = top > y - IN(1) ? Math.max(IN(0.5), top - y + IN(0.8)) : -sag || 1e-3));
+  const tie = (p: THREE.Vector3) => p.clone().setY(y - drop);
+  const rect = [V(x0, z0), V(x1, z0), V(x1, z1), V(x0, z1)];
+  if (!hole) netEdge(parent, rect, tie, true);
+  else {
+    const inRect = (p: THREE.Vector3) => p.x >= x0 - 1e-6 && p.x <= x1 + 1e-6 && p.z >= z0 - 1e-6 && p.z <= z1 + 1e-6;
+    const circ = (a: number) => V(hole.x + Math.cos(a) * hole.r, hole.z + Math.sin(a) * hole.r);
+    // Walk the rectangle's border in small steps; where it runs into the opening, follow the circle.
+    const border: THREE.Vector3[] = [];
+    for (let e = 0; e < 4; e++) {
+      const a = rect[e];
+      const b = rect[(e + 1) % 4];
+      const steps = Math.max(1, Math.ceil(a.distanceTo(b) / IN(0.5)));
+      for (let k = 0; k < steps; k++) border.push(a.clone().lerp(b, k / steps));
+    }
+    const out = border.map((p) => Math.hypot(p.x - hole.x, p.z - hole.z) >= hole.r);
+    if (out.every((o) => o)) {
+      netEdge(parent, rect, tie, true);
+      const ring = Array.from({ length: 48 }, (_, k) => circ((k / 48) * Math.PI * 2));
+      // Opening tied up to the turret's fixed bearing ring below: lace straight down.
+      netEdge(parent, ring, tie, true);
+    } else {
+      // Start at a border point outside the opening, then splice an arc over each run inside it.
+      const s0 = out.indexOf(true);
+      const loop: THREE.Vector3[] = [];
+      for (let k = 0; k < border.length; k++) {
+        const i = (s0 + k) % border.length;
+        if (out[i]) {
+          loop.push(border[i]);
+          continue;
+        }
+        let e = k;
+        while (e + 1 < border.length && !out[(s0 + e + 1) % border.length]) e++;
+        const pa = border[(s0 + k - 1 + border.length) % border.length];
+        const pb = border[(s0 + e + 1) % border.length];
+        const aa = Math.atan2(pa.z - hole.z, pa.x - hole.x);
+        let ab = Math.atan2(pb.z - hole.z, pb.x - hole.x);
+        // The arc that bulges into the rectangle (its midpoint inside it).
+        let mid = (aa + ab) / 2;
+        if (!inRect(circ(mid))) {
+          ab += ab < aa ? 2 * Math.PI : -2 * Math.PI;
+          mid = (aa + ab) / 2;
+        }
+        const na = Math.max(4, Math.ceil(Math.abs(ab - aa) * 12));
+        for (let q = 0; q <= na; q++) {
+          const p = circ(aa + ((ab - aa) * q) / na);
+          if (inRect(p)) loop.push(p);
+        }
+        k = e;
+      }
+      // Thin out the straight runs so the eyelets keep their pitch.
+      const simple = loop.filter((p, i) => {
+        const a = loop[(i - 1 + loop.length) % loop.length];
+        const b = loop[(i + 1) % loop.length];
+        const d1 = p.clone().sub(a).normalize();
+        const d2 = b.clone().sub(p).normalize();
+        return d1.dot(d2) < 0.9999;
+      });
+      netEdge(parent, simple, tie, true);
+    }
+  }
+  if (m) m.addDriver('heap', (top) => (n.scale.y = top > y - IN(1) ? Math.max(IN(0.5), top - y + IN(0.8)) : -sag || 1e-3));
   return n;
 }
 
@@ -964,15 +1066,65 @@ export interface TurretLook {
   kicker?: number;
 }
 
+/** Convex hull (counter-clockwise) of 2D points. */
+function hull(points: P2[]): P2[] {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: P2, a: P2, b: P2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: P2[] = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 1e-12) lower.pop();
+    lower.push(q);
+  }
+  const upper: P2[] = [];
+  for (const q of p.reverse()) {
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 1e-12) upper.pop();
+    upper.push(q);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+/** Rounds the sharp corners (turn > ~12°) of a convex counter-clockwise outline with radius `rf(corner)`. */
+function fillet(poly: P2[], rf: (p: P2) => number): P2[] {
+  const out: P2[] = [];
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const a = poly[(i - 1 + n) % n];
+    const v = poly[i];
+    const b = poly[(i + 1) % n];
+    const la = Math.hypot(v[0] - a[0], v[1] - a[1]);
+    const lb = Math.hypot(b[0] - v[0], b[1] - v[1]);
+    const u: P2 = [(v[0] - a[0]) / la, (v[1] - a[1]) / la];
+    const w: P2 = [(b[0] - v[0]) / lb, (b[1] - v[1]) / lb];
+    const turn = Math.acos(Math.max(-1, Math.min(1, u[0] * w[0] + u[1] * w[1])));
+    if (turn < 0.2) {
+      out.push(v);
+      continue;
+    }
+    const d = Math.min(rf(v) * Math.tan(turn / 2), la * 0.45, lb * 0.45);
+    const r = d / Math.tan(turn / 2);
+    const p1: P2 = [v[0] - u[0] * d, v[1] - u[1] * d];
+    const c: P2 = [p1[0] - u[1] * r, p1[1] + u[0] * r]; // left normal = inside of a CCW outline
+    const a0 = Math.atan2(p1[1] - c[1], p1[0] - c[0]);
+    const steps = Math.max(2, Math.ceil(turn / 0.15));
+    for (let k = 0; k <= steps; k++) {
+      const t = a0 + (turn * k) / steps;
+      out.push([c[0] + Math.cos(t) * r, c[1] + Math.sin(t) * r]);
+    }
+  }
+  return out;
+}
+
 /**
- * Turret shooter, as separate parts:
- * - fixed base: bearing ring bolted to the deck, a pinion on a yaw motor hanging under the deck;
- * - turret (driver 'turret' = robot-frame yaw): toothed ring gear on the bearing, spokes, CNC side plates;
+ * Turret shooter, laid out like a COTS turret (GreyT-style): a lazy-susan bearing on the deck, the
+ * rotating plate (ring gear) on it, and on that plate two compact pocketed side plates that only wrap
+ * the flywheel and the hood's swing. One axis carries the flywheel and the hood pivot; the hood's
+ * fine-pitch gear segment is cut into its own side plate, driven by a small pinion on the side plate.
+ * - fixed base: bearing ring bolted to the deck, yaw pinion + motor on a bracket outside the ring;
+ * - turret (driver 'turret' = robot-frame yaw): ring gear, spokes, side plates, feed column below;
  * - flywheel (roller group 'flywheel'): two wheel stacks on one shaft in flanged bearings, each end
- *   belted to its own motor on an outboard bracket (standoffs to the side plate);
- * - hood (driver 'hood'): curved hood with side plates and a sector gear, driven by a pinion + motor
- *   on a link plate from the side plate;
- * - camera on a crossbar between the side plates; feed column from the indexer up into the ring.
+ *   belted to its own motor on an outboard bracket;
+ * - hood (driver 'hood'): curved hood + side plates pivoting on the flywheel shaft;
+ * - camera: low Limelight-style case recessed between the plates at the front, under a tie.
  * Geometry comes from the shooter spec (`sh.turret`, `sh.wheel`, `sh.wheelR`, `sh.hood`).
  */
 export function turretShooterModel(m: RobotModel, sh: TurretShooter & ShooterBase, look: TurretLook) {
@@ -1010,10 +1162,10 @@ export function turretShooterModel(m: RobotModel, sh: TurretShooter & ShooterBas
   // Yaw drive: pinion meshing with the ring gear, motor standing on a bracket above it (standoffs to the
   // deck), outside the ring so it stays clear of the hopper under the deck.
   const gearR = look.ringR - IN(0.3);
-  const pinR = IN(0.55);
+  const pinR0 = IN(0.55);
   const pinA = Math.PI * 0.75; // back-left of the ring, clear of the shooter's firing side at home
-  const pinPos = new THREE.Vector3(Math.cos(pinA) * (gearR + pinR), 0, Math.sin(pinA) * (gearR + pinR));
-  const pinion = plate(spurGear(14, pinR), [circle(0, 0, IN(0.13), 6)], IN(0.4), steel, 0);
+  const pinPos = new THREE.Vector3(Math.cos(pinA) * (gearR + pinR0), 0, Math.sin(pinA) * (gearR + pinR0));
+  const pinion = plate(spurGear(14, pinR0), [circle(0, 0, IN(0.13), 6)], IN(0.4), steel, 0);
   pinion.rotation.x = -Math.PI / 2;
   const pinG = new THREE.Group();
   pinG.position.set(pinPos.x, IN(0.55), pinPos.z);
@@ -1064,19 +1216,98 @@ export function turretShooterModel(m: RobotModel, sh: TurretShooter & ShooterBas
   const W = look.width ?? IN(6.5);
   const [wf, wh] = sh.wheel;
   const hy = wh - (look.deckY + IN(0.3));
-  const topY = hy + sh.wheelR + 2 * R;
-  // Shooter side plates (firing plane: x along the turret yaw), standing on the ring gear.
-  const side: P2[] = [[-IN(3.2), IN(0.4)], [wf + IN(3.4), IN(0.4)], [wf + IN(3.6), hy + IN(1.8)], [wf + IN(0.6), topY + IN(1.6)], [-IN(1.6), topY + IN(1.2)], [-IN(3.4), hy - IN(0.8)]];
-  for (const z of [W / 2 + IN(0.2), -W / 2 - IN(0.2)]) {
-    const p = voronoiPlate(side, look.plate, 11, IN(0.19), 12);
-    p.position.z = z;
+  const h = sh.hood;
+  const aLo = 'fixed' in h ? h.fixed : h.min;
+  const aHi = 'fixed' in h ? h.fixed : h.max;
+  const toAngle = (f: number) => ('fixed' in h ? h.fixed : h.min + (h.max - h.min) * f);
+  const rin = sh.wheelR + 2 * R + IN(0.2); // hood inner radius (ball between wheel and hood)
+  const hoodA0 = Math.PI / 2 - 0.05; // hood side plate span (hood frame)
+  const hoodA1 = Math.PI / 2 + 1.2;
+  const ro = rin + IN(0.7); // hood side plate outer radius (covers the sheet and its ribs)
+  const rg = rin - IN(0.45); // pitch radius of the internal gear segment on the hood side plate's inner edge
+  const toothD = IN(0.07);
+  const pinR = IN(0.28);
+  const rw = sh.wheelR + IN(1); // side plate around the wheel
+  const plateY = IN(0.4); // top of the rotating plate
+  const plateZ = W / 2 + IN(0.2);
+  // Hood pinion inside the segment (internal mesh, so it sits inside the hood's swing rather than
+  // behind it), at an angle where the segment is engaged at every hood angle.
+  const phi = Math.min(hoodA0 + aHi + 0.12, hoodA1 + aLo - 0.1);
+  const rp = rg - toothD / 2 - pinR;
+  const pin: P2 = [wf + Math.cos(phi) * rp, hy + Math.sin(phi) * rp];
+  // Flywheel motors over the turret axis (outside the side plates), belted down to the shaft: keeps the
+  // swept radius small.
+  const mot: P2 = [Math.min(0, wf - IN(2)), hy + IN(1.8)];
+  const camX = wf + sh.wheelR + IN(0.62);
+  const camY = Math.max(hy, plateY + IN(1.3));
+  const kick: P2 = [wf - sh.wheelR - IN(1.4), Math.max(plateY + IN(1.1), hy - IN(1.2))];
+
+  // ---- Side plates: rounded hull of the bosses they carry (flywheel bearing, hood pinion + motor,
+  // flywheel motor, camera, kicker) with a straight bottom flange flush on the rotating plate.
+  const pts: P2[] = [];
+  const boss = (x: number, y: number, r: number) => {
+    for (let k = 0; k < 28; k++) pts.push([x + Math.cos((k / 28) * Math.PI * 2) * r, Math.max(plateY, y + Math.sin((k / 28) * Math.PI * 2) * r)]);
+  };
+  boss(wf, hy, rw);
+  boss(pin[0], pin[1], IN(0.95));
+  boss(mot[0], mot[1], IN(1.05));
+  if (look.camera) boss(camX - IN(0.25), camY, IN(1));
+  if (look.kicker !== undefined) boss(kick[0], kick[1], IN(0.85));
+  const xs = pts.map((q) => q[0]);
+  pts.push([Math.min(...xs) + IN(0.4), plateY], [Math.max(...xs) - IN(0.4), plateY]);
+  const outline = fillet(hull(pts), () => IN(0.2));
+  const reach = Math.max(...outline.map(([x, y]) => Math.hypot(x - wf, y - hy)));
+  // Pockets: kidney slots on arcs about the flywheel axis (a ring round the bearing boss, then rows
+  // further out), each kept only where it leaves a full web to the outline, the bottom flange and the
+  // bearing / pinion / motor holes.
+  const bores: [number, number, number][] = [[wf, hy, IN(0.56)], [pin[0], pin[1], IN(0.45)], [mot[0], mot[1], IN(0.6)]];
+  if (look.kicker !== undefined) bores.push([kick[0], kick[1], IN(0.45)]);
+  const holes: P2[][] = bores.map(([x, y, r]) => circle(x, y, r, r > IN(0.3) ? 16 : 8));
+  const web = IN(0.32);
+  const edgeDist = (q: P2) => {
+    let d = Infinity;
+    for (let i = 0; i < outline.length; i++) {
+      const [ax, ay] = outline[i];
+      const [bx, by] = outline[(i + 1) % outline.length];
+      const l = Math.hypot(bx - ax, by - ay);
+      if (l > 1e-9) d = Math.min(d, ((bx - ax) * (q[1] - ay) - (by - ay) * (q[0] - ax)) / l);
+    }
+    return d;
+  };
+  const fits = (poly: P2[]) =>
+    poly.every((q) => edgeDist(q) >= web && q[1] >= plateY + IN(0.55) && bores.every(([x, y, r]) => Math.hypot(q[0] - x, q[1] - y) >= r + web));
+  const rings: [number, number, number][] = [
+    [IN(0.56) + web + IN(0.05), Math.min(rw, sh.wheelR + IN(0.6)) - web, 5],
+    [rw, rw + IN(1.1), 0],
+    [rw + IN(1.1) + web, rw + IN(2.2) + web, 0],
+    [rw + IN(2.2) + 2 * web, reach - web, 0],
+  ];
+  for (const [r0, r1, count] of rings) {
+    if (r1 - r0 < IN(0.45)) continue;
+    const rm = (r0 + r1) / 2;
+    const n = count || Math.max(6, Math.round((2 * Math.PI * rm) / IN(2.3)));
+    const gap = web / rm;
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2 + gap / 2 + 0.3;
+      const a1 = ((i + 1) / n) * Math.PI * 2 - gap / 2 + 0.3;
+      const slot = arcBand(r0, r1, a0, a1, 6).map(([x, y]) => [x + wf, y + hy] as P2);
+      if (fits(slot)) holes.push(slot.reverse());
+    }
+  }
+  const sidePlate = plate(outline, holes, IN(0.19), look.plate);
+  for (const sgn of [1, -1]) {
+    const p = sidePlate.clone();
+    p.position.z = sgn * plateZ;
     yawG.add(p);
-    // Angle feet bolting each plate to the ring gear.
-    const foot = tube(wf + IN(6), IN(0.75), IN(0.75), 0x2b2e33);
-    foot.position.set((wf + IN(0.2)) / 2, IN(0.78), z + Math.sign(z) * IN(0.48));
+    // Angle bracket along the bottom flange, bolted to the rotating plate (outboard).
+    const x0 = Math.min(...outline.map((q) => q[0]));
+    const x1 = Math.max(...outline.map((q) => q[0]));
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - IN(1), IN(0.12), IN(0.75)), M.powder(0x1c1e22));
+    foot.position.set((x0 + x1) / 2, plateY + IN(0.06), sgn * (plateZ + IN(0.47)));
     yawG.add(foot);
   }
-  // Flywheel: shaft in flanged bearings, two wheel stacks, a pulley on each end.
+
+  // ---- Flywheel: shaft in flanged bearings, two wheel stacks, a pulley on each end.
   const wheel = new THREE.Group();
   wheel.position.set(wf, hy, 0);
   yawG.add(wheel);
@@ -1087,7 +1318,6 @@ export function turretShooterModel(m: RobotModel, sh: TurretShooter & ShooterBas
     stack.position.z = (s * W) / 4;
     wheel.add(stack);
     for (const f of [-1, 1]) {
-      // Hub faces with lightening holes so the spin reads.
       const hub = plate(circle(0, 0, sh.wheelR * 0.62, 24).reverse(), [0, 1, 2, 3, 4].map((i) => circle(Math.cos((i / 5) * Math.PI * 2) * sh.wheelR * 0.36, Math.sin((i / 5) * Math.PI * 2) * sh.wheelR * 0.36, sh.wheelR * 0.12, 10)), IN(0.12), dark, 0);
       hub.position.z = (s * W) / 4 + (f * stackW) / 2 + f * IN(0.04);
       wheel.add(hub);
@@ -1096,144 +1326,173 @@ export function turretShooterModel(m: RobotModel, sh: TurretShooter & ShooterBas
     pul.position.z = s * (W / 2 + IN(0.75));
     wheel.add(pul);
     const brg = zCylinder(IN(0.56), IN(0.3), steel, 18);
-    brg.position.set(wf, hy, s * (W / 2 + IN(0.36)));
+    brg.position.set(wf, hy, s * plateZ);
     yawG.add(brg);
   }
   m.addRoller('flywheel', wheel);
-  // Flywheel motors on outboard brackets (standoffs to the side plates), belted to the shaft ends.
-  const motorAt: P2 = [wf - IN(2.6), hy - IN(1.4)];
+  // Flywheel motors: a bracket plate on standoffs outside each side plate carries the motor over the
+  // turret axis; pulleys between the plates, belted to the shaft ends.
   for (const s of [1, -1]) {
-    const zb = s * (W / 2 + IN(1.3));
-    const bl = Math.hypot(wf - motorAt[0], hy - motorAt[1]);
-    const bracket = plate(roundedRect(0, 0, bl + IN(2.6), IN(2.4), IN(0.5)), [circle(bl / 2, 0, IN(0.56), 16), circle(-bl / 2, 0, IN(0.6), 16)], IN(0.19), look.plate);
-    bracket.position.set((wf + motorAt[0]) / 2, (hy + motorAt[1]) / 2, zb);
-    bracket.rotation.z = Math.atan2(hy - motorAt[1], wf - motorAt[0]);
+    const zb = s * (plateZ + IN(0.95));
+    const bl = Math.hypot(wf - mot[0], hy - mot[1]);
+    const ang = Math.atan2(hy - mot[1], wf - mot[0]);
+    const bracket = plate(roundedRect(0, 0, bl + IN(2.2), IN(2), IN(0.5)), [circle(bl / 2, 0, IN(0.56), 16), circle(-bl / 2, 0, IN(0.6), 16)], IN(0.19), look.plate);
+    bracket.position.set((wf + mot[0]) / 2, (hy + mot[1]) / 2, zb);
+    bracket.rotation.z = ang;
     yawG.add(bracket);
-    for (const [sx, sy] of [[wf + IN(1), hy + IN(1)], [motorAt[0] - IN(1), motorAt[1] - IN(1)]]) {
-      const so = zCylinder(IN(0.19), IN(0.9), M.alu(), 6);
-      so.position.set(sx, sy, s * (W / 2 + IN(0.8)));
+    for (const t of [-0.2, 1.2]) {
+      const so = zCylinder(IN(0.19), IN(0.8), M.alu(), 6);
+      so.position.set(mot[0] + (wf - mot[0]) * t - Math.sin(ang) * IN(0.7), mot[1] + (hy - mot[1]) * t + Math.cos(ang) * IN(0.7), s * (plateZ + IN(0.5)));
       yawG.add(so);
     }
     const mp = zCylinder(IN(0.45), IN(0.45), dark, 16);
-    mp.position.set(motorAt[0], motorAt[1], s * (W / 2 + IN(0.75)));
+    mp.position.set(mot[0], mot[1], s * (W / 2 + IN(0.75)));
     yawG.add(mp);
-    const len = Math.hypot(wf - motorAt[0], hy - motorAt[1]);
-    const ang = Math.atan2(hy - motorAt[1], wf - motorAt[0]);
     for (const k of [1, -1]) {
-      const run = new THREE.Mesh(new THREE.BoxGeometry(len, IN(0.08), IN(0.4)), M.rubber());
-      const off = k * IN(0.62);
-      run.position.set((wf + motorAt[0]) / 2 - Math.sin(ang) * off, (hy + motorAt[1]) / 2 + Math.cos(ang) * off, s * (W / 2 + IN(0.75)));
+      const run = new THREE.Mesh(new THREE.BoxGeometry(bl, IN(0.08), IN(0.4)), M.rubber());
+      const off = k * IN(0.6);
+      run.position.set((wf + mot[0]) / 2 - Math.sin(ang) * off, (hy + mot[1]) / 2 + Math.cos(ang) * off, s * (W / 2 + IN(0.75)));
       run.rotation.z = ang;
       yawG.add(run);
     }
     const fm = motor(IN(1.1), IN(2.1));
     fm.rotation.x = s * (Math.PI / 2);
-    fm.position.set(motorAt[0], motorAt[1], zb + s * IN(0.1));
+    fm.position.set(mot[0], mot[1], zb + s * IN(0.1));
     yawG.add(fm);
   }
-  // Hood around the wheel, pivoting about the wheel axis.
+
+  // ---- Hood: pivots on the flywheel shaft (same axis), sheet + ribs + side plates.
   const hood = new THREE.Group();
   hood.position.set(wf, hy, 0);
   yawG.add(hood);
-  const rin = sh.wheelR + 2 * R + IN(0.2);
-  hood.add(plate(arcBand(rin, rin + IN(0.15), Math.PI / 2, Math.PI / 2 + 1.2, 12), [], W, look.hood, 0));
-  // Hood ribs across the back of the sheet.
+  hood.add(plate(arcBand(rin, rin + IN(0.15), Math.PI / 2, hoodA1, 12), [], W, look.hood, 0));
   for (const a of [Math.PI / 2 + 0.25, Math.PI / 2 + 0.6, Math.PI / 2 + 0.95]) {
-    const rib = tube(W, IN(0.5), IN(0.5), 0x2b2e33);
-    rib.rotation.y = Math.PI / 2;
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(IN(0.5), IN(0.5), W), M.powder(0x1c1e22));
     rib.position.set(Math.cos(a) * (rin + IN(0.42)), Math.sin(a) * (rin + IN(0.42)), 0);
+    rib.rotation.z = a;
     hood.add(rib);
   }
-  const sectorR = rin + IN(1.2);
-  for (const z of [W / 2 + IN(0.05), -W / 2 - IN(0.05)]) {
-    const hp = plate(arcBand(rin - IN(0.5), rin + IN(0.9), Math.PI / 2 - 0.05, Math.PI / 2 + 1.2, 10), [], IN(0.12), look.hood, 0);
+  // Hood side plates; on the drive side the inner edge is cut as a fine-pitch internal gear segment
+  // (~0.12" pitch) that the pinion runs inside.
+  const segment = (teeth: boolean): P2[] => {
+    const pts: P2[] = [];
+    for (let i = 0; i <= 24; i++) {
+      const a = hoodA0 + ((hoodA1 - hoodA0) * i) / 24;
+      pts.push([Math.cos(a) * ro, Math.sin(a) * ro]);
+    }
+    const n = teeth ? Math.round(((hoodA1 - hoodA0) * rg) / IN(0.12)) : 12;
+    for (let i = n; i >= 0; i--) {
+      const a = hoodA0 + ((hoodA1 - hoodA0) * i) / n;
+      pts.push([Math.cos(a) * rg, Math.sin(a) * rg]);
+      if (teeth && i > 0) {
+        const am = a - (hoodA1 - hoodA0) / n / 2;
+        pts.push([Math.cos(am) * (rg - toothD), Math.sin(am) * (rg - toothD)]);
+      }
+    }
+    return pts;
+  };
+  for (const z of [W / 2 + IN(0.03), -W / 2 - IN(0.03)]) {
+    const hp = plate(segment(z > 0), [], IN(0.12), look.hood, 0);
     hp.position.z = z;
     hood.add(hp);
   }
-  // Sector gear on the drive side, inside the shooter plate, pinned to the hood side plate (pivots with
-  // the hood on the flywheel shaft).
-  const zSec = W / 2 - IN(0.13);
-  const sector = sectorGear(sectorR, Math.PI / 2, Math.PI / 2 + 1.2, 0x2b2e33, IN(0.19));
-  sector.position.z = zSec;
-  hood.add(sector);
-  const h = sh.hood;
-  const toAngle = (f: number) => ('fixed' in h ? h.fixed : h.min + (h.max - h.min) * f);
-  const aHi = 'fixed' in h ? h.fixed : h.max;
-  // Pinion where the sector is for every hood angle: just inside its leading edge at the highest angle.
-  const phi = Math.PI / 2 + aHi + 0.12;
-  const hpR = IN(0.45);
-  const hpPos: P2 = [wf + Math.cos(phi) * (sectorR + hpR), hy + Math.sin(phi) * (sectorR + hpR)];
-  const hoodPinion = plate(spurGear(12, hpR), [circle(0, 0, IN(0.13), 6)], IN(0.25), steel, 0);
-  hoodPinion.position.set(hpPos[0], hpPos[1], zSec);
+  // Hood pinion (in the plane of the gear segment), on a small motor bolted to the outside of the side plate.
+  const hoodPinion = plate(spurGear(Math.max(10, Math.round((2 * Math.PI * pinR) / IN(0.12))), pinR), [circle(0, 0, IN(0.1), 6)], IN(0.12), steel, 0);
+  hoodPinion.position.set(pin[0], pin[1], W / 2 + IN(0.03));
   yawG.add(hoodPinion);
-  const hpShaft = zCylinder(IN(0.13), IN(0.75), M.alu(), 6);
-  hpShaft.position.set(hpPos[0], hpPos[1], (zSec + W / 2 + IN(0.5)) / 2);
-  yawG.add(hpShaft);
-  // Link plate from the side plate's rear edge out to the hood motor.
-  const anchor: P2 = [-IN(2.2), Math.min(Math.max(hpPos[1], IN(1.2)), topY)];
-  const la = Math.atan2(hpPos[1] - anchor[1], hpPos[0] - anchor[0]);
-  const ll = Math.hypot(hpPos[0] - anchor[0], hpPos[1] - anchor[1]);
-  const link = cncPlate(0, ll + IN(1.6), IN(1.6), IN(1.6), look.plate, { bores: [[ll + IN(0.8), IN(0.8), IN(0.3)]], cells: Math.max(2, Math.round(ll / IN(1.6))) });
-  link.position.set(anchor[0] - Math.cos(la) * IN(0.8) + Math.sin(la) * IN(0.8), anchor[1] - Math.sin(la) * IN(0.8) - Math.cos(la) * IN(0.8), W / 2 + IN(0.4));
-  link.rotation.z = la;
-  yawG.add(link);
-  const hm = motor(IN(0.85), IN(1.5));
+  const hm = motor(IN(0.7), IN(1.3)); // NEO 550-sized
   hm.rotation.x = Math.PI / 2;
-  hm.position.set(hpPos[0], hpPos[1], W / 2 + IN(0.5));
+  hm.position.set(pin[0], pin[1], plateZ + IN(0.1));
   yawG.add(hm);
   if (look.hoodRoller !== undefined) {
-    // In bearings in the hood side plates.
     const hr = rollerAssembly({ r: IN(0.7), len: W - IN(0.3), color: look.hoodRoller, span: W / 2 - IN(0.02) });
     hr.group.position.set(Math.cos(Math.PI / 2 + 0.15) * (rin - IN(0.6)), Math.sin(Math.PI / 2 + 0.15) * (rin - IN(0.6)), 0);
     hood.add(hr.group);
     m.addRoller('hoodRoller', hr.spin);
   }
   if (look.kicker !== undefined) {
-    // In bearings in the shooter side plates.
-    const k = rollerAssembly({ r: IN(1), len: W * 0.6, color: look.kicker, wheels: 2, wheelColor: look.kicker, span: W / 2 + IN(0.1) });
-    k.group.position.set(wf - sh.wheelR - IN(1.4), hy - IN(1.2), 0);
+    // Below and behind the wheel, where the ball comes up the column, in the same side plates.
+    const k = rollerAssembly({ r: IN(1), len: W * 0.6, color: look.kicker, wheels: 2, wheelColor: look.kicker, span: plateZ - IN(0.1) });
+    k.group.position.set(kick[0], kick[1], 0);
     yawG.add(k.group);
     m.addRoller('feeder', k.spin);
   }
   m.addDriver('hood', (f) => {
     const a = toAngle(f);
     hood.rotation.z = a;
-    hoodPinion.rotation.z = (-a * sectorR) / hpR;
+    hoodPinion.rotation.z = (a * rg) / pinR; // internal mesh: pinion turns with the segment
   });
   hood.rotation.z = toAngle(0);
-  // Crossbar between the side plates (ties them together; the camera sits on it).
-  const barY = topY + IN(0.6);
-  const bar = tube(W + IN(0.8), IN(1), IN(1), 0x2b2e33);
-  bar.rotation.y = Math.PI / 2;
-  bar.position.set(-IN(1.4), barY, 0);
-  yawG.add(bar);
+
+  // ---- Camera: low Limelight-style case recessed between the plates at the front, under a tie.
   if (look.camera) {
     const cam = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(IN(1.6), IN(2.2), IN(3.6)), M.plastic(0x15171a, 0.5));
-    cam.add(body);
-    const lens = zCylinder(IN(0.45), IN(0.2), M.glow(0x30ff7a, 0.6), 12);
-    lens.rotation.set(0, Math.PI / 2, 0);
-    lens.position.x = IN(0.85);
-    cam.add(lens);
-    // L bracket under the camera, bolted to the crossbar.
-    const brk = new THREE.Mesh(new THREE.BoxGeometry(IN(1.8), IN(0.12), IN(2.4)), dark);
-    brk.position.y = -IN(1.16);
-    cam.add(brk);
-    cam.position.set(-IN(1.4), barY + IN(0.5) + IN(1.22), 0);
+    cam.position.set(camX, camY, 0);
     yawG.add(cam);
+    const caseW = Math.min(IN(3.6), W - IN(0.3));
+    cam.add(new THREE.Mesh(new RoundedBoxGeometry(IN(1.1), IN(2.4), caseW, 2, IN(0.12)), M.powder(0x17181b)));
+    // Lens barrel and the LED ring around it on the front face.
+    const lens = zCylinder(IN(0.32), IN(0.28), M.anodized(0x0d0e10), 18);
+    lens.rotation.set(0, Math.PI / 2, 0);
+    lens.position.x = IN(0.62);
+    cam.add(lens);
+    const glass = zCylinder(IN(0.22), IN(0.02), M.glow(0x113322, 0.4), 18);
+    glass.rotation.set(0, Math.PI / 2, 0);
+    glass.position.x = IN(0.77);
+    cam.add(glass);
+    for (const [dy, dz] of [[IN(0.75), -caseW / 2 + IN(0.4)], [IN(0.75), caseW / 2 - IN(0.4)], [-IN(0.75), -caseW / 2 + IN(0.4)], [-IN(0.75), caseW / 2 - IN(0.4)]]) {
+      const ledM = new THREE.Mesh(new THREE.BoxGeometry(IN(0.04), IN(0.22), IN(0.35)), M.glow(0x30ff7a, 1.2));
+      ledM.position.set(IN(0.56), dy, dz);
+      cam.add(ledM);
+    }
   }
+  // Tie standoff between the side plates at the front, just above the camera case (it bolts up into it),
+  // under the ball's exit path.
+  const tie = zCylinder(IN(0.19), 2 * plateZ, M.alu(), 6);
+  tie.position.set(camX - IN(0.2), camY + IN(1.4), 0);
+  yawG.add(tie);
   if (look.chain) {
-    const chain = new THREE.Mesh(new THREE.TorusGeometry(look.ringR + IN(1.6), IN(0.45), 6, 40, Math.PI * 1.3), M.plastic(0x141516, 0.7));
+    const chain = new THREE.Mesh(new THREE.TorusGeometry(look.ringR + IN(1), IN(0.45), 6, 40, Math.PI * 1.3), M.plastic(0x141516, 0.7));
     chain.rotation.x = Math.PI / 2;
     chain.position.y = IN(1.4);
     yawG.add(chain);
   }
   m.addDriver('turret', (yaw) => {
     yawG.rotation.y = yaw;
-    pinG.rotation.y = (-yaw * gearR) / pinR;
+    pinG.rotation.y = (-yaw * gearR) / pinR0;
   });
   yawG.rotation.y = t.home;
   return yawG;
+}
+
+/**
+ * Horizontal radius (about the turret axis) that the turret sweeps above height `y` (robot frame), over
+ * the hood's full travel: what a net or panel above the turret must leave open. `yawG` is the group
+ * turretShooterModel returned; the hood is put back at its stowed angle afterwards.
+ */
+export function turretSweep(m: RobotModel, yawG: THREE.Object3D, y: number): number {
+  let r = 0;
+  const v = new THREE.Vector3();
+  const inv = new THREE.Matrix4();
+  const mm = new THREE.Matrix4();
+  for (const f of [0, 0.5, 1]) {
+    m.drive('hood', f);
+    m.root.updateMatrixWorld(true);
+    inv.copy(yawG.matrixWorld).invert();
+    const yLocal = y - yawG.position.y;
+    yawG.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || (o as THREE.InstancedMesh).isInstancedMesh) return;
+      mm.multiplyMatrices(inv, mesh.matrixWorld);
+      const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mm);
+        if (v.y > yLocal) r = Math.max(r, Math.hypot(v.x, v.z));
+      }
+    });
+  }
+  m.drive('hood', 0);
+  return r;
 }
 
 /**

@@ -60,3 +60,4 @@ cached by key (`M.*`). Merge static repeated geometry (e.g. trusses) into one me
 - Masses: robot ≈ 140 lb with bumpers & battery (63.5 kg). Yaw inertia = uniform plate.
 - Wheel μ ≈ 1.1 (static), kinetic = 0.85 μ.
 - Field colliders: friction 0.6, restitution 0.2 by default; foam-catching surfaces use restitution 0.
+| Turret: hood pinion meshes an internal gear segment on the hood's inner edge; flywheel motors over the turret axis; side plates = rounded hull of the bosses they carry; nets get a cutout sized by `turretSweep` | Owner: the A-frame plates and outboard sector gear looked wrong vs. real turrets. Driving the hood from inside its arc and keeping motors near the axis cut the swept radius (2056: 8.7" to 7.1"), so the turret clears its hopper walls and the net at every yaw/hood angle. Shooter geometry (`sh.wheel`, `wheelR`, `hood`) is unchanged, so the model still matches the simulation. |
