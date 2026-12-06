@@ -22,8 +22,11 @@ function finishMaterial(mat: THREE.Material) {
     mat.envMapIntensity = 1.1;
     mat.roughness = Math.min(mat.roughness, 0.12);
     if (mat instanceof THREE.MeshPhysicalMaterial) {
+      // Glossy clearcoat on every polycarbonate sheet (per-robot tints included).
       mat.ior = 1.585;
       mat.specularIntensity = 1;
+      mat.clearcoat = 1;
+      mat.clearcoatRoughness = 0.03;
     }
     mat.needsUpdate = true;
     return;

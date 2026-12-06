@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { inches } from '../../../util/units';
 import { boltHeads, boltRow, circle, cncPlate, cord, M, motor, plate, rollerAssembly, roundedRect, spurGear, tube, zCylinder, type P2 } from '../../../robot/parts';
 import { sectorGear } from '../../../robot/graphics';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { RobotModel } from '../../../robot/RobotModel';
 import type { RobotDefinition } from '../../../robot/types';
 import { textPanel } from '../../../render/decals';
@@ -172,18 +173,18 @@ const PANEL_T = IN(0.12);
 
 /**
  * Perimeter framing for a flat panel whose outline `pts` lies in the local x/y plane (thickness along z),
- * built on the side `out` (+1 = +z face). 3/4" x 3/8" aluminum rails along every edge, flush with it;
- * triangular gussets in each corner; bolt heads through the rails every ~3" and through the gussets.
+ * built on the side `out` (+1 = +z face). 3/4" x 3/8" powder-coated rails along every edge, flush with it;
+ * triangular gussets in each corner, bolted (bolts only at the gussets, as on a real riveted/bolted frame).
  */
 export function panelFrame(pts: P2[], out: 1 | -1, f: PanelFrame = {}): THREE.Group {
   const g = new THREE.Group();
   const rw = f.rail ?? IN(0.75);
   const rt = IN(0.375);
   const color = f.color ?? 0x2b2e33;
+  const railMat = M.powder(color);
   const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
   const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
   const zRail = out * (PANEL_T / 2 + rt / 2);
-  const zFace = out * (PANEL_T / 2 + rt);
   const gussetT = IN(0.09);
   const bolts: THREE.Vector3[] = [];
   const n = pts.length;
@@ -198,16 +199,14 @@ export function panelFrame(pts: P2[], out: 1 | -1, f: PanelFrame = {}): THREE.Gr
     let nx = -dy;
     let ny = dx;
     if ((cx - a[0]) * nx + (cy - a[1]) * ny < 0) [nx, ny] = [-nx, -ny];
-    const r = tube(len, rw, rt, color);
+    // Plain powder-coated rail (no drilled pattern: it is angle stock, not 2x1 tube).
+    const r = new THREE.Mesh(new RoundedBoxGeometry(len, rw, rt, 2, IN(0.04)), railMat);
     r.position.set((a[0] + b[0]) / 2 + (nx * rw) / 2, (a[1] + b[1]) / 2 + (ny * rw) / 2, zRail);
     r.rotation.z = Math.atan2(dy, dx);
     g.add(r);
-    const ia = new THREE.Vector3(a[0] + (nx * rw) / 2, a[1] + (ny * rw) / 2, zFace);
-    const ib = new THREE.Vector3(b[0] + (nx * rw) / 2, b[1] + (ny * rw) / 2, zFace);
-    bolts.push(...boltRow(ia, ib, IN(3), Math.min(IN(2.4), len / 3)));
   }
-  // Corner gussets (on top of the rails), legs along both edges.
-  const gmat = M.anodized(color);
+  // Corner gussets (on top of the rails), legs along both edges; the only bolts on the frame are here.
+  const gmat = M.powder(color);
   for (let i = 0; i < n; i++) {
     const v = pts[i];
     const p = pts[(i + n - 1) % n];
@@ -993,8 +992,8 @@ export function turretShooterModel(m: RobotModel, sh: TurretShooter & ShooterBas
   ringTop.position.y = IN(0.35);
   base.add(ringTop);
   const ringBolts: THREE.Vector3[] = [];
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
     ringBolts.push(new THREE.Vector3(Math.cos(a) * (look.ringR + IN(0.3)), IN(0.4), Math.sin(a) * (look.ringR + IN(0.3))));
   }
   const rb = boltHeads(ringBolts);
@@ -1047,8 +1046,8 @@ export function turretShooterModel(m: RobotModel, sh: TurretShooter & ShooterBas
   ringGear.position.y = IN(0.25);
   yawG.add(ringGear);
   const gearBolts: THREE.Vector3[] = [];
-  for (let i = 0; i < 12; i++) {
-    const a = ((i + 0.5) / 12) * Math.PI * 2;
+  for (let i = 0; i < 6; i++) {
+    const a = ((i + 0.5) / 6) * Math.PI * 2;
     gearBolts.push(new THREE.Vector3(Math.cos(a) * (look.ringR - IN(0.9)), -Math.sin(a) * (look.ringR - IN(0.9)), IN(0.18)));
   }
   const gb = boltHeads(gearBolts);

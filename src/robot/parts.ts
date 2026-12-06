@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { fabricTexture, treadTexture, tubeTexture } from '../render/textures';
+import { brushedTexture, fabricTexture, treadTexture, tubeTexture } from '../render/textures';
 import { inches } from '../util/units';
 
 /*
@@ -23,11 +23,25 @@ export const M = {
       return new THREE.MeshStandardMaterial({ color, map, bumpMap: map, bumpScale: 1.5, roughness: 0.38, metalness: 0.85 });
     }),
   alu: () => once('alu', () => new THREE.MeshStandardMaterial({ color: 0xc3c8ce, roughness: 0.3, metalness: 0.9 })),
-  anodized: (color: number) => once(`ano${color}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.7 })),
+  /** Anodized CNC plate: satin metal with fine machining/brush marks. */
+  anodized: (color: number) =>
+    once(`ano${color}`, () => {
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.75 });
+      if (typeof document !== 'undefined') {
+        // Fine grain (~1 mm streaks): reads as satin up close instead of banding.
+        const brush = brushedTexture().clone();
+        brush.needsUpdate = true;
+        brush.repeat.set(4, 4);
+        mat.roughnessMap = brush;
+      }
+      return mat;
+    }),
+  /** Powder-coated frame rail / gusset: matte, almost no metallic sheen. */
+  powder: (color: number) => once(`pow${color}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0.12 })),
   plastic: (color: number, rough = 0.55) => once(`pl${color}${rough}`, () => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.05 })),
   rubber: () => once('rubber', () => new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.95 })),
   polycarb: () =>
-    once('pc', () => new THREE.MeshPhysicalMaterial({ color: 0xdfe9f2, roughness: 0.12, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false })),
+    once('pc', () => new THREE.MeshPhysicalMaterial({ color: 0xdfe9f2, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.585, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false })),
   glow: (color: number, i = 2) => once(`glow${color}${i}`, () => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: i, roughness: 0.4 })),
 };
 

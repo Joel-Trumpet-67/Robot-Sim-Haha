@@ -5,7 +5,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { EffectsQuality, ShadowQuality } from '../core/Settings';
-import { arenaEnvironment } from './arenaEnvironment';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildVenue } from './venue';
 
 /** Owns the WebGL renderer, scene, lights, post-processing and the arena surrounding the field. */
@@ -28,19 +28,20 @@ export class Renderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    this.camera = new THREE.PerspectiveCamera(60, 1, 0.05, 200);
+    this.camera = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
     this.scene.background = new THREE.Color(0x0b0d11);
     this.scene.fog = new THREE.Fog(0x0b0d11, 34, 90);
 
-    // Reflections come from an arena-shaped environment (rows of overhead fixtures over a dark hall), so
-    // metal, polycarbonate and paint pick up the venue's lights instead of a generic studio room.
+    // Image-based lighting: RoomEnvironment (bright light boxes in a dark room) prefiltered with PMREM.
+    // Its hard-edged light panels give metal and polycarbonate crisp, high-contrast reflections; a low
+    // blur keeps them sharp.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(arenaEnvironment(), 0.02).texture;
-    this.scene.environmentIntensity = 0.75;
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.01).texture;
+    this.scene.environmentIntensity = 0.9;
     pmrem.dispose();
 
-    // Bounce from the carpet and the stands: weak, so the key light and the environment shape the forms.
-    this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x34373d, 0.45));
+    // Weak fill only, so the environment and the key light shape the forms (no flat wash).
+    this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2c31, 0.22));
     // Key light: arena lighting is mostly overhead, slightly from the audience side.
     this.sun = new THREE.DirectionalLight(0xfff4e6, 2.4);
     this.sun.position.set(-3, 16, 7);
@@ -90,9 +91,10 @@ export class Renderer {
     composer.addPass(new RenderPass(this.scene, this.camera));
 
     const gtao = new GTAOPass(this.scene, this.camera, size.x, size.y);
-    gtao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1.2, scale: 1, samples: 12 });
-    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
-    gtao.blendIntensity = 0.85;
+    // Tuned to robot scale: a ~20 cm radius darkens frame joints, the hopper interior and under the turret.
+    gtao.updateGtaoMaterial({ radius: 0.2, distanceExponent: 1.3, thickness: 0.6, scale: 1.25, samples: 16 });
+    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 16 });
+    gtao.blendIntensity = 1;
     // See-through sheets (polycarbonate, nets drawn without depth) must not occlude what is behind them.
     const pass = gtao as unknown as { _overrideVisibility: () => void; _visibilityCache: THREE.Object3D[] };
     const hide = pass._overrideVisibility.bind(gtao);

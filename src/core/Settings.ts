@@ -34,7 +34,7 @@ export const DEFAULT_SETTINGS: SimSettings = {
   driveMode: 'field',
   shadows: 'high',
   effects: 'on',
-  fov: 60,
+  fov: 40,
   showModuleOverlay: true,
   volume: 0.6,
 };

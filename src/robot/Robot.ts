@@ -78,6 +78,16 @@ export class Robot {
 
     this.model = def.buildModel(alliance);
     applyFinish(this.model.root);
+    // Every opaque part casts and receives soft shadows (contact shadows inside the frame and hopper).
+    // See-through sheets only receive: a clear panel casting a solid shadow would black out the hopper.
+    this.model.root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mat = mesh.material as THREE.Material;
+      const clear = !Array.isArray(mat) && mat.transparent && (mat.opacity < 0.95 || mat.depthWrite === false);
+      mesh.castShadow = !clear;
+      mesh.receiveShadow = true;
+    });
     scene.add(this.model.root);
   }
 

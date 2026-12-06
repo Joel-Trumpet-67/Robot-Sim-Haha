@@ -34,7 +34,9 @@ export function sidePanels(
 }
 
 /** Smoked polycarbonate (tinted side windows). */
-export const smoked = () => new THREE.MeshPhysicalMaterial({ color: 0x23262c, roughness: 0.15, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+/** Smoked polycarbonate: glossy clearcoat over a dark tint (sharp reflections of the lights). */
+export const smoked = () =>
+  new THREE.MeshPhysicalMaterial({ color: 0x23262c, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.585, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
 
 /** Large pocketed sector gear (arm pivots), in the x/y plane. */
 export function sectorGear(r: number, from: number, to: number, color: number, thickness = 0.006): THREE.Mesh {
