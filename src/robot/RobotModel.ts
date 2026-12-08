@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import type { WheelTelemetry } from './drivetrain/Drivetrain';
 import type { Alliance } from '../seasons/types';
 
+/** Bumper cloth (dyed Cordura): a deep royal blue and a true red, not screen-saturated primaries. */
+export const BUMPER_BLUE = 0x1b42aa;
+export const BUMPER_RED = 0xb5161e;
+
 interface Slide {
   obj: THREE.Object3D;
   base: THREE.Vector3;
@@ -36,7 +40,7 @@ export class RobotModel {
   }
 
   setAlliance(alliance: Alliance) {
-    for (const m of this.bumperMaterials) m.color.set(alliance === 'blue' ? 0x1d4fbf : 0xc8202a);
+    for (const m of this.bumperMaterials) m.color.set(alliance === 'blue' ? BUMPER_BLUE : BUMPER_RED);
   }
 
   /** Spinning parts (axle along local Z of the object). */

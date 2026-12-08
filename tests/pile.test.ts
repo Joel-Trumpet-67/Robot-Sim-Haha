@@ -27,7 +27,12 @@ const restOnDisc = spec.disc!.y + FUEL_R;
 /** The intake deployed: the hopper's front wall is out at its deployed position. */
 const deployed = { intake0: 1 };
 
-/** Drop `n` balls in one at a time from spread-out points above the pile, letting each settle a little. */
+/**
+ * Drop `n` balls in one at a time from spread-out points above the pile, letting each settle a little.
+ * The stowed hopper holds about 45 (the turret support plate at the wall tops takes the top layer over the
+ * middle), so the tests fill it about 80% (36).
+ */
+const FILL = 36;
 function fill(n: number) {
   const balls: Carried[] = [];
   for (let i = 0; i < n; i++) {
@@ -71,8 +76,8 @@ describe('4414 physical FUEL: settling', () => {
 });
 
 describe('4414 physical FUEL: the pile', () => {
-  it('40 balls pack into the hopper without interpenetrating or leaving it', () => {
-    const balls = fill(40);
+  it(`${FILL} balls pack into the hopper without interpenetrating or leaving it`, () => {
+    const balls = fill(FILL);
     run(pile, balls, 3);
     const min = 2 * pile.rc;
     let worst = Infinity;
@@ -89,7 +94,7 @@ describe('4414 physical FUEL: the pile', () => {
       expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
     }
     const top = Math.max(...balls.map((b) => b.pos.y + FUEL_R));
-    console.log(`4414 pile: 40 balls settle to ${(top * 1000).toFixed(0)} mm`);
+    console.log(`4414 pile: ${FILL} balls settle to ${(top * 1000).toFixed(0)} mm`);
     expect(top).toBeLessThan(spec.top);
   });
 
@@ -198,7 +203,7 @@ describe('4414 physical FUEL: no teleporting (continuous surfaces, solid columns
   });
 
   it('sloshing a heap never moves a ball more than 6 cm in one step', () => {
-    const balls = fill(40);
+    const balls = fill(FILL);
     const worst = largestStep(balls, 4, (t) => ({
       ...still,
       rotorW: 7,
@@ -246,7 +251,7 @@ describe('4414 physical FUEL: the intake queue and the entry', () => {
   });
 
   it('a ball moving through the heap at the intake speed shoves the heap aside; no ball jumps faster than the speed cap', () => {
-    const balls = fill(40);
+    const balls = fill(FILL);
     run(pile, balls, 1);
     const moving = new THREE.Vector3(0.45, 0.3, 0);
     let worst = 0;

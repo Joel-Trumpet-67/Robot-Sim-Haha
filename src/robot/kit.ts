@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { inches } from '../util/units';
 import { M, bumperRing, chamferRect, circle, motor, plate, roundedRect, spinner, tube, tubeBetween, wheel, zCylinder, type P2 } from './parts';
-import { RobotModel, numberTexture } from './RobotModel';
+import { BUMPER_BLUE, RobotModel, numberTexture } from './RobotModel';
 import { MOTORS } from './drivetrain/MotorModel';
 import type { SwerveConfig } from './drivetrain/SwerveDrivetrain';
 
@@ -114,7 +114,7 @@ export function bumpers(m: RobotModel, s: BumperSpec) {
   const h = s.top - s.bottom;
   // Outer chamfer leg: the inner one grown by the thickness (45° chamfer).
   const ch = s.chamferRear ? s.chamferRear + s.thickness * (2 - Math.SQRT2) : 0;
-  const ring = bumperRing(outerL, outerW, s.thickness, h, s.bottom, 0x1d4fbf, ch);
+  const ring = bumperRing(outerL, outerW, s.thickness, h, s.bottom, BUMPER_BLUE, ch);
   m.registerBumperMaterial(ring.material as THREE.MeshStandardMaterial);
   R.add(ring);
   // Stitch line: a thin dark band around the middle of the fabric.

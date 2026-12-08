@@ -6,6 +6,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import type { EffectsQuality, ShadowQuality } from '../core/Settings';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildVenue } from './venue';
+import { setFinishEnvironment } from './finish';
 
 /** Owns the WebGL renderer, scene, lights, post-processing and the arena surrounding the field. */
 export class Renderer {
@@ -36,13 +37,19 @@ export class Renderer {
     // polycarbonate a reflection without hazing matte surfaces (carpet, FUEL).
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.01).texture;
-    this.scene.environmentIntensity = 0.35;
+    // Parts that skip the finish pass (venue, FUEL) reflect faintly; finished robot and field
+    // materials get their own strength per finish (render/finish.ts).
+    this.scene.environmentIntensity = 0.3;
+    setFinishEnvironment(this.scene.environment);
     pmrem.dispose();
 
-    // Even overhead fill (venue lighting), so colors read true from every side.
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3f48, 1.1));
+    // Fill vs key in the proportions of FRSim's look (hemisphere 0.75 + ambient 0.45 under a 2.1 key):
+    // enough fill that colors read true from every side, enough key that every part shows its form
+    // and casts a crisp shadow. A brighter fill (1.1) flattened robots into silhouettes.
+    this.scene.add(new THREE.HemisphereLight(0xf4f7ff, 0x3a3f48, 0.75));
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.45));
     // Key light: arena lighting is mostly overhead, slightly from the audience side.
-    this.sun = new THREE.DirectionalLight(0xfffaf2, 1.7);
+    this.sun = new THREE.DirectionalLight(0xfffaf2, 2.1);
     this.sun.position.set(-3, 16, 7);
     this.sun.target.position.set(0, 0, 0);
     this.sun.castShadow = true;
@@ -55,9 +62,9 @@ export class Renderer {
     sc.far = 40;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.02;
-    this.sun.shadow.radius = 3;
+    this.sun.shadow.radius = 2;
     this.scene.add(this.sun, this.sun.target);
-    const fill = new THREE.DirectionalLight(0xeef3ff, 0.35);
+    const fill = new THREE.DirectionalLight(0xeef3ff, 0.25);
     fill.position.set(6, 10, -8);
     this.scene.add(fill);
 

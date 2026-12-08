@@ -26,7 +26,8 @@ export const M = {
   /** Anodized CNC plate: satin metal with fine machining/brush marks. */
   anodized: (color: number) =>
     once(`ano${color}`, () => {
-      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.75 });
+      // Colored anodize: dyed oxide over aluminum, part metal, part dye (less metallic than bare stock).
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.6 });
       if (typeof document !== 'undefined') {
         // Fine grain (~1 mm streaks): reads as satin up close instead of banding.
         const brush = brushedTexture().clone();

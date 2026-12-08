@@ -104,7 +104,8 @@ export function buildVenue(scene: THREE.Scene) {
     scene.add(posts);
   }
 
-  // Crowd: seated people (torso + head), team-shirt colors kept muted so they read as texture.
+  // Crowd: seated people (torso + head). The stands sit in the dark outside the field lights, so the
+  // crowd is kept dim: it should read as a textured audience, not as bright figures next to the robots.
   const people = 1400;
   const torsoGeo = new THREE.CapsuleGeometry(0.16, 0.3, 3, 8);
   const headGeo = new THREE.SphereGeometry(0.1, 10, 8);
@@ -126,10 +127,10 @@ export function buildVenue(scene: THREE.Scene) {
     q.setFromEuler(new THREE.Euler(side * 0.08, 0, lean));
     m.compose(v.set(x, top + 0.31 * h, z), q, s.set(1, h, 0.85));
     torsos.setMatrixAt(i, m);
-    torsos.setColorAt(i, c.setHex(shirts[(rand() * shirts.length) | 0]).multiplyScalar(0.3 + rand() * 0.25));
+    torsos.setColorAt(i, c.setHex(shirts[(rand() * shirts.length) | 0]).multiplyScalar(0.05 + rand() * 0.06));
     m.compose(v.set(x + lean * -0.4, top + 0.66 * h, z - side * 0.03), q.identity(), s.set(1, 1.1, 1));
     heads.setMatrixAt(i, m);
-    heads.setColorAt(i, c.setHex(skins[(rand() * skins.length) | 0]).multiplyScalar(0.55));
+    heads.setColorAt(i, c.setHex(skins[(rand() * skins.length) | 0]).multiplyScalar(0.14));
   }
   scene.add(torsos, heads);
 

@@ -86,6 +86,15 @@ const CAN_R = 108; // rotating kicker can
 const CAN_Y0 = DECK_Y - 90;
 const KICK_Y0 = HOPPER_FLOOR + 6; // kicker tube starts on the rotor disc
 const TURRET_GEAR_R = 135;
+// Fixed turret support plate (binder "Turret." page, read off the CAD render; no dimensions): a 1/4"
+// plate flush with the wall tops, ring band round the turret, truss bar along the back wall. Assumed:
+// band 200-246 mm (clears the turret ring, 190, and every hood angle above 548 mm, ≤ 185), bar 66 mm
+// deep, web 2 x 120 mm wide.
+const SUPPORT_T = 6.35;
+const SUPPORT_R_IN = 200;
+const SUPPORT_R_OUT = 246;
+const SUPPORT_BAR_X1 = -251;
+const SUPPORT_NECK = 120;
 const IDLER_R = 22;
 const BIN_HZ = 362; // FUEL stays inside the racks (368)
 // FUEL heaped under the net above the walls (binder: 100+ with the net; makes the robot too tall
@@ -188,7 +197,12 @@ const PILE: PileSpec = {
   // Ahead of the frame FUEL rests on the bumper top, and over the intake on top of the roller (which
   // slides with it), not inside them (owner: FUEL was stuck inside the intake). Short ramps behind
   // each edge roll it back into the hopper.
-  blocks: hightideBlocks(HT),
+  blocks: [
+    ...hightideBlocks(HT),
+    // The support plate's truss bar along the back wall and its web to the ring band.
+    { x0: -MM(FRAME_HL), x1: MM(SUPPORT_BAR_X1), y0: MM(WALL_TOP - SUPPORT_T), y1: MM(WALL_TOP), z0: -MM(BIN_HZ), z1: MM(BIN_HZ) },
+    { x0: MM(SUPPORT_BAR_X1), x1: -MM(SUPPORT_R_OUT) + 0.02, y0: MM(WALL_TOP - SUPPORT_T), y1: MM(WALL_TOP), z0: -MM(SUPPORT_NECK + 30), z1: MM(SUPPORT_NECK + 30) },
+  ],
   ledges: [
     { x0: MM(FRAME_HL), y: MM(BUMPER_TOP), run: 0.06 },
     {
@@ -203,6 +217,8 @@ const PILE: PileSpec = {
     // Kicker tube (from the rotor up to the turret deck) and the turret housing above it.
     { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r: MM(TUBE_R), y0: MM(HOPPER_FLOOR + 6), y1: MM(DECK_Y) },
     { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r: MM(RING_OUT), y0: MM(DECK_Y), y1: MM(WALL_TOP) },
+    // The turret support plate's ring band (a thin solid disc at the wall tops: FUEL stays under it).
+    { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r: MM(SUPPORT_R_OUT), y0: MM(WALL_TOP - SUPPORT_T), y1: MM(WALL_TOP) },
   ],
   inlet: { x: MM(ROTOR_C[0]), z: MM(ROTOR_C[1]), r: MM(TUBE_R) },
   // Preloaded FUEL starts low, beside the rotor's front rim, and settles onto the rotor and funnels
@@ -244,7 +260,7 @@ function intakeModel(m: RobotModel) {
   // Polycarbonate side panels outside the racks (inside the hopper walls), a front panel with a
   // top cutout (extra capacity, still under the TRENCH when stowed), SRPP rear strips and the
   // oversized bent aluminum impact guards on the heads. Sizes assumed from the render.
-  const shellPc = new THREE.MeshPhysicalMaterial({ color: 0xd9d6cc, roughness: 0.2, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+  const shellPc = new THREE.MeshPhysicalMaterial({ color: 0x1d2025, roughness: 0.1, transparent: true, opacity: 0.58, side: THREE.DoubleSide, depthWrite: false });
   const srpp = srppMaterial();
   const sideOutline = toM(
     rounded([
@@ -374,9 +390,10 @@ function srppMaterial(): THREE.Material {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#3a3d42';
+    // Light silver-grey weave, as on the team CAD renders (the strips read lighter than the walls).
+    ctx.fillStyle = '#a3a8ae';
     ctx.fillRect(0, 0, 64, 64);
-    ctx.strokeStyle = '#232528';
+    ctx.strokeStyle = '#7e838a';
     ctx.lineWidth = 5;
     for (let i = -64; i <= 128; i += 16) {
       ctx.beginPath();
@@ -517,7 +534,7 @@ function stadium3d(r0: number, y0: number, r1: number, y1: number, a0: number, a
 
 function hopperModel(m: RobotModel) {
   const R = m.root;
-  const pc = new THREE.MeshPhysicalMaterial({ color: 0x6b7078, roughness: 0.15, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }); // .125" polycarbonate
+  const pc = new THREE.MeshPhysicalMaterial({ color: 0x1a1d22, roughness: 0.1, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false }); // .125" polycarbonate
   const mats: HopperMats = { skin: M.anodized(TEAL), pc, srpp: srppMaterial(), rivet: M.anodized(0xb9bfc6) };
   // Wall mid-planes (the backing's center line), chamfered rear corners like the frame.
   const hx = FRAME_HL + BACKING_T / 2;
@@ -532,7 +549,7 @@ function hopperModel(m: RobotModel) {
 
   // .033" polycarbonate hopper panels sloping down from each side wall toward the dye rotor,
   // held on 3D printed brackets.
-  const thin = new THREE.MeshPhysicalMaterial({ color: 0xdfe8ef, roughness: 0.12, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false });
+  const thin = new THREE.MeshPhysicalMaterial({ color: 0x24282e, roughness: 0.1, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
   const printed = M.plastic(0x2a2c30, 0.6);
   const zIn = ROTOR_C[1] + ROTOR_R + 8;
   const slopeW = Math.hypot(FRAME_HW - zIn, BUMPER_TOP - 6 - HOPPER_FLOOR);
@@ -607,6 +624,72 @@ function band(r0: number, r1: number, a0: number, a1: number, teeth = 0): P2[] {
   return out;
 }
 
+/** Signed area of a polygon (x, y); positive = counter-clockwise. */
+function area(p: P2[]) {
+  let a = 0;
+  for (let i = 0; i < p.length; i++) {
+    const [x0, y0] = p[i];
+    const [x1, y1] = p[(i + 1) % p.length];
+    a += x0 * y1 - x1 * y0;
+  }
+  return a / 2;
+}
+
+/**
+ * Turret support plate (binder "Turret." page, CAD render): the fixed plate the turret bearing hangs
+ * from, flush with the hopper wall tops. A ring band round the turret with a row of slot pockets, a web
+ * back to a truss bar along the top of the back wall, whose ends follow the chamfered corners into the
+ * teal corner trusses. Outline given in the robot's x/z (mm); returned lying flat, top at WALL_TOP.
+ */
+function supportPlate(mat: THREE.Material): THREE.Mesh {
+  const c = (FRAME_HW - CHAMFER * 1000) | 0; // z where the rear chamfer starts (≈ 320)
+  const x0 = -FRAME_HL + 0.5; // against the back wall's inside face
+  const x1 = SUPPORT_BAR_X1;
+  const tip = c + (x1 - x0); // the bar's front corners follow the 45° chamfer
+  const neck = SUPPORT_NECK;
+  const phi = Math.PI - Math.asin(neck / SUPPORT_R_OUT); // where the web meets the ring
+  const arc: P2[] = [];
+  for (let i = 0; i <= 48; i++) {
+    const a = phi - ((2 * phi) * i) / 48; // round the front, from the right (+z) side to the left
+    arc.push([Math.cos(a) * SUPPORT_R_OUT, Math.sin(a) * SUPPORT_R_OUT]);
+  }
+  const xz: P2[] = [[x0, -c], [x0, c], [x1, tip], [x1, neck + 30], ...arc, [x1, -neck - 30], [x1, -tip]];
+  // Holes (x/z, mm): the turret opening, slots round the band and warren pockets along the bar.
+  const holesXZ: P2[][] = [circle(0, 0, SUPPORT_R_IN, 72)];
+  const slots = 28;
+  for (let i = 0; i < slots; i++) {
+    const a0 = (i / slots) * Math.PI * 2 + 0.035;
+    const a1 = ((i + 1) / slots) * Math.PI * 2 - 0.035;
+    // Skip the slots under the web (it is solid there).
+    const mid = (a0 + a1) / 2;
+    if (Math.cos(mid) < -0.86) continue;
+    holesXZ.push(arcBand(SUPPORT_R_IN + 12, SUPPORT_R_OUT - 12, a0, a1, 4));
+  }
+  const n = 9;
+  const z0 = -c + 18;
+  const z1 = c - 18;
+  const p = (z1 - z0) / n;
+  for (let i = 0; i < n; i++) {
+    const z = z0 + i * p;
+    holesXZ.push(pocketXZ([x0 + 9, z], [x0 + 9, z + p], [x1 - 9, z + p / 2], 6));
+    if (i < n - 1) holesXZ.push(pocketXZ([x1 - 9, z + p / 2], [x0 + 9, z + p], [x1 - 9, z + 1.5 * p], 6));
+  }
+  // Plate local (X, Y) = robot (x, -z); it is laid flat by rotating -90° about x (local +Z → up).
+  const toLocal = (pts: P2[], ccw: boolean): P2[] => {
+    const q = pts.map(([x, z]): P2 => [MM(x), -MM(z)]);
+    return area(q) > 0 === ccw ? q : q.reverse();
+  };
+  const mesh = plate(toLocal(xz, true), holesXZ.map((h) => toLocal(h, false)), MM(SUPPORT_T), mat, 0.0005);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = MM(WALL_TOP - SUPPORT_T / 2);
+  return mesh;
+}
+
+/** Triangle shrunk by d about its incenter (mm, x/z), any winding (the caller fixes it). */
+function pocketXZ(a: P2, b: P2, c: P2, d: number): P2[] {
+  return pocket(a, b, c, d).map(([x, y]): P2 => [x * 1000, y * 1000]);
+}
+
 /** Spur gear (mm in) with a bore, as a plate in the XY plane. */
 function spur(teeth: number, rp: number, t: number, mat: THREE.Material, bore = 4) {
   return plate(gear(teeth, rp, (rp / teeth) * 2, (rp / teeth) * 2.5), [hole([0, 0], bore, 8)], MM(t), mat, 0.0003);
@@ -676,6 +759,9 @@ function turretModel(m: RobotModel) {
   const tx = MM(ROTOR_C[0]);
   const tz = MM(ROTOR_C[1]);
   const flat = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0));
+
+  // ---- Fixed: support plate at the wall tops (the turret bearing hangs from it) ------------------
+  R.add(supportPlate(darkAl));
 
   // ---- Fixed: teal beams across the robot under the turret, and the kicker tube from the rotor --
   for (const dx of [-IN(8.2), IN(8.2)]) {

@@ -17,6 +17,7 @@ import {
   modeledOn,
   roller,
   TRENCH_FIT,
+  trussPlate,
   wallXY,
   wallZY,
 } from './common';
@@ -211,6 +212,14 @@ function buildModel(alliance: Alliance): RobotModel {
   // Rebuild step by step (owner): chassis, intake, side panels so far.
   const panel = smoked();
   for (const z of [PANEL_Z, -PANEL_Z]) wallXY(m.root, PANEL_X0, PANEL_X1, BUMPER_TOP, PANEL_TOP, z, panel);
+  // Blue anodized truss rail along the bottom of each side panel, over its frame rail, from the front of
+  // the shooter plates to the front of the panel (team photo, team254.com/frc/2026). Assumed: 2" tall,
+  // 1/8" plate, seven cells (counted off the photo).
+  for (const s of [1, -1]) {
+    const tr = trussPlate(PLATE_FRONT, PANEL_X1, BUMPER_TOP, BUMPER_TOP + IN(2), M.anodized(BLUE), 7, IN(0.3));
+    tr.position.z = s * (PANEL_Z + IN(0.5));
+    m.root.add(tr);
+  }
 
   // Roller floor: black rollers in black side rails (rails split around the rack drives).
   const railMat = M.anodized(0x17191c);
