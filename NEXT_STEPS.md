@@ -37,6 +37,9 @@ renders, in the Re•Blitz tech binder linked in the manifest, also show the gre
 with white end caps, black hood plate and the pocketed side plates, which the model already has). Look-dev screenshots: `npm run build && npm run shots` (`scripts/shots.mjs`: VIEWS, MENUS, SWAY, SEASON).
 Next for the look (biggest gap to FRSim now): trace more visible plates from each team's CAD renders, robot by robot
 (1678, 6329, 1690, 7769, 5000 and 2056 published CAD or binder renders; see the manifest).
+Roster check, stow input: a stay-out intake stalls against a full heap at a point that depends on everything run before
+(chaotic), so `rebuilt-roster.js` counts the stalls the mechanism reports (`stats.stalls`) and then empties the hopper
+and requires the intake to come in; the number of checks grows by one for each intake that stalled in that run.
 
 **Look (owner: "make it look like frsim"):** clean, bright, saturated style: Neutral tone mapping, low reflection-map
 intensity, strong even hemisphere fill, no bloom, softer AO; charcoal speckled carpet; glossier saturated FUEL. 1323:
