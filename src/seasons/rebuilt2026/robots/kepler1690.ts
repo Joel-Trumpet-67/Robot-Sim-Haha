@@ -173,7 +173,7 @@ function buildModel(alliance: Alliance): RobotModel {
   // wraps round it in a wide arc, pocketed in spokes and rings from the turret axis. Cut round everything the turret
   // sweeps at the plate (any yaw, any hood angle) + 3/4", and the corner behind the turret with it.
   const sweepR = Math.max(turretSweep(m, yawG, H - TOP_T) + IN(0.75), HW - TURRET.z + IN(0.6), TURRET.x + HL + IN(0.6));
-  const top = turretTopPlate(x0, x1, -hz, hz, [TURRET.x, -TURRET.z], sweepR, M.anodized(0xa9aeb5), [sweepR + IN(4.5), sweepR + IN(10.5), sweepR + IN(18), IN(60)], 0.3, IN(0.5), TOP_T);
+  const top = turretTopPlate(x0, x1, -hz, hz, [TURRET.x, -TURRET.z], sweepR, M.anodized(0x80868e), [sweepR + IN(6.5), sweepR + IN(15), IN(60)], 0.42, IN(0.85), TOP_T);
   top.rotation.x = -Math.PI / 2;
   top.position.y = H - TOP_T;
   R.add(top);
