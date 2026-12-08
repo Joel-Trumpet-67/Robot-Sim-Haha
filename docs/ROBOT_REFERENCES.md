@@ -282,6 +282,7 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
 - **Confirmed:** 27.5" x 27" MK5n R1; front over-the-bumper slap-down intake (2" main roller under a 2x2 bash bar, two 1.25" lower rollers), 4 FUEL wide; its pivot motion passively deploys the one-piece light-tint hopper at the start of the match (latched), and retracting it compacts FUEL while shooting; 15° powered floor of 10 x 1.25" rollers, indexing roller with nine 2.25" compliant wheels; 4" aluminum drum + 1.5" hood rollers, integrated brass flywheel; 4 wide; 30+ (34 max) BPS; no turret; climbing is a "Won't".
 - **Modeled:** all of the above; capacity 45 (binder target ≥ 50; modeled closed-top volume).
 - **Assumed:** arm geometry, hood range.
+- **Hopper framing (Re•Blitz tech binder CAD renders, pages 1 and 6; Einstein photo):** the light-tint panels are framed in dark flat bar bolted along every edge, the front-top chamfer and the back of the side panels included (was silver tube). **Assumed:** 0.6" bar, bolts about every 2", dark grey anodize. The light tint is drawn as glass taking 28% of the light (finish pass).
 
 ### 9. 6329 The Bucks' Wrath — Roman II
 - **Version:** rebuilt Roman II (not the turret Roman I). **Sources:** [reveal + CAD release for both versions](https://www.chiefdelphi.com/t/6329-bucks-wrath-robot-reveal-2026-roman/515342) (posts 9-19), BtB transcript via the dashboard, [Roman II teaser](https://www.youtube.com/watch?v=YicqSVNQHUs), BtB pit photo.
