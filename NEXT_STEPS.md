@@ -32,9 +32,11 @@ drawn as glass (no diffuse colour, reflections added at full strength, no shadow
 along the field perimeter; lumpy foam FUEL; darker crowd with human proportions; menu camera sways around a chosen open
 view per season (`showcaseView`) instead of circling through the perimeter, and frames the robot right of the title;
 4414 turret support plate + smoked walls + silver SRPP from the team's CAD renders; 254 blue side truss rails from the
-team photo. Look-dev screenshots: `npm run build && npm run shots` (`scripts/shots.mjs`: VIEWS, MENUS, SWAY, SEASON).
+team photo; 2910 dark flat-bar hopper framing bolted along every edge from its binder CAD renders (the binder's
+renders, in the Re•Blitz tech binder linked in the manifest, also show the green indexer wheels, grey 4" drum
+with white end caps, black hood plate and the pocketed side plates, which the model already has). Look-dev screenshots: `npm run build && npm run shots` (`scripts/shots.mjs`: VIEWS, MENUS, SWAY, SEASON).
 Next for the look (biggest gap to FRSim now): trace more visible plates from each team's CAD renders, robot by robot
-(2910, 1678, 6329, 1690, 7769, 5000 and 2056 published CAD or binder renders; see the manifest).
+(1678, 6329, 1690, 7769, 5000 and 2056 published CAD or binder renders; see the manifest).
 
 **Look (owner: "make it look like frsim"):** clean, bright, saturated style: Neutral tone mapping, low reflection-map
 intensity, strong even hemisphere fill, no bloom, softer AO; charcoal speckled carpet; glossier saturated FUEL. 1323:
