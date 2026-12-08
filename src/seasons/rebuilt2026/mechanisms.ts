@@ -135,8 +135,11 @@ export class RebuiltMechanisms implements MechanismSystem {
   readonly hoodUp = new Axis(0, 1, 4, 30, 0);
   /** FUEL riding the intake rollers into the robot. */
   readonly transits: Transit[] = [];
-  /** Diagnostics for tests: distance from ball center to roller axis at each capture, longest per-step move of a carried ball. */
-  readonly stats = { captures: 0, maxCaptureGap: 0, maxStep: 0, shots: 0, exitErr: 0 };
+  /**
+   * Diagnostics for tests: distance from ball center to roller axis at each capture, longest per-step move of a carried
+   * ball, and steps an intake spent stalled against a squeezed heap.
+   */
+  readonly stats = { captures: 0, maxCaptureGap: 0, maxStep: 0, shots: 0, exitErr: 0, stalls: 0 };
   private readonly holdT: number[];
   private latched: boolean[];
   private activeIntake = 0;
@@ -621,6 +624,7 @@ export class RebuiltMechanisms implements MechanismSystem {
       // stops where it is (it cannot crush the FUEL); it comes in as the hopper empties.
       if (want < ax.pos && this.hopper.pile && !spec.latch && this.hopper.pile.squeeze(this.hopper.items) > MAX_SQUEEZE) {
         ax.reset(ax.pos); // stalls against the FUEL
+        this.stats.stalls++;
         return;
       }
       ax.set(want);

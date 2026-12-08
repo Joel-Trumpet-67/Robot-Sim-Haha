@@ -78,13 +78,22 @@
     const stayOut = m.intakes[0].stayOut;
     check(latch || stayOut ? M().deploy[0].pos > 0.99 : M().deploy[0].pos < 0.05, `${tag}: intake ${latch ? 'stays latched out' : stayOut ? 'stays out when released' : 'retracts when released'}`);
     if (stayOut) {
-      // Its own stow input (V / L3) brings it in.
+      // Its own stow input (V / L3) brings it in. A physical pile can stop it: against a heap squeezed as far as foam
+      // goes it stalls where it is (it cannot crush the FUEL). Where that happens depends on how the heap packed in this
+      // run (chaotic: anything run before changes it), so the check counts the stalls the mechanism reports instead of
+      // sampling the squeeze once at the end, and a stalled intake must then come in as the hopper empties.
+      const stalls0 = M().stats.stalls;
       S.requestStow();
       run(m.intakes[0].deployTime + 0.3);
-      // A physical pile can stop it partway: brought in against a heap squeezed as far as foam goes, it stalls.
-      const pile = M().hopper.pile;
-      const sq = pile ? pile.squeeze(M().hopper.items) : 0;
-      check(M().deploy[0].pos < 0.05 || (sq > 0.03 && M().deploy[0].pos < 0.95), `${tag}: intake comes in on the stow input (${M().deploy[0].pos.toFixed(2)}${sq > 0.03 ? `, stopped by the full heap, ${M().stored} FUEL` : ''})`);
+      const stalled = M().stats.stalls > stalls0;
+      const pos = M().deploy[0].pos;
+      check(pos < 0.05 || stalled, `${tag}: intake comes in on the stow input (${pos.toFixed(2)}${stalled ? `, stalled against the full heap, ${M().stored} FUEL` : ''})`);
+      if (pos >= 0.05) {
+        // Emptied (as by shooting it all out), the heap no longer holds it.
+        for (const c of M().hopper.items.splice(0)) { c.piece.held = false; c.piece.deactivate(); }
+        run(m.intakes[0].deployTime + 0.3);
+        check(M().deploy[0].pos < 0.05, `${tag}: stalled intake comes in once the hopper is empty (${M().deploy[0].pos.toFixed(2)})`);
+      }
     }
     if (!m.shooter) {
       S.robot.reset({ x: 2.6, y: CY + 1.0, heading: Math.PI / 2 });
