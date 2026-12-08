@@ -27,8 +27,11 @@ REEFSCAPE and REBUILT fields rebuilt from the official manual figures (docs/VISU
 - **Mechanism components (`src/robot/mech`):** profiled axes, turret wrap, intake kinematics
   (slapdown / rack-and-pinion / four-bar; the shared HighTide intake), hopper storage with flowing close-packed slots, feeder
   lanes with staging. Used by all ten REBUILT robots; geometry is shared with the models.
-- **Rendering:** RoomEnvironment reflection map (PMREM), FOV 40°, Neutral tone mapping, bright even fill, GTAO ambient occlusion ("Lighting effects" setting), shared
-  surface finish on every robot/field material (`render/finish.ts`), venue with seated crowd (`render/venue.ts`).
+- **Rendering:** RoomEnvironment reflection map (PMREM), FOV 40°, Neutral tone mapping, lights in FRSim's proportions
+  (hemisphere 0.75, ambient 0.45, sun 2.1), GTAO ambient occlusion ("Lighting effects" setting), shared surface finish on
+  every robot/field material (`render/finish.ts`: per-finish reflection strength, clear polycarbonate drawn as glass),
+  venue with a dim seated crowd (`render/venue.ts`), menu camera swaying around each season's `showcaseView`.
+  Look-dev screenshots: `npm run build && npm run shots` (`scripts/shots.mjs`).
 - **Turrets (REBUILT):** shared `turretShooterModel` in GreyT-style proportions (compact pocketed plates, hood on the
   flywheel axis with an internal fine-pitch gear segment, recessed Limelight case); nets cut round the turret's swept
   envelope (`turretSweep`, `netTop` hole).

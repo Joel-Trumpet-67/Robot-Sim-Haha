@@ -121,7 +121,10 @@ export const reefscape2025: SeasonDefinition = {
     blue: [C.CENTER_Y + 1.9, C.CENTER_Y, C.CENTER_Y - 1.9].map((y) => ({ x: SX, y, heading: Math.PI })),
     red: [C.CENTER_Y + 1.9, C.CENTER_Y, C.CENTER_Y - 1.9].map((y) => rotPose({ x: SX, y, heading: Math.PI })),
   },
-  showcasePose: { x: 6.7, y: 1.4, heading: 0.6 },
+  // Beside the blue PROCESSOR; the camera sways on the REEF side (clear of the BARGE truss, which
+  // hangs at camera height) and looks toward the BARGE.
+  showcasePose: { x: 6.7, y: 1.4, heading: Math.PI - 0.6 },
+  showcaseView: { yaw: Math.PI, sweep: 0.5 },
   buildField: buildReefscapeField,
   poolSize: 24,
   preload: { type: 'coral', count: 1 },

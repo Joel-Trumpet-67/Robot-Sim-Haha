@@ -12,6 +12,8 @@ import { brushedTexture, grainTexture } from './textures';
  * equally and nothing reads as metal. Each finished material therefore gets the environment map itself
  * and its own strength: bare metal strongest, anodized a little less, matte parts (plastic, powder coat,
  * rubber, fabric) and sheet a faint 0.3-0.35.
+ *
+ * Clear (untinted) sheet is drawn as glass, see `clearSheet`.
  */
 
 let environment: THREE.Texture | null = null;
@@ -33,6 +35,37 @@ function reflection(mat: THREE.MeshStandardMaterial, sheet: boolean): number {
   return 0.3; // plastic, powder coat, rubber, fabric, foam
 }
 
+/** Clear sheet materials (glass model): meshes made only of these cast no shadow. */
+const clear = new WeakSet<THREE.Material>();
+
+/**
+ * Clear polycarbonate as glass. Real clear sheet passes about 90% of the light and scatters almost
+ * none, so it has no diffuse color of its own: it is seen only through its reflections (the arena
+ * lights, and a sheen at grazing angles). A light grey tint is the same glass taking more light. Drawn as light plastic at 16-24% opacity (two faces per
+ * sheet), it added about +50 grey to everything behind it: the field perimeter read as a frosted grey
+ * band and the robot-select preview washed out behind it. Here the diffuse color is black, the opacity
+ * is only the light the sheet takes from what is behind it, and the shader's reflections are added
+ * at full strength (source factor ONE) instead of being scaled down by that opacity. The extruded
+ * sheet already has a front and a back face (the two reflecting surfaces), so no clearcoat.
+ */
+function clearSheet(mat: THREE.MeshStandardMaterial, absorb: number) {
+  clear.add(mat);
+  mat.color.setRGB(0.004, 0.005, 0.006);
+  mat.opacity = absorb;
+  mat.roughness = Math.min(mat.roughness, 0.06);
+  mat.blending = THREE.CustomBlending;
+  mat.blendEquation = THREE.AddEquation;
+  mat.blendSrc = THREE.OneFactor;
+  mat.blendDst = THREE.OneMinusSrcAlphaFactor;
+  mat.depthWrite = false;
+  if (mat instanceof THREE.MeshPhysicalMaterial) {
+    mat.ior = 1.585;
+    mat.specularIntensity = 1;
+    mat.clearcoat = 0;
+  }
+  mat.needsUpdate = true;
+}
+
 function finishMaterial(mat: THREE.Material) {
   if (done.has(mat)) return;
   done.add(mat);
@@ -48,15 +81,22 @@ function finishMaterial(mat: THREE.Material) {
 
   // See-through sheet (polycarbonate, smoked panels): crisper, stronger reflections of the arena lights.
   if (see) {
-    // Real sheet is clear, not frosted: it adds almost no diffuse color of its own, only reflections.
-    // A light sheet drawn at 30-45% opacity reads as milky white plastic and whitens everything
-    // behind it (FUEL, the mechanism), so light (clear) sheet is capped near 0.2 and mid-tone smoke near
-    // 0.5; dark smoke keeps its opacity. Textured see-through parts (nets, decals) are left as drawn.
+    // Clear sheet is glass taking 10% of the light; a light grey tint ("light smoke") is glass taking
+    // its opacity, at most half; a colored mid tint is capped near 0.5 (a color needs the plain blend);
+    // dark smoke keeps its opacity. Lightness here is of the linear color (sRGB 0xb8c4cc is 0.54).
+    // Textured see-through parts (nets, decals) are left as drawn.
     const hsl = { h: 0, s: 0, l: 0 };
     mat.color.getHSL(hsl);
     if (!mat.map && !mat.alphaMap) {
-      if (hsl.l > 0.55) mat.opacity = Math.min(mat.opacity, 0.16 + 0.08 * hsl.s);
-      else if (hsl.l > 0.3) mat.opacity = Math.min(mat.opacity, 0.5);
+      if (hsl.l > 0.55) {
+        clearSheet(mat, 0.1);
+        return;
+      }
+      if (hsl.l > 0.3 && hsl.s < 0.35) {
+        clearSheet(mat, Math.min(mat.opacity, 0.5));
+        return;
+      }
+      if (hsl.l > 0.3) mat.opacity = Math.min(mat.opacity, 0.5);
     }
     mat.roughness = Math.min(mat.roughness, 0.08);
     if (mat instanceof THREE.MeshPhysicalMaterial) {
@@ -85,5 +125,7 @@ export function applyFinish(root: THREE.Object3D) {
     if (!mesh.isMesh) return;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     mats.forEach(finishMaterial);
+    // Clear sheet passes nearly all the light: no shadow (smoked sheet still casts one).
+    if (mats.every((m) => clear.has(m))) mesh.castShadow = false;
   });
 }

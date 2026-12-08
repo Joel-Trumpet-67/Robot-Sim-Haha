@@ -34,6 +34,13 @@ async function boot() {
 
   let season: SeasonDefinition = await loadSeason(SEASONS[0].id);
   let sim = new Simulation(season, season.robots[0], 'blue', 1, renderer);
+  /** Point the menu camera at the season's showcase view (field yaw -> world angle is -yaw). */
+  const showcaseView = () => {
+    rig.showcaseCenter = -season.showcaseView.yaw;
+    rig.showcaseSweep = season.showcaseView.sweep;
+    rig.showcaseBounds = { x: season.field.length / 2 - 0.4, z: season.field.width / 2 - 0.4 };
+  };
+  showcaseView();
   let state: AppState = 'menu';
   let setup: MatchSetup = { mode: 'match', alliance: 'blue', station: 1, autoId: null, camera: 'driver' };
   let stats: MatchStats = { shots: 0, scored: 0, intakes: 0, topSpeed: 0 };
@@ -73,6 +80,7 @@ async function boot() {
     season = next;
     sim = new Simulation(season, season.robots[0], setup.alliance, setup.station, renderer);
     rig.driverEye.copy(sim.driverEyeWorld);
+    showcaseView();
     sim.showcase();
     return season;
   }
@@ -314,6 +322,8 @@ async function boot() {
       return { driver: lastInput, settings: s, mode: s.driveMode, cameraYaw: rig.viewYaw };
     });
     sim.syncVisuals(alpha, dt);
+    // The title's text covers the left of the screen; the robot-select preview is the middle gap.
+    rig.showcaseFrame = menus.screen === 'title' ? 0.45 : 0;
     rig.update(cameraTarget(), dt);
     handleSimEvents();
 

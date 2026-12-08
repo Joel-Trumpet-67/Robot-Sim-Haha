@@ -23,6 +23,19 @@ height (all hood angles) and `netTop(..., hole)` cuts the net round it (1323, 20
 shoot counts toward the robot's height through `hoodTop` (`turretHoodTop`, same geometry as the model), so it can't
 shoot its way under the TRENCH. The model's resting pose is the stowed hood.
 
+**Look pass, Dec 2026 (owner: "tbh it looks horrible" ... "with this knowledge it better be better" than FRSim):**
+FRSim's shipped bundle was read for its approach and values only (no code or assets): Three.js + Rapier like ours,
+robots built from parts traced off team CAD, PBR finish table, RoomEnvironment reflections. Done here:
+lights in FRSim's proportions (hemisphere 0.75, ambient 0.45, sun 2.1); per-finish reflection strength (the finish pass
+sets each material's own environment map, since three.js otherwise forces one strength on all); clear polycarbonate
+drawn as glass (no diffuse colour, reflections added at full strength, no shadow), which removed the frosted grey band
+along the field perimeter; lumpy foam FUEL; darker crowd with human proportions; menu camera sways around a chosen open
+view per season (`showcaseView`) instead of circling through the perimeter, and frames the robot right of the title;
+4414 turret support plate + smoked walls + silver SRPP from the team's CAD renders; 254 blue side truss rails from the
+team photo. Look-dev screenshots: `npm run build && npm run shots` (`scripts/shots.mjs`: VIEWS, MENUS, SWAY, SEASON).
+Next for the look (biggest gap to FRSim now): trace more visible plates from each team's CAD renders, robot by robot
+(2910, 1678, 6329, 1690, 7769, 5000 and 2056 published CAD or binder renders; see the manifest).
+
 **Look (owner: "make it look like frsim"):** clean, bright, saturated style: Neutral tone mapping, low reflection-map
 intensity, strong even hemisphere fill, no bloom, softer AO; charcoal speckled carpet; glossier saturated FUEL. 1323:
 near-black smoked hopper walls and a triangulated blue lattice deck round the turret ring. Style only (no frsim assets).

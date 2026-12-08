@@ -104,35 +104,57 @@ export function buildVenue(scene: THREE.Scene) {
     scene.add(posts);
   }
 
-  // Crowd: seated people (torso + head). The stands sit in the dark outside the field lights, so the
-  // crowd is kept dim: it should read as a textured audience, not as bright figures next to the robots.
+  // Crowd: seated people. The stands sit in the dark outside the field lights, so the crowd is kept
+  // dim: it should read as a textured audience, not as bright figures next to the robots. Each figure
+  // has human proportions (a lathed upper body with shoulders wider than the head, a neck, an oval head
+  // and a hair cap) so they do not read as peg dolls: shoulders about 0.46 m across and 0.26 m deep,
+  // head 0.16 m wide and 0.22 m tall.
   const people = 1400;
-  const torsoGeo = new THREE.CapsuleGeometry(0.16, 0.3, 3, 8);
+  const body: [number, number][] = [
+    [0, 0], [0.17, 0], [0.175, 0.08], [0.155, 0.22], [0.17, 0.34], [0.19, 0.43], [0.175, 0.49],
+    [0.11, 0.535], [0.055, 0.555], [0.048, 0.62], [0, 0.62],
+  ];
+  const torsoGeo = new THREE.LatheGeometry(body.map(([r, y]) => new THREE.Vector2(r, y)), 12);
   const headGeo = new THREE.SphereGeometry(0.1, 10, 8);
+  const hairGeo = new THREE.SphereGeometry(0.106, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.56);
   const clothMat = new THREE.MeshStandardMaterial({ roughness: 0.92 });
   const skinMat = new THREE.MeshStandardMaterial({ roughness: 0.7 });
+  const hairMat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
   const torsos = new THREE.InstancedMesh(torsoGeo, clothMat, people);
   const heads = new THREE.InstancedMesh(headGeo, skinMat, people);
+  const hair = new THREE.InstancedMesh(hairGeo, hairMat, people);
   const shirts = [0x2f74ff, 0xd8262f, 0xf2b134, 0xe8e8e8, 0x17b3a3, 0x6a3fb5, 0x2b2b2b, 0xff7a1a, 0x3a4a5a, 0x1f8a3a, 0x8a1f2a, 0x555555];
   const skins = [0xf1c8a8, 0xd9a582, 0xb07a55, 0x8a5a3c, 0x5e3b26, 0xe8b996];
+  const hairs = [0x16110d, 0x241a12, 0x3a2617, 0x5a3c22, 0x8c7350, 0x6e6e6e];
   const c = new THREE.Color();
+  const e = new THREE.Euler();
   for (let i = 0; i < people; i++) {
     const side = i % 2 ? 1 : -1;
     const t = Math.floor(rand() * tiers);
     const x = (rand() - 0.5) * (standLen - 2);
     const top = y0 + t * tierRise + (0.5 + t * 0.9) / 2;
     const z = side * (8.5 + t * tierRun + 0.12);
-    const h = 0.9 + rand() * 0.2;
+    const k = 0.92 + rand() * 0.14; // build
+    const h = k * (0.95 + rand() * 0.1); // sitting height
     const lean = (rand() - 0.5) * 0.15;
-    q.setFromEuler(new THREE.Euler(side * 0.08, 0, lean));
-    m.compose(v.set(x, top + 0.31 * h, z), q, s.set(1, h, 0.85));
+    q.setFromEuler(e.set(side * 0.08, 0, lean));
+    m.compose(v.set(x, top, z), q, s.set(1.2 * k, h, 0.7 * k));
     torsos.setMatrixAt(i, m);
     torsos.setColorAt(i, c.setHex(shirts[(rand() * shirts.length) | 0]).multiplyScalar(0.05 + rand() * 0.06));
-    m.compose(v.set(x + lean * -0.4, top + 0.66 * h, z - side * 0.03), q.identity(), s.set(1, 1.1, 1));
+    // Head on the neck, following the lean; turned a little toward the action.
+    const hx = x - Math.sin(lean) * 0.62 * h;
+    const hy = top + 0.725 * h;
+    const hz = z - side * 0.04;
+    q.setFromEuler(e.set(side * 0.05, (rand() - 0.5) * 0.6, lean * 0.5));
+    m.compose(v.set(hx, hy, hz), q, s.set(0.82 * k, 1.12 * k, 0.92 * k));
     heads.setMatrixAt(i, m);
     heads.setColorAt(i, c.setHex(skins[(rand() * skins.length) | 0]).multiplyScalar(0.14));
+    // Hair cap over the crown and the back of the head (away from the field).
+    m.compose(v.set(hx, hy + 0.004, hz + side * 0.012), q, s.set(0.84 * k, 1.12 * k, 0.96 * k));
+    hair.setMatrixAt(i, m);
+    hair.setColorAt(i, c.setHex(hairs[(rand() * hairs.length) | 0]).multiplyScalar(0.35));
   }
-  scene.add(torsos, heads);
+  scene.add(torsos, heads, hair);
 
   // Hall walls behind the stands and at the ends, fading into the dark.
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.9 });

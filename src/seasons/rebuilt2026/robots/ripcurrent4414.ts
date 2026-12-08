@@ -1018,7 +1018,7 @@ export const ripcurrent4414 = def2026({
   location: 'Ventura, CA',
   archetype: 'Turret shooter with dye rotor and extending hopper',
   summary:
-    'Being rebuilt from the team CAD one subsystem at a time: so far the swerve drivetrain and the rack-and-pinion scoop intake. Doubled polycarbonate racks slide the intake out 306 mm along a 5° path; the L-shaped scoop rides over the bumper, then drops down against it so its bars push FUEL up into the roller. The structural bumper rises into the hopper walls (teal truss skin, polycarbonate panels, SRPP corners, stadium funnels toward the dye rotor). A slowly spinning dye rotor feeds FUEL up a kicker tube into a turret with a 3\" copper flywheel. Holds about 100 FUEL under a net over the whole robot (open around the turret). The intake stays out until the driver brings the slides in.',
+    'Rebuilt from the team CAD and binder renders. Doubled polycarbonate racks slide the intake out 306 mm along a 5° path; the L-shaped scoop rides over the bumper, then drops down against it so its bars push FUEL up into the roller. The structural bumper rises into the hopper walls (teal truss skin, polycarbonate panels, SRPP corners, stadium funnels toward the dye rotor). A slowly spinning dye rotor feeds FUEL up a kicker tube into a turret with a 3\" copper flywheel, carried on a slotted support plate across the back. Holds about 100 FUEL under a net over the whole robot (open around the turret). The intake stays out until the driver brings the slides in.',
   inspiredBy: modeledOn('4414', 'RIPCURRENT'),
   mechanisms: [
     { name: 'Swerve (WCP X2-based)', description: '25" x 32", chamfered rear corners, structural bumpers' },
