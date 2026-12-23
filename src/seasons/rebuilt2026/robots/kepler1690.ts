@@ -1,30 +1,36 @@
 import * as THREE from 'three';
 import { LB } from '../../../util/units';
 import { RobotModel } from '../../../robot/RobotModel';
-import { M } from '../../../robot/parts';
+import { M, plate } from '../../../robot/parts';
+import type { PileSpec } from '../../../robot/mech/pile';
 import { bumpers, electronics, frame, swerveConfig, swerveModules } from '../../../robot/kit';
 import { ledBar } from '../../../robot/graphics';
 import type { Alliance } from '../../types';
 import type { RebuiltMech, ShooterBase, TurretShooter } from '../mechanisms';
 import {
+  arcBand,
   BUMPER_BOTTOM,
   BUMPER_T,
   BUMPER_TOP,
   boxEdges,
   def2026,
   IN,
-  intakeModel,
-  linear,
   modeledOn,
   netTop,
+  rail,
+  rideWall,
   roller,
   rollerFloor,
   textOn,
   tint,
+  turretHoodStow,
+  turretHoodTop,
   turretShooterModel,
+  turretSweep,
   wallXY,
   wallZY,
 } from './common';
+import { FRONT_X, hightideBlocks, hightideIntake, MM, ROLLER, ROLLER_R, ROLLER_TOP, standardFit } from './hightideIntake';
 
 /*
  * Team 1690 Orbit, 2026 "KEPLER" (Einstein, Galileo champion). Sources: reveal thread (CD #515277),
@@ -36,6 +42,9 @@ import {
  *   vertical belts + kicker roller → active "C" ramp into a compact TURRET tucked into the back
  *   corner: 640° of travel with a printed energy chain, custom shooter wheel and hood, LED ring.
  *   Climbing was not a focus: no climber modeled.
+ * CAD-release thread (team replies): the turret is a two-plate sandwich on an 8" bearing and FUEL rises
+ * through it; a single channel at the end of the roller floor, with a powered vertical roller, bottom and
+ * top kickers into the shooter's S-curve; no added flywheel mass; hood on an X44 (1:4 + 1:19.3).
  */
 const L = IN(24.5);
 const W = IN(29.5);
@@ -46,51 +55,85 @@ const COLORS = { primary: BLUE, accent: 0xc9ced4, frame: 0xc9ced4 };
 const drivetrain = swerveConfig(L, W, { driveRatio: 6.75 });
 const TURRET = { x: -HL + IN(6.2), z: HW - IN(6.8) };
 const H = IN(20.5);
+const RING_R = IN(5.6);
+/** Roller-floor tops (the hopper deck) and the ball center on the floor. Assumed height. */
+const DECK = IN(4.3);
+const BALL_Y = DECK + IN(2.95);
+/**
+ * The single channel's mouth (team: one channel at the end of the roller floor, a powered vertical roller):
+ * at the back wall just inside the turret base, where the floor and the back sweep bring FUEL together.
+ */
+const INLET = { x: -HL + IN(3.6), z: TURRET.z - RING_R - IN(3.4) };
 
+// Flywheel axis (x, height); the stowed hood lies level with the net on top (H).
+const WHEEL: [number, number] = [IN(2.4), IN(17.4)];
 const SHOOTER: TurretShooter & ShooterBase = {
   kind: 'turret',
   // 640° total: 320° either side of home.
   turret: { x: TURRET.x, z: TURRET.z, home: Math.PI, min: -(320 * Math.PI) / 180, max: (320 * Math.PI) / 180, rate: 8 },
-  wheel: [IN(2.4), IN(17.4)],
+  wheel: WHEEL,
   wheelR: IN(2.25),
+  // The C ramp: from the channel mouth back and up into the turret base, then up through the bearing
+  // (bottom kicker, then the top kicker into the shooter's S-curve).
   feedIn: [
-    [-HL + IN(3.2), IN(6), TURRET.z],
-    [TURRET.x - IN(1.5), IN(10), TURRET.z],
+    [-HL + IN(2.6), BALL_Y + IN(3.5), TURRET.z - IN(2)],
+    [TURRET.x - IN(1.6), BALL_Y + IN(5.5), TURRET.z - IN(0.6)],
+    [TURRET.x, IN(12.2), TURRET.z],
   ],
   columnTop: IN(14.2),
-  hood: { min: 0.8, max: 1.32, rate: 4, stow: 1.32 },
+  hood: { min: 0.8, max: 1.32, rate: 4, stow: turretHoodStow(WHEEL, IN(2.25), 0.8, 1.32, H) },
+  // Hood top (shared with the model): a hood raised to shoot makes the robot taller than the TRENCH allows.
+  hoodTop: (a) => turretHoodTop(WHEEL, IN(2.25), a),
   maxSpeed: 12,
   spinUp: 0.4,
   range: 7,
 };
 
-const mech: RebuiltMech = {
-  intakes: [
+// HighTide (4414) intake, fitted to this robot (owner's choice of intake for the roster; see
+// hightideIntake.ts and docs/ROBOT_REFERENCES.md). Gearbox plates in Orbit blue.
+const INTAKE = hightideIntake(standardFit(HL, HW, BUMPER_T, BUMPER_TOP, { look: { gearbox: BLUE } }));
+
+// Hopper (owner: physical FUEL, no set number): loose FUEL on the roller floor between the clear walls, under
+// the net. The floor drives it back; along the back wall it is drawn to the channel mouth beside the turret
+// base (assumed: the vertical roller and the last floor rollers do this; the CAD was not readable). The
+// turret base (lift column under the bearing) is solid, and so is the C ramp's guard behind the mouth.
+const PILE: PileSpec = {
+  back: -HL + IN(0.6),
+  front: MM(FRONT_X - 3 + INTAKE.dx + INTAKE.shift[0]),
+  frontRide: { key: 'intake0', dx: -MM(INTAKE.shift[0]) },
+  halfW: INTAKE.rackInner - 0.002,
+  deck: DECK,
+  top: H - IN(0.3),
+  conveyor: [
+    { x0: -HL, x1: MM(FRONT_X + INTAKE.dx), speed: -0.9 },
+    // Back sweep toward the mouth from the left, and FUEL in front of the turret base steered right-to-left
+    // around it (assumed).
+    { x0: -HL, x1: -HL + IN(7), z1: INLET.z, speed: 0.6, alongZ: true },
+    { x0: TURRET.x - RING_R, x1: TURRET.x + RING_R + IN(5), z0: INLET.z, speed: -0.6, alongZ: true },
+  ],
+  blocks: [
+    ...hightideBlocks(INTAKE),
+    // C-ramp guard behind the mouth, up to the net (assumed clear polycarbonate).
+    { x0: -HL, x1: -HL + IN(5.5), y0: DECK - 0.01, y1: H + 0.1, z0: INLET.z + IN(3.1), z1: TURRET.z - IN(4.2) },
+  ],
+  ledges: [
     {
-      side: 1,
-      motion: linear([HL - IN(5), IN(6.5)], [HL + BUMPER_T + IN(2.2), IN(3.1)]),
-      width: W - IN(1.5),
-      rollerR: IN(1),
-      deployTime: 0.3,
-      speed: 4.2,
-      entry: [
-        [-IN(2.2), IN(6.5)],
-        [-IN(8), IN(7.2)],
-      ],
-      holdTime: 0.5,
+      x0: MM(ROLLER[0] - ROLLER_R - 20 + INTAKE.dx + INTAKE.shift[0]),
+      y: MM(ROLLER_TOP + INTAKE.shift[1]),
+      run: 0.04,
+      ride: { key: 'intake0', dx: -MM(INTAKE.shift[0]), dy: -MM(INTAKE.shift[1]) },
     },
   ],
-  hopper: {
-    bins: [
-      { kind: 'box', x0: -HL + IN(0.6), x1: HL - IN(0.6), z0: -HW + IN(0.6), z1: HW - IN(12.6), floor0: IN(4.3), floor1: IN(4.3), top: IN(24.5) },
-      { kind: 'box', x0: -HL + IN(12.3), x1: HL - IN(0.6), z0: HW - IN(12.6), z1: HW - IN(0.6), floor0: IN(4.3), floor1: IN(4.3), top: IN(24.5) },
-    ],
-    feed: [-HL + IN(3.2), IN(4.3), TURRET.z],
-    // Team: ~60 with the net; the modeled low hopper + net heap holds 48.
-    capacity: 48,
-    flow: 2.0,
-    pack: 0.9,
-  },
+  ramps: [],
+  columns: [{ x: TURRET.x, z: TURRET.z, r: RING_R + IN(0.4), y0: DECK - 0.01, y1: H + 0.1 }],
+  inlet: { x: INLET.x, z: INLET.z, r: 0.03 },
+  spawn: [IN(3), DECK + IN(4), -IN(3)],
+  pack: 0.93,
+};
+
+const mech: RebuiltMech = {
+  intakes: [INTAKE.spec],
+  hopper: { bins: [], feed: [INLET.x, DECK, INLET.z], capacity: Infinity, flow: 2.0, pack: 0.93, pile: PILE },
   feeder: { lanes: 1, laneSpacing: 0, bps: 13 },
   shooter: SHOOTER,
   climb: 0,
@@ -103,7 +146,7 @@ function buildModel(alliance: Alliance): RobotModel {
   const deck = frame(m, { length: L, width: W, color: 0xc9ced4, cross: [-IN(2)], pan: 0x1c1f24 });
   bumpers(m, { length: L, width: W, thickness: BUMPER_T, bottom: BUMPER_BOTTOM, top: BUMPER_TOP, number: '1690', numbers: ['left', 'right', 'back'] });
   swerveModules(m, drivetrain.modules, { style: 'mk5n', wheelR: drivetrain.wheelRadius, hub: 0x2a2d31, housing: 0x202327 });
-  electronics(m, { deck, battery: [IN(3), -IN(9), 0], pdh: [-IN(5), -IN(3)], rio: [IN(5), IN(2)], radio: [-IN(2), IN(5)], wire: BLUE });
+  electronics(m, { deck, battery: [TURRET.x, TURRET.z, Math.PI / 2], batteryFlat: true, pdh: [-IN(5), -IN(3)], rio: [IN(5), IN(2)], radio: [-IN(2), IN(5)], wire: BLUE });
 
   // Clear hopper walls on aluminum profiles, net on top, blue LEDs on the edges.
   const clear = tint(0xdfe9f2, 0.2);
@@ -112,25 +155,8 @@ function buildModel(alliance: Alliance): RobotModel {
   const hz = HW - IN(0.3);
   for (const z of [hz, -hz]) wallXY(R, x0, x1, BUMPER_TOP, H - IN(2), z, clear);
   wallZY(R, -hz, hz, BUMPER_TOP, H - IN(2), x0, clear);
-  wallZY(R, -hz, hz, IN(9.5), H - IN(2), x1, clear);
   boxEdges(R, x0, x1, BUMPER_TOP, H - IN(2), -hz, hz, 0xc9ced4, IN(0.8), true);
-  netTop(R, x0, x1, -hz, hz, H, IN(0.4), 0.05, m);
-  for (const z of [hz + IN(0.45), -hz - IN(0.45)]) ledBar(R, new THREE.Vector3(x0 + IN(1), H - IN(2.6), z), new THREE.Vector3(x1 - IN(1), H - IN(2.6), z), BLUE, IN(0.3));
-  textOn(R, 'KEPLER', IN(9), IN(2.2), -IN(1), IN(10.5), -hz - IN(0.05), Math.PI, '#ffffff');
-
-  // Roller floor of 11 carbon/silicone rollers sloping to the back corner, belts up to the turret.
-  rollerFloor(m, R, [HL - IN(1.5), IN(4.3)], [-HL + IN(2.5), IN(4.3)], W - IN(2.5), 11, 0x2a2c30, IN(0.65));
-  for (const dz of [-IN(1.8), IN(1.8)]) {
-    const belt = new THREE.Mesh(new THREE.BoxGeometry(IN(1.2), IN(8.5), IN(1.2)), M.plastic(0x1b1c1f, 0.8));
-    belt.position.set(-HL + IN(2.4), IN(9.5), TURRET.z + dz);
-    R.add(belt);
-  }
-  const kick = roller(IN(1.1), IN(5), 0x2a2c30, 3, 0x36b37e);
-  kick.position.set(-HL + IN(4.2), IN(12.4), TURRET.z);
-  R.add(kick);
-  m.addRoller('feeder', kick);
-
-  turretShooterModel(m, SHOOTER, {
+  const yawG = turretShooterModel(m, SHOOTER, {
     ringR: IN(5.6),
     ring: M.anodized(0x2a2d31),
     gear: M.plastic(0x3a3d42, 0.4),
@@ -142,20 +168,55 @@ function buildModel(alliance: Alliance): RobotModel {
     chain: true,
     led: BLUE,
     deckY: IN(14.6),
+    kicker: 0x36b37e,
   });
+  // The net is cut round everything the turret sweeps above it (any yaw, any hood angle) + 3/4".
+  netTop(R, x0, x1, -hz, hz, H, IN(0.4), 0.05, m, undefined, { x: SHOOTER.turret.x, z: SHOOTER.turret.z, r: turretSweep(m, yawG, H - IN(0.4)) + IN(0.75) });
+  for (const z of [hz + IN(0.45), -hz - IN(0.45)]) ledBar(R, new THREE.Vector3(x0 + IN(1), H - IN(2.6), z), new THREE.Vector3(x1 - IN(1), H - IN(2.6), z), BLUE, IN(0.3));
+  textOn(R, 'KEPLER', IN(9), IN(2.2), -IN(1), IN(10.5), -hz - IN(0.05), Math.PI, '#ffffff');
 
-  // Wide rack-and-pinion intake: two silicone rollers + static kicker, 25x50 front extrusion.
-  intakeModel(m, mech.intakes[0], 0, {
-    plate: M.anodized(0xc9ced4),
-    roller: 0x8d949c,
-    extra: [
-      { at: [-IN(2.3), IN(0.9)], r: IN(1), color: 0x8d949c },
-      { at: [-IN(0.8), -IN(1.5)], r: IN(0.55), color: 0x2a2c30 },
-    ],
-    bash: 0xc9ced4,
-    slide: { back: IN(11), h: IN(2.8), racks: true, rackMat: tint(0xdfe9f2, 0.55), guide: HL - IN(1.2) },
-    motorAt: [-IN(6), IN(1.4)],
-  });
+  // Roller floor of 11 carbon/silicone rollers driving FUEL back.
+  rollerFloor(m, R, [HL - IN(1.5), DECK], [-HL + IN(1.5), DECK], W - IN(2.5), 11, 0x2a2c30, IN(0.65));
+  // Channel mouth: the powered vertical roller beside the turret base.
+  const vr = roller(IN(0.9), IN(8), 0x1b1c1f);
+  vr.rotation.x = Math.PI / 2;
+  vr.position.set(-HL + IN(2.2), DECK + IN(4.2), INLET.z + IN(3.6));
+  R.add(vr);
+  m.addRoller('feeder', vr);
+  // C ramp (clear) from the mouth back and up into the turret base, two vertical belts on it, and the green
+  // bottom/top kickers under the bearing.
+  const cr = new THREE.Mesh(new THREE.CylinderGeometry(IN(4), IN(4), IN(6.2), 20, 1, true, Math.PI / 2, Math.PI), tint(0xdfe9f2, 0.3));
+  cr.material.side = THREE.DoubleSide;
+  cr.rotation.x = Math.PI / 2;
+  cr.position.set(-HL + IN(4.2), BALL_Y + IN(3), INLET.z + IN(4.4));
+  R.add(cr);
+  wallXY(R, -HL + IN(0.6), -HL + IN(5.5), DECK, H - IN(2.2), INLET.z + IN(3.1), clear);
+  for (const dz of [IN(1.9), IN(6.9)]) {
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(IN(1.1), IN(7.5), IN(1.1)), M.plastic(0x1b1c1f, 0.8));
+    belt.position.set(-HL + IN(1.4), BALL_Y + IN(3.2), INLET.z + dz);
+    R.add(belt);
+  }
+  for (const [x, y] of [[-HL + IN(3.2), BALL_Y + IN(1)], [TURRET.x - IN(1.2), IN(12.6)]] as [number, number][]) {
+    const k = roller(IN(1.1), IN(4.4), 0x2a2c30, 3, 0x36b37e);
+    k.position.set(x, y, TURRET.z - IN(2.4));
+    R.add(k);
+    m.addRoller('feeder', k);
+  }
+  // Gray structural arc plate across the top in front of the turret (CAD render), tied to the side walls.
+  const gray = M.anodized(0x6b7078);
+  const span = Math.asin(IN(6.4) / (RING_R + IN(2.6)));
+  const arc = plate(arcBand(RING_R + IN(0.8), RING_R + IN(2.6), -span, span, 16), [], IN(0.26), gray, 0);
+  arc.rotation.x = -Math.PI / 2;
+  arc.position.set(TURRET.x, H - IN(2.2), TURRET.z);
+  R.add(arc);
+  rail(R, new THREE.Vector3(TURRET.x + Math.cos(span) * (RING_R + IN(1.7)), H - IN(2), TURRET.z - Math.sin(span) * (RING_R + IN(1.7))), new THREE.Vector3(TURRET.x + Math.cos(span) * (RING_R + IN(1.7)), H - IN(2), -hz), 0x6b7078, IN(1), IN(0.5));
+
+
+  // HighTide intake on the wide side (owner).
+  const { slide } = INTAKE.build(m, 0);
+  // The hopper's clear front wall rides on the slide in front of the head (from the top of the roller up), so
+  // the FUEL in the extended hopper section stays behind it (as 2056's front wall).
+  rideWall(slide, 2 * (hz - IN(0.35)), MM(FRONT_X), MM(ROLLER_TOP), IN(17.6), { h: 0, mat: clear, sides: IN(8), edge: 0xc9ced4 });
   m.setAlliance(alliance);
   m.finalize();
   return m;
@@ -169,13 +230,13 @@ export const kepler1690 = def2026({
   location: 'Binyamina, Israel',
   archetype: '640° turret trench-runner',
   summary:
-    'A low trench-runner: a wide rack-and-pinion intake feeds a clear netted hopper; a roller floor and vertical belts lift FUEL into a corner turret that turns 640° and shoots on the move. Galileo champion.',
+    'A low trench-runner: HighTide’s rack-and-pinion compression intake feeds a clear netted hopper; a roller floor drives loose FUEL to a single channel whose C ramp and kickers lift it through the bearing of a corner turret that turns 640° and shoots on the move. Galileo champion.',
   inspiredBy: modeledOn('1690', 'Kepler'),
   mechanisms: [
     { name: 'MK5 swerve', description: '29.5" x 24.5", wide side intakes' },
-    { name: 'Rack-and-pinion intake', description: 'Two silicone rollers + static kicker' },
-    { name: 'Roller-floor hopper', description: 'Clear walls, net · ~60 FUEL' },
-    { name: 'Belt indexer', description: 'Vertical belts + kicker roller' },
+    { name: 'HighTide intake', description: '4414’s rack-and-pinion compression intake · scoop on the bumper' },
+    { name: 'Roller-floor hopper', description: 'Clear walls, net · loose FUEL, holds what fits' },
+    { name: 'Single-channel feed', description: 'Vertical roller → C ramp belts → kickers up through the turret' },
     { name: '640° turret', description: 'Corner-mounted, energy chain, LED ring' },
   ],
   ratings: { speed: 9, scoring: 10, auto: 10, endgame: 1, defense: 7 },

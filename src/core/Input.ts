@@ -29,6 +29,7 @@ export type InputAction =
   | 'toggleHelp'
   | 'confirm'
   | 'climb'
+  | 'stowIntake'
   | 'cycleMode'
   | 'level1'
   | 'level2'
@@ -46,6 +47,7 @@ const KEY_ACTIONS: Record<string, InputAction> = {
   KeyH: 'toggleHelp',
   Enter: 'confirm',
   KeyL: 'climb',
+  KeyV: 'stowIntake',
   KeyT: 'cycleMode',
   Digit1: 'level1',
   Digit2: 'level2',
@@ -60,6 +62,7 @@ const PAD_ACTIONS: Record<number, InputAction> = {
   3: 'climb', // Y
   8: 'zeroGyro', // Back / View
   9: 'pause', // Start / Menu
+  10: 'stowIntake', // Left stick press
   12: 'levelUp', // D-pad up
   13: 'levelDown', // D-pad down
   14: 'cycleDriveMode', // D-pad left

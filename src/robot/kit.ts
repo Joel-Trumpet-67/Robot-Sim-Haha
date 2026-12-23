@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { inches } from '../util/units';
 import { M, bumperRing, chamferRect, circle, motor, plate, roundedRect, spinner, tube, tubeBetween, wheel, zCylinder, type P2 } from './parts';
-import { RobotModel, numberTexture } from './RobotModel';
+import { BUMPER_BLUE, RobotModel, numberTexture } from './RobotModel';
 import { MOTORS } from './drivetrain/MotorModel';
 import type { SwerveConfig } from './drivetrain/SwerveDrivetrain';
 
@@ -114,7 +114,7 @@ export function bumpers(m: RobotModel, s: BumperSpec) {
   const h = s.top - s.bottom;
   // Outer chamfer leg: the inner one grown by the thickness (45° chamfer).
   const ch = s.chamferRear ? s.chamferRear + s.thickness * (2 - Math.SQRT2) : 0;
-  const ring = bumperRing(outerL, outerW, s.thickness, h, s.bottom, 0x1d4fbf, ch);
+  const ring = bumperRing(outerL, outerW, s.thickness, h, s.bottom, BUMPER_BLUE, ch);
   m.registerBumperMaterial(ring.material as THREE.MeshStandardMaterial);
   R.add(ring);
   // Stitch line: a thin dark band around the middle of the fabric.
@@ -300,6 +300,8 @@ export interface ElectronicsSpec {
   radio: [number, number];
   /** Extra motor controllers/CAN wiring hint color. */
   wire?: number;
+  /** Battery laid on its side (3" tall) instead of standing (6.6"), e.g. under a hopper floor. */
+  batteryFlat?: boolean;
 }
 
 export function electronics(m: RobotModel, s: ElectronicsSpec) {
@@ -314,7 +316,8 @@ export function electronics(m: RobotModel, s: ElectronicsSpec) {
   const strap = new THREE.Mesh(new THREE.BoxGeometry(inches(3.3), inches(0.4), inches(7.3)), M.plastic(0x222222, 0.9));
   strap.position.y = inches(1.5);
   bat.add(strap);
-  bat.position.set(s.battery[0], d + inches(3.3), s.battery[1]);
+  bat.position.set(s.battery[0], d + (s.batteryFlat ? inches(1.5) : inches(3.3)), s.battery[1]);
+  if (s.batteryFlat) bat.rotation.z = Math.PI / 2;
   bat.rotation.y = s.battery[2] ?? 0;
   R.add(bat);
   const pdh = new THREE.Mesh(new THREE.BoxGeometry(inches(6.5), inches(1.5), inches(4.7)), M.plastic(0x202326));

@@ -52,7 +52,7 @@
   1678 Limestone, 2910 Re•Blitz, 6329 Roman II, 5000 Icarus 2.0. Turrets: 4414, 1323, 2056, 1690, 5000.
   Dumpers/drums (no turret): 254, 7769, 1678, 2910, 6329. Climbers: 1678 (L1), 7769.
 - **4414 is built on the owner's .glb model** with its real mechanisms (extending hopper intake,
-  drop-down roller, dye rotor, turret). Playable, but not tested or tuned yet.
+  drop-down roller, dye rotor, turret). The slides stay out until V / L3 brings them in; it holds 85.
 - Autos (20 s): Preload, Depot Run, Neutral Raid (over the BUMP), Preload + TOWER L1 (all need a
   shooter; the TOWER auto also needs a climber).
-- Verified by `scripts/checks/rebuilt-roster.js` (all pass, except the new 4414: not run yet).
+- Verified by `scripts/checks/rebuilt-roster.js` (184/184 on the last run, before 4414 switched to the owner's model).

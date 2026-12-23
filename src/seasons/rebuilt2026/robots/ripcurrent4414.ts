@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { DEG, LB } from '../../../util/units';
 import { clamp } from '../../../util/math';
 import { GlbModel } from '../../../robot/glb';
@@ -26,7 +27,7 @@ import glbUrl from './ripcurrent4414.glb?url';
  * Every number below is read off the model's own nodes and triangles, in meters, robot frame
  * (x forward, y up, z right).
  */
-const MODEL = new GlbModel(glbUrl);
+export const RIPCURRENT_MODEL = new GlbModel(glbUrl);
 
 /** Travel of the hopper front with the intake on it, and the main roller on it (stowed). */
 const SLIDE: P2 = [0.30092, -0.05724];
@@ -47,17 +48,14 @@ const DROP: DropRoller = {
   clear: 0.65,
 };
 
-/** A ball on the carpet meets the deployed main roller above its own equator, at this x. */
-const DEPLOYED: P2 = [ROLLER[0] + SLIDE[0], ROLLER[1] + SLIDE[1]];
-const CONTACT_X = DEPLOYED[0] + Math.sqrt((ROLLER_R + FUEL_R) ** 2 - (DEPLOYED[1] - FUEL_R) ** 2);
-
 const intake: IntakeSpec = {
   side: 1,
   motion: { kind: 'slide', roller: ROLLER, dir: Math.atan2(SLIDE[1], SLIDE[0]), travel: Math.hypot(...SLIDE) },
   width: 2 * ROLLER_HALF,
   rollerR: ROLLER_R,
   deployTime: 0.28,
-  holdTime: 0.8,
+  // Held where the slides stop until the driver brings them in with V / L3 (owner).
+  stayOut: true,
   speed: 4.2,
   // Under the main roller, up between it and the bottom roller, over the bumper into the bowl.
   entry: [],
@@ -74,10 +72,7 @@ const intake: IntakeSpec = {
   // The stowed roller would block the front of the bowl, so with FUEL aboard the front stays partly
   // out, and further out as the hopper fills.
   rest: (stored) => (stored ? clamp((stored - 40) / 40, 0.35, 1) : 0),
-  bars: [
-    { at: [DROP.pivot[0] + DROP.roller[0], DROP.pivot[1] + DROP.roller[1]], r: DROP.rollerR, half: DROP.width / 2, drop: true },
-    { at: [CONTACT_X - FUEL_R - 0.019, FUEL_R], r: 0.019, half: ROLLER_HALF },
-  ],
+  bars: () => [{ at: [DROP.pivot[0] + DROP.roller[0], DROP.pivot[1] + DROP.roller[1]], r: DROP.rollerR, half: DROP.width / 2, drop: true }],
 };
 
 /** Inside faces of the hopper: rear panel, side panels, 45° rear corners. */
@@ -90,7 +85,7 @@ let surfaces: ReturnType<BowlHopperSpec['surfaces']> | null = null;
 /** Where FUEL rests in the hopper, measured on the model itself (with the bottom roller down). */
 function hopperSurfaces() {
   if (surfaces) return surfaces;
-  const g = MODEL.instance();
+  const g = RIPCURRENT_MODEL.instance();
   g.node('swing_arm').rotation.z = 0;
   const inside = (x: number, z: number) => x > -REAR + 0.01 && Math.abs(z) < SIDE - 0.01 && (Math.abs(z) - x) * Math.SQRT1_2 < CORNER - 0.01;
   const shared = { root: g.root, x: [-0.36, 0.64] as [number, number], z: [-0.45, 0.45] as [number, number], inside, r: FUEL_R };
@@ -124,6 +119,32 @@ const hopper: BowlHopperSpec = {
   capacity: 85,
   pack: 0.95,
 };
+
+/** Hood travel (launch angle); at the steepest it lies level with the robot's top. */
+const HOOD = { min: 40 * DEG, max: 90 * DEG };
+let hoodTops: number[] | null = null;
+/** Highest point of the model's hood at a launch angle: raised for a flatter shot, the robot is taller. */
+function hoodTop(angle: number) {
+  if (!hoodTops) {
+    const g = RIPCURRENT_MODEL.instance();
+    const hood = g.node('hood');
+    const at = new THREE.Vector3();
+    hoodTops = [];
+    for (let k = 0; k <= 10; k++) {
+      hood.rotation.z = -(1 - k / 10) * (HOOD.max - HOOD.min);
+      g.root.updateMatrixWorld(true);
+      let top = 0;
+      hood.traverse((o) => {
+        const pos = (o as THREE.Mesh).geometry?.getAttribute('position');
+        for (let i = 0; i < (pos?.count ?? 0); i++) top = Math.max(top, at.fromBufferAttribute(pos!, i).applyMatrix4(o.matrixWorld).y);
+      });
+      hoodTops.push(top);
+    }
+  }
+  const f = clamp((angle - HOOD.min) / (HOOD.max - HOOD.min), 0, 1) * 10;
+  const k = Math.min(9, Math.floor(f));
+  return hoodTops[k] + (hoodTops[k + 1] - hoodTops[k]) * (f - k);
+}
 
 const SHOOTER: TurretShooter & ShooterBase = {
   kind: 'turret',
@@ -161,7 +182,8 @@ const SHOOTER: TurretShooter & ShooterBase = {
       [-0.0104, 0.37],
     ],
   },
-  hood: { min: 40 * DEG, max: 90 * DEG, rate: 4, stow: 90 * DEG },
+  hood: { ...HOOD, rate: 4, stow: HOOD.max },
+  hoodTop,
   maxSpeed: 12.5,
   spinUp: 0.45,
   range: 7.2,
@@ -179,7 +201,7 @@ const mech: RebuiltMech = {
 
 function buildModel(alliance: Alliance): RobotModel {
   const m = new RobotModel();
-  const g = MODEL.instance();
+  const g = RIPCURRENT_MODEL.instance();
   m.root.add(g.root);
   m.registerBumperMaterial(g.ownMaterial('bumper'));
   for (const panel of g.meshes('smoked_panel')) panel.userData.noShadow = true;
@@ -197,7 +219,7 @@ function buildModel(alliance: Alliance): RobotModel {
     rotor: (a) => (rotor.rotation.y = -a),
     turret: (a) => (turret.rotation.y = a),
     // The driver gives the fraction of the hood's range; the node is flat (0) at the steepest shot.
-    hood: (f) => (hood.rotation.z = -(1 - f) * 50 * DEG),
+    hood: (f) => (hood.rotation.z = -(1 - f) * (HOOD.max - HOOD.min)),
   };
   for (const [name, set] of Object.entries(joints)) {
     m.addDriver(name, set);
@@ -225,7 +247,7 @@ export const ripcurrent4414 = def2026({
   location: 'Ventura, CA',
   archetype: 'Single-stream turret with dye rotor',
   summary:
-    'The front of the hopper slides out with the intake to make room for 85 FUEL. In the bowl a dye rotor turns slowly backward to keep the pile loose, then forward to scoop FUEL up the middle into a turret that shoots a single fast stream on the move. Championship winner.',
+    'The front of the hopper slides out with the intake to make room for 85 FUEL, and stays out until the driver brings it in. In the bowl a dye rotor turns slowly backward to keep the pile loose, then forward to scoop FUEL up the middle into a turret that shoots a single fast stream on the move. Championship winner.',
   inspiredBy: modeledOn('4414', 'RIPCURRENT'),
   mechanisms: [
     { name: 'Swerve (WCP X2-based)', description: '25" x 32", chamfered rear corners, structural bumpers' },
@@ -253,7 +275,7 @@ export const ripcurrent4414 = def2026({
   height: HEIGHT,
   mass: 125 * LB + 15 * LB,
   colors: { primary: 0x1a9296, accent: 0x5b5f65, frame: 0x33363a },
-  preload: () => MODEL.load(),
+  preload: () => RIPCURRENT_MODEL.load(),
   buildModel,
   mech,
 });

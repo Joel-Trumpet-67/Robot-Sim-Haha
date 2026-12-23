@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyFinish } from '../render/finish';
 import { RAPIER, GROUP, groups } from '../physics/Physics';
 import { planarFromWorld, yawFromQuat, type FieldFrame } from '../util/coords';
 import type { Alliance, Pose2d } from '../seasons/types';
@@ -77,6 +78,17 @@ export class Robot {
     );
 
     this.model = def.buildModel(alliance);
+    applyFinish(this.model.root);
+    // Every opaque part casts and receives soft shadows (contact shadows inside the frame and hopper).
+    // See-through sheets only receive: a clear panel casting a solid shadow would black out the hopper.
+    this.model.root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mat = mesh.material as THREE.Material;
+      const clear = !Array.isArray(mat) && mat.transparent && (mat.opacity < 0.95 || mat.depthWrite === false);
+      mesh.castShadow = !clear;
+      mesh.receiveShadow = true;
+    });
     scene.add(this.model.root);
   }
 
@@ -138,10 +150,13 @@ export class Robot {
     list.forEach((c, i) => {
       let col = this.bars[i];
       const at = this.barLocal[i];
-      if (col && at && Math.abs(at.x - c.x) + Math.abs(at.y - c.y) + Math.abs(at.z - c.z) > 0.002) {
+      // Moved, or switched off: removed (a disabled collider can keep stale contact pairs and still push pieces).
+      if (col && at && (!c.on || Math.abs(at.x - c.x) + Math.abs(at.y - c.y) + Math.abs(at.z - c.z) > 0.002)) {
         this.world.removeCollider(col, false);
         col = undefined as unknown as RAPIER.Collider;
+        this.bars[i] = col;
       }
+      if (!col && !c.on) return;
       if (!col) {
         col = this.world.createCollider(
           RAPIER.ColliderDesc.capsule(c.halfLength, c.r)

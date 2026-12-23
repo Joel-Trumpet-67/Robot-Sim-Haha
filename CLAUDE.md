@@ -4,6 +4,7 @@ Browser-based 3D FIRST Robotics Competition simulator. TypeScript + Three.js (re
 Rapier (physics, WASM) + Vite. Single-player only (no multiplayer, by owner's decision).
 
 **Before doing anything, read `NEXT_STEPS.md`** (exact resume point), then `PROJECT_STATUS.md`.
+When rebuilding a robot from team CAD/binder pages, follow `docs/REBUILD_PLAYBOOK.md`.
 Keep `PROJECT_STATUS.md`, `NEXT_STEPS.md`, `SEASON_STATUS.md`, `TECHNICAL_DECISIONS.md` current,
 and commit after every meaningful milestone (never leave large uncommitted work).
 
@@ -43,7 +44,12 @@ and commit after every meaningful milestone (never leave large uncommitted work)
   2x1 tube, pocketed plates, rounded fabric bumpers, lathed tires, motors, rollers).
 - Exception: a robot whose model the owner supplies as a `.glb` (4414 RIPCURRENT 2026) uses that model as it is.
 - Same geometry density as the CRESCENDO roster (e.g. 254 Vortex). Do NOT simplify into primitive
-  boxes, do NOT go hyper-real/CAD-like. Incremental improvement only.
+  boxes. Incremental improvement only.
+- **The bar is FRSim** (owner, Dec 2026: "with this knowledge it better be better"). FRSim's robots look
+  real because their plates are traced from team CAD. Where a team publishes CAD renders (binder pages,
+  CAD releases), model the visible plates from them (outlines, pocket patterns, finishes), still as
+  procedural parts (no imported meshes, no copying FRSim's data). Check every look change with
+  `npm run build && npm run shots` (screenshots in `screenshots/look`) before calling it done.
 - Each robot must be a distinct engineering design (frame, drivetrain, intake, scorer,
   climber, colors, number), not the same model recolored.
 - **Real robots only** (owner's rule): every roster robot is an actual robot from that season

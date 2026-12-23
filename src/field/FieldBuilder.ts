@@ -58,12 +58,13 @@ export class FieldBuilder {
     canvas.width = Math.round((L + 2 * margin) * pxPerM);
     canvas.height = Math.round((W + 2 * margin) * pxPerM);
     const ctx = canvas.getContext('2d')!;
-    // Carpet base with subtle fiber noise so it doesn't look like flat plastic.
-    ctx.fillStyle = '#4a4f55';
+    // Charcoal carpet with fiber noise and light/dark flecks (speckled competition carpet).
+    ctx.fillStyle = '#3d4149';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
     for (let i = 0; i < img.data.length; i += 4) {
-      const n = (Math.random() - 0.5) * 14;
+      const r = Math.random();
+      const n = (Math.random() - 0.5) * 16 + (r > 0.99 ? 38 : r < 0.01 ? -22 : 0);
       img.data[i] += n;
       img.data[i + 1] += n;
       img.data[i + 2] += n;

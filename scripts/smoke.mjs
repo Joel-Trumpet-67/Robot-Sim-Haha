@@ -55,7 +55,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   // Software rendering is slow; medium shadows keep the test quick.
-  await page.addInitScript(() => localStorage.setItem('field-oriented.settings.v1', JSON.stringify({ shadows: 'medium' })));
+  await page.addInitScript(() => localStorage.setItem('field-oriented.settings.v1', JSON.stringify({ shadows: 'medium', effects: 'off' })));
   await page.goto(`http://localhost:${PORT}/`);
   await page.waitForFunction(() => window.__sim?.state === 'menu', null, { timeout: 30000 });
   await page.waitForTimeout(1500);

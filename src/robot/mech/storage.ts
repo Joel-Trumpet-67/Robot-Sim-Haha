@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import type { GamePiece } from '../../game/GamePiece';
 import { approach, Polyline } from './motion';
+import { Pile, type PileEnv, type PileSpec } from './pile';
+
+/** Pile steps (at 120 Hz) a preloaded ball settles for before the next one drops in. */
+const SETTLE_STEPS = 30;
 
 /** A game piece inside a robot, positioned in the robot frame (x forward, y up, z right). */
 export interface Carried {
@@ -8,6 +12,8 @@ export interface Carried {
   pos: THREE.Vector3;
   /** Position at the previous physics step (render interpolation). */
   prev: THREE.Vector3;
+  /** Velocity of a ball lying in a physical pile (robot frame). */
+  vel?: THREE.Vector3;
 }
 
 export function carried(piece: GamePiece, pos: THREE.Vector3): Carried {
@@ -21,15 +27,20 @@ export interface PieceStore {
   readonly full: boolean;
   /** How many pieces fit. */
   readonly capacity: number;
+  /** Physical pile, for hoppers that use one (see pile.ts). */
+  readonly pile?: Pile;
   /** Take over the mechanism positions for this step. */
   layout(values: Record<string, number>, rotorAngle?: number): void;
-  /** Place of the k-th piece when preloading. */
-  slotPos(k: number): THREE.Vector3;
-  add(c: Carried): boolean;
+  /** Where the k-th preloaded piece starts, and putting it there. */
+  spawnPoint(k: number): THREE.Vector3;
+  settle(c: Carried, values: Record<string, number>): boolean;
+  /** A piece arrives from the intake at `at`, moving at `vel`. False: no room. */
+  enter(c: Carried, at: THREE.Vector3, values: Record<string, number>, vel?: THREE.Vector3): boolean;
+  joinable(p: THREE.Vector3, values: Record<string, number>): boolean;
   /** The next piece for the feeder, if one is within its reach. */
-  take(): Carried | undefined;
-  /** `incoming`: pieces the intake is moving in. */
-  step(dt: number, incoming?: Iterable<Carried>): void;
+  take(nearZ?: number): Carried | undefined;
+  /** `outside`: carried pieces that are not in the hopper; it keeps off them. */
+  step(dt: number, env?: PileEnv, outside?: readonly THREE.Vector3[]): void;
   clear(): void;
 }
 
@@ -53,6 +64,11 @@ export interface BoxBin {
   ride?: { key: string; dx: number; dy?: number };
   /** Floor lifts with a mechanism value: extra height = lift · value · (fraction toward x0..x1). */
   lift?: { key: string; at0: number; at1: number };
+  /**
+   * Parts inside the volume at the sides (e.g. intake racks): no ball may reach past |z| = halfW
+   * while its bottom is below `below` (slots there are left out).
+   */
+  keepOut?: { halfW: number; below: number };
 }
 
 export interface RingBin {
@@ -69,6 +85,7 @@ export interface RingBin {
 export type Bin = BoxBin | RingBin;
 
 export interface HopperSpec {
+  /** Lattice volume (boxes and rings). Not used when `pile` is set. */
   bins: Bin[];
   /** Robot-frame point where balls leave for the feeder; slots near it are used first. */
   feed: [number, number, number];
@@ -77,6 +94,8 @@ export interface HopperSpec {
   flow: number;
   /** Ball spacing as a fraction of the diameter (< 1: foam FUEL squeezes together; default 0.97). */
   pack?: number;
+  /** Physical FUEL: loose balls that fall and settle on the hopper's surfaces, instead of lattice slots. */
+  pile?: PileSpec;
 }
 
 interface Slot {
@@ -89,19 +108,29 @@ interface Slot {
 }
 
 /**
- * Hopper storage. Each stored ball targets slot k (k = its order); taking the ball nearest the
- * feed shifts every other ball one slot forward, so the whole load visibly flows toward the
- * shooter the way a roller floor or dye rotor moves it.
+ * Hopper storage. Lattice mode: each stored ball targets slot k (k = its order); taking the ball
+ * nearest the feed shifts every other ball one slot forward. Pile mode: balls are physical (see
+ * pile.ts): they drop in, settle, roll to the dye rotor's inlet and are taken from there.
  */
 export class Hopper implements PieceStore {
   readonly slots: Slot[] = [];
   readonly items: Carried[] = [];
+  /** Physical pile (absent for the lattice). */
+  readonly pile?: Pile;
   readonly capacity: number;
   private readonly cur: THREE.Vector3[];
+  private readonly entry = new THREE.Vector3();
   constructor(
     readonly spec: HopperSpec,
     readonly r: number,
   ) {
+    if (spec.pile) {
+      this.pile = new Pile(spec.pile, r);
+      // A physical pile holds what fits: no set number (spec.capacity is ignored).
+      this.capacity = Infinity;
+      this.cur = [];
+      return;
+    }
     // Body-centred stacking: odd layers sit in the hollows of the layer below (offset s/2, s/2),
     // so layers are only s/√2 apart — close to how loose foam balls settle in a hopper.
     // Minimum center spacing: foam FUEL squeezes a little (pack < 1).
@@ -119,17 +148,43 @@ export class Hopper implements PieceStore {
         };
         const X = spread(b.x0, b.x1);
         const Z = spread(b.z0, b.z1);
-        const hx = X.pts.length > 1 ? X.gap / 2 : 0;
-        const hz = Z.pts.length > 1 ? Z.gap / 2 : 0;
-        const dy = Math.sqrt(Math.max(s * s * 0.25, s * s - hx * hx - hz * hz));
+        // Layers that reach down past keepOut.below are narrowed to |z| ≤ keepOut.halfW.
+        const k = b.keepOut;
+        const NZ = k ? spread(Math.max(b.z0, -k.halfW), Math.min(b.z1, k.halfW)) : Z;
+        const half = (S: { pts: number[]; gap: number }) => (S.pts.length > 1 ? S.gap / 2 : 0);
+        const hx = half(X);
         const odd = (pts: number[], h: number) => (h > 0 ? pts.slice(0, -1).map((v) => v + h) : pts);
+        const fMin = Math.min(b.floor0, b.floor1);
+        let lift = 0;
+        let prev: { xs: number[]; zs: number[] } | null = null;
         for (let layer = 0; layer < 18; layer++) {
           const xs = layer % 2 ? odd(X.pts, hx) : X.pts;
-          const zs = layer % 2 ? odd(Z.pts, hz) : Z.pts;
+          const narrowAt = (h: number) => !!k && fMin + h < k.below;
+          const zsAt = (h: number) => {
+            const S = narrowAt(h) ? NZ : Z;
+            return layer % 2 ? odd(S.pts, half(S)) : S.pts;
+          };
+          // Layer pitch: the next layer sits as low as it can with every ball at least s from the
+          // layer below (nested in its hollows, as before; more where the narrow lower layers meet
+          // the full-width ones).
+          if (prev) {
+            const p = prev;
+            const step = (zs: number[]) => {
+              let dh = Infinity;
+              for (const xa of p.xs) for (const za of p.zs) for (const xb of xs) for (const zb of zs) dh = Math.min(dh, Math.hypot(xa - xb, za - zb));
+              return Math.sqrt(Math.max(s * s * 0.25, s * s - dh * dh));
+            };
+            // A narrow layer must stay below the threshold T; a full-width one sits at or above it.
+            const T = k ? k.below - fMin : -Infinity;
+            const n = step(layer % 2 ? odd(NZ.pts, half(NZ)) : NZ.pts);
+            lift = lift + n < T ? lift + n : Math.max(lift + step(layer % 2 ? odd(Z.pts, half(Z)) : Z.pts), T);
+          }
+          const zs = zsAt(lift);
+          prev = { xs, zs };
           let any = false;
           for (const x of xs) {
             const f = b.floor0 + ((b.floor1 - b.floor0) * (x - b.x0)) / (b.x1 - b.x0 || 1);
-            const y = f + r + layer * dy;
+            const y = f + r + lift;
             if (y > b.top - r + 1e-6) continue;
             for (const z of zs) {
               this.slots.push({ bin: bi, layer, base: new THREE.Vector3(x, y, z) });
@@ -167,8 +222,9 @@ export class Hopper implements PieceStore {
     return this.items.length >= this.capacity;
   }
 
-  /** Recompute slot positions for the current mechanism state. */
+  /** Recompute slot positions for the current mechanism state (lattice only; a pile moves by itself). */
   layout(values: Record<string, number>, rotorAngle = 0) {
+    if (this.pile) return;
     this.slots.forEach((sl, k) => {
       const b = this.spec.bins[sl.bin];
       const p = this.cur[k].copy(sl.base);
@@ -194,18 +250,80 @@ export class Hopper implements PieceStore {
     return this.cur[Math.min(k, this.cur.length - 1)];
   }
 
+  /** Where the k-th ball of a preload starts: its lattice slot, or the pile's spawn point. */
+  spawnPoint(k: number): THREE.Vector3 {
+    if (this.pile) {
+      const [x, y, z] = this.pile.spec.spawn;
+      return new THREE.Vector3(x, y, z);
+    }
+    return this.slotPos(k).clone();
+  }
+
+  /** Lattice: the ball takes the next slot. */
   add(c: Carried) {
     if (this.full) return false;
     this.items.push(c);
     return true;
   }
 
-  /** Remove the ball nearest the feed (the rest flow forward one slot). */
-  take(): Carried | undefined {
-    return this.items.shift();
+  /**
+   * A ball arrives from the intake at `at` (robot frame), moving at `vel`. Lattice: it joins the load (slots
+   * move to make room; a full lattice makes it wait at the entry). Pile: it joins the loose FUEL where it is,
+   * at its speed, and the pile's contacts push the heap aside; nothing is refused while the hopper has room.
+   */
+  enter(c: Carried, at: THREE.Vector3, values: Record<string, number>, vel?: THREE.Vector3): boolean {
+    if (this.full) return false;
+    if (!this.pile) return this.add(c);
+    // The entry can sit a few mm past a wall's ball-center limit: the ball is pushed in to the limit.
+    const p = this.pile.within(at, values, this.entry);
+    c.pos.copy(p);
+    c.prev.copy(p);
+    c.vel = vel ? vel.clone() : new THREE.Vector3();
+    this.items.push(c);
+    return true;
   }
 
-  step(dt: number) {
+  /** Pile: whether a ball at p may join the loose FUEL now (see Pile.joinable). The caller then joins it with enter(). */
+  joinable(p: THREE.Vector3, values: Record<string, number>): boolean {
+    return this.pile ? this.pile.joinable(p, values) : true;
+  }
+
+  /**
+   * A ball already in the hopper at the start (a preload): it drops in at the nearest free spot at or above
+   * its start, and the pile then settles for a moment (as if poured in one at a time), so the next preload
+   * finds the room a real heap leaves instead of a loose stack around the spawn point.
+   */
+  settle(c: Carried, values: Record<string, number>): boolean {
+    if (this.full) return false;
+    if (!this.pile) return this.add(c);
+    const p = this.pile.place(c.pos, this.items, values);
+    if (!p) return false;
+    c.pos.copy(p);
+    c.prev.copy(p);
+    c.vel = new THREE.Vector3();
+    this.items.push(c);
+    const still: PileEnv = { values, rotorW: 0, ax: 0, az: 0, omega: 0, alpha: 0 };
+    for (let i = 0; i < SETTLE_STEPS; i++) this.pile.step(this.items, 1 / 120, still);
+    for (const b of this.items) {
+      b.prev.copy(b.pos);
+      b.vel?.set(0, 0, 0);
+    }
+    return true;
+  }
+
+  /** Remove the ball the feeder takes: the one nearest the feed (lattice), or the one at the pile's inlet (none if no ball is there). */
+  take(nearZ?: number): Carried | undefined {
+    if (!this.pile) return this.items.shift();
+    const i = this.pile.inletIndex(this.items, nearZ);
+    return i < 0 ? undefined : this.items.splice(i, 1)[0];
+  }
+
+  /** `outside`: carried balls that are not in the pile (the intake's queue, the feeder); the pile keeps off them. */
+  step(dt: number, env?: PileEnv, outside: readonly THREE.Vector3[] = []) {
+    if (this.pile) {
+      if (env) this.pile.step(this.items, dt, env, outside);
+      return;
+    }
     const d = this.spec.flow * dt;
     this.items.forEach((c, k) => approach(c.pos, this.slotPos(k), d));
   }

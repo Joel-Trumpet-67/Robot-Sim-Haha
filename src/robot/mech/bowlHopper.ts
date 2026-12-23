@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp } from '../../util/math';
 import { G } from '../../util/units';
 import { approach } from './motion';
+import type { PileEnv } from './pile';
 import type { Carried, PieceStore } from './storage';
 import type { BallSurface } from './surface';
 
@@ -87,12 +88,12 @@ const LIFT = 1.4;
 export class BowlHopper implements PieceStore {
   readonly items: Carried[] = [];
   readonly capacity: number;
-  /** Robot acceleration (m/s², robot frame): loose balls lag behind it. */
-  readonly accel = new THREE.Vector3();
+  /** Robot acceleration the load feels (m/s², robot frame), smoothed and capped. */
+  private readonly accel = new THREE.Vector3();
   /** The intake roller is running (it lifts balls behind it back over the bumper). */
   rolling = false;
   private readonly ring: Lying[] = [];
-  private readonly pile: Loose[] = [];
+  private readonly heap: Loose[] = [];
   private readonly floor: BallSurface;
   private readonly ceiling: BallSurface;
   /** Center distance of touching balls, and the angle between neighbors in the ring. */
@@ -155,7 +156,7 @@ export class BowlHopper implements PieceStore {
   }
 
   /** Free place for a preloaded ball: around the bowl from the scoop's mouth, then heaped above it. */
-  slotPos(): THREE.Vector3 {
+  spawnPoint(): THREE.Vector3 {
     const { free } = this.spec.bowl;
     const n = Math.floor((free[1] - free[0]) / this.ringGap + 1e-6);
     const clear = (p: THREE.Vector3, d: number) => this.items.every((c) => c.pos.distanceTo(p) > d);
@@ -178,14 +179,27 @@ export class BowlHopper implements PieceStore {
     return out;
   }
 
+  settle(c: Carried) {
+    return this.add(c);
+  }
+
+  enter(c: Carried) {
+    return this.add(c);
+  }
+
+  /** The intake carries a ball to the end of its path, where the bowl begins. */
+  joinable() {
+    return true;
+  }
+
   /** A ball arrives (from the intake, or preloaded) where it is, keeping part of its speed. */
-  add(c: Carried) {
+  private add(c: Carried) {
     if (this.full) return false;
     this.items.push(c);
     const { r, y, axis } = this.spec.bowl;
     if (Math.abs(c.pos.y - y) < 0.003 && Math.abs(Math.hypot(c.pos.x - axis[0], c.pos.z - axis[1]) - r) < 0.003 && this.lieDown(c)) return true;
     const v = c.pos.clone().sub(c.prev).multiplyScalar(60);
-    this.pile.push({ c, v: v.clampLength(0, TOP_SPEED * 0.7), p: c.pos.clone(), touching: false });
+    this.heap.push({ c, v: v.clampLength(0, TOP_SPEED * 0.7), p: c.pos.clone(), touching: false });
     return true;
   }
 
@@ -199,14 +213,16 @@ export class BowlHopper implements PieceStore {
   }
 
   /** `incoming`: balls the intake is driving in; the pile makes way for them. */
-  step(dt: number, incoming: Iterable<Carried> = []) {
+  step(dt: number, env?: PileEnv, incoming: readonly THREE.Vector3[] = []) {
+    // A crash shouldn't fling the load about: at most 6 m/s², eased in over a few steps.
+    if (env) this.accel.lerp(this.tmp.set(env.ax, 0, env.az).clampLength(0, 6), 1 - Math.exp(-dt / 0.05));
     this.stepRing(dt);
     this.stepPile(dt, incoming);
-    for (let i = this.pile.length - 1; i >= 0; i--) if (this.lieDown(this.pile[i].c)) this.pile.splice(i, 1);
+    for (let i = this.heap.length - 1; i >= 0; i--) if (this.lieDown(this.heap[i].c)) this.heap.splice(i, 1);
   }
 
   clear() {
-    this.items.length = this.ring.length = this.pile.length = 0;
+    this.items.length = this.ring.length = this.heap.length = 0;
     this.turn = 0;
     this.accel.set(0, 0, 0);
   }
@@ -238,8 +254,8 @@ export class BowlHopper implements PieceStore {
     for (const b of this.ring) approach(b.c.pos, this.ringPos(b.a, this.tmp), TOP_SPEED * dt);
   }
 
-  private stepPile(dt: number, incoming: Iterable<Carried>) {
-    const { pile, pairs, gap } = this;
+  private stepPile(dt: number, incoming: readonly THREE.Vector3[]) {
+    const { heap: pile, pairs, gap } = this;
     if (!pile.length) return;
     const [ax, az] = this.spec.bowl.axis;
     for (const b of pile) {
@@ -262,8 +278,7 @@ export class BowlHopper implements PieceStore {
     const near = (gap + 0.035) ** 2;
     for (let i = 0; i < pile.length; i++) for (let j = i + 1; j < pile.length; j++) if (pile[i].p.distanceToSquared(pile[j].p) < near) pairs.push(i, j);
     // Balls the pile can't push: those in the bowl, and those the intake is driving in.
-    const firm = this.ring.map((b) => b.c.pos);
-    for (const c of incoming) firm.push(c.pos);
+    const firm = [...this.ring.map((b) => b.c.pos), ...incoming];
 
     const d = this.tmp;
     for (let pass = 0; pass < PASSES; pass++) {

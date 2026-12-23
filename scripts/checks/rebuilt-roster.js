@@ -69,13 +69,34 @@
         worst = Math.min(worst, barGap());
       }
       check(M().stored === 0 && !S.pieces.some((p) => p.carried), `${tag}: no hopper yet, so no FUEL is taken`);
-      check(M().contacts.length === m.intakes[0].bars.length && M().contacts.every((c) => c.on), `${tag}: deployed scoop bars are physical (${M().contacts.length} colliders)`);
+      check(M().contacts.length === m.intakes[0].bars(1).length && M().contacts.every((c) => c.on), `${tag}: deployed scoop bars are physical (${M().contacts.length} colliders)`);
       check(worst > -0.02, `${tag}: deployed scoop pushes FUEL without overlapping it (closest ${(worst * 1000).toFixed(0)} mm)`);
     }
     // Released: the intake stays out for its hold time, then retracts over its deploy time.
     run(Math.max(1.3, (m.intakes[0].holdTime ?? 0.35) + m.intakes[0].deployTime + 0.2));
-    const rest = M().restAt(0);
-    check(Math.abs(M().deploy[0].pos - rest) < 0.05, `${tag}: intake ${rest === 1 ? 'stays out' : rest ? `rests ${Math.round(rest * 100)}% out on its FUEL` : 'retracts'} when released`);
+    const latch = m.intakes[0].latch;
+    const stayOut = m.intakes[0].stayOut;
+    check(latch || stayOut ? M().deploy[0].pos > 0.99 : M().deploy[0].pos < 0.05, `${tag}: intake ${latch ? 'stays latched out' : stayOut ? 'stays out when released' : 'retracts when released'}`);
+    if (stayOut) {
+      // Its own stow input (V / L3) brings it in. A physical pile can stop it: against a heap squeezed as far as foam
+      // goes it stalls where it is (it cannot crush the FUEL). Where that happens depends on how the heap packed in this
+      // run (chaotic: anything run before changes it), so the check counts the stalls the mechanism reports instead of
+      // sampling the squeeze once at the end, and a stalled intake must then come in as the hopper empties.
+      const stalls0 = M().stats.stalls;
+      S.requestStow();
+      run(m.intakes[0].deployTime + 0.3);
+      const stalled = M().stats.stalls > stalls0;
+      const pos = M().deploy[0].pos;
+      // (An extending hopper stays part-way out on purpose while it holds FUEL.)
+      check(Math.abs(pos - M().restAt(0)) < 0.05 || stalled, `${tag}: intake comes in on the stow input (${pos.toFixed(2)}${stalled ? `, stalled against the full heap, ${M().stored} FUEL` : ''})`);
+      if (pos >= 0.05) {
+        // Emptied (as by shooting it all out), the heap no longer holds it.
+        for (const c of M().hopper.items) { c.piece.held = false; c.piece.deactivate(); }
+        M().hopper.clear();
+        run(m.intakes[0].deployTime + 0.3);
+        check(M().deploy[0].pos < 0.05, `${tag}: stalled intake comes in once the hopper is empty (${M().deploy[0].pos.toFixed(2)})`);
+      }
+    }
     if (!m.shooter) {
       S.robot.reset({ x: 2.6, y: CY + 1.0, heading: Math.PI / 2 });
       run(0.5, { shoot: true });
@@ -91,6 +112,8 @@
     // Shooting: turret robots aim the turret, dumpers turn the robot.
     S.robot.reset({ x: 2.6, y: CY + 1.0, heading: Math.PI / 2 });
     load(16);
+    // A physical hopper holds what fits (5000's stowed hopper takes about 10): everything loaded must leave.
+    const loaded = M().stored;
     const f0 = fuel();
     const shots0 = M().stats.shots;
     const hdg0 = S.robot.pose.heading;
@@ -104,7 +127,7 @@
     }
     run(5.2, { shoot: true });
     run(2);
-    check(M().stats.shots - shots0 >= 16 && fuel() - f0 >= 14, `${tag}: FUEL leaves the shooter and scores (${fuel() - f0}/${M().stats.shots - shots0})`);
+    check(loaded >= 8 && M().stats.shots - shots0 >= loaded && fuel() - f0 >= loaded - 2, `${tag}: FUEL leaves the shooter and scores (${fuel() - f0}/${M().stats.shots - shots0} of ${loaded} loaded)`);
     // Hood: adjustable hoods change with distance; 7769's static hood rises to shoot.
     if ('fixed' in m.shooter.hood) {
       S.robot.reset({ x: 2.6, y: CY + 1.0, heading: 0 });

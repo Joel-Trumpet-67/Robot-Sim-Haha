@@ -104,7 +104,10 @@ export const rebuilt2026: SeasonDefinition = {
       { x: 3.55, y: CY - 1.5, heading: 0 },
     ].map(rotPose),
   },
-  showcasePose: { x: 2.4, y: 1.0, heading: 0.6 },
+  // Neutral zone between the blue BUMP and the FUEL block; the camera sways over the FUEL and looks
+  // back at the robot with the blue HUB and alliance wall behind it.
+  showcasePose: { x: 6.25, y: CY + 1.35, heading: 0.6 },
+  showcaseView: { yaw: 0, sweep: 0.55 },
   buildField: buildRebuiltField,
   poolSize: 48,
   preload: { type: 'fuel', count: 8 },

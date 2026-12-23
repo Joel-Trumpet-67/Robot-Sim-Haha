@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { fabricTexture, treadTexture, tubeTexture } from '../render/textures';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { brushedTexture, fabricTexture, treadTexture, tubeTexture } from '../render/textures';
 import { inches } from '../util/units';
 
 /*
@@ -18,20 +19,37 @@ export const M = {
     once(`tube${color}`, () => {
       const map = tubeTexture().clone();
       map.needsUpdate = true;
-      return new THREE.MeshStandardMaterial({ color, map, roughness: 0.38, metalness: 0.85 });
+      // The hole pattern doubles as a bump map so the drilled holes read as recessed.
+      return new THREE.MeshStandardMaterial({ color, map, bumpMap: map, bumpScale: 1.5, roughness: 0.38, metalness: 0.85 });
     }),
   alu: () => once('alu', () => new THREE.MeshStandardMaterial({ color: 0xc3c8ce, roughness: 0.3, metalness: 0.9 })),
-  anodized: (color: number) => once(`ano${color}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.7 })),
+  /** Anodized CNC plate: satin metal with fine machining/brush marks. */
+  anodized: (color: number) =>
+    once(`ano${color}`, () => {
+      // Colored anodize: dyed oxide over aluminum, part metal, part dye (less metallic than bare stock).
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.6 });
+      if (typeof document !== 'undefined') {
+        // Fine grain (~1 mm streaks): reads as satin up close instead of banding.
+        const brush = brushedTexture().clone();
+        brush.needsUpdate = true;
+        brush.repeat.set(4, 4);
+        mat.roughnessMap = brush;
+      }
+      return mat;
+    }),
+  /** Powder-coated frame rail / gusset: matte, almost no metallic sheen. */
+  powder: (color: number) => once(`pow${color}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0.12 })),
   plastic: (color: number, rough = 0.55) => once(`pl${color}${rough}`, () => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.05 })),
   rubber: () => once('rubber', () => new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.95 })),
   polycarb: () =>
-    once('pc', () => new THREE.MeshPhysicalMaterial({ color: 0xdfe9f2, roughness: 0.12, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false })),
+    once('pc', () => new THREE.MeshPhysicalMaterial({ color: 0xdfe9f2, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.585, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false })),
   glow: (color: number, i = 2) => once(`glow${color}${i}`, () => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: i, roughness: 0.4 })),
 };
 
 /** Rectangular aluminum tube (e.g. 2x1). Axis along X. Holes every inch on the wide faces. */
 export function tube(length: number, height = inches(1), width = inches(2), color = 0xc9ced4): THREE.Mesh {
-  const geo = new THREE.BoxGeometry(length, height, width);
+  // Extruded tube has radiused corners (~1/16"): the edge highlight is what makes it read as metal stock.
+  const geo = new RoundedBoxGeometry(length, height, width, 2, Math.min(0.0016, height * 0.2, width * 0.2));
   // UV-scale: one hole per inch along the length.
   const uv = geo.attributes.uv as THREE.BufferAttribute;
   const n = length / inches(1);
@@ -143,7 +161,7 @@ export function wheel(radius: number, width: number, hubColor: number): THREE.Gr
   const tread = treadTexture().clone();
   tread.needsUpdate = true;
   tread.repeat.set(1, 3);
-  const tire = new THREE.Mesh(tireGeo, new THREE.MeshStandardMaterial({ map: tread, roughness: 0.92, metalness: 0 }));
+  const tire = new THREE.Mesh(tireGeo, new THREE.MeshStandardMaterial({ map: tread, bumpMap: tread, bumpScale: 2, roughness: 0.92, metalness: 0 }));
   tire.rotation.x = Math.PI / 2;
   g.add(tire);
   // Hub: disc with 5 pockets on each face.
@@ -196,6 +214,235 @@ export function bumperRing(outerL: number, outerW: number, thickness: number, he
   const map = fabricTexture().clone();
   map.needsUpdate = true;
   map.repeat.set(30, 30);
-  const mat = new THREE.MeshStandardMaterial({ color, map, roughness: 0.95, metalness: 0 });
+  // Cordura weave: the same texture as a bump map gives the fabric its tooth.
+  const mat = new THREE.MeshStandardMaterial({ color, map, bumpMap: map, bumpScale: 0.8, roughness: 0.92, metalness: 0 });
+  return new THREE.Mesh(geo, mat);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hardware and assemblies (superstructure detail)
+
+const hexGeo = new Map<string, THREE.CylinderGeometry>();
+/** Socket/hex bolt heads at the given points, axis along local Z, as one instanced mesh. */
+export function boltHeads(points: THREE.Vector3[], r = inches(0.16), h = inches(0.1), mat: THREE.Material = M.anodized(0x9aa1a9)): THREE.InstancedMesh {
+  const key = `${r}:${h}`;
+  let geo = hexGeo.get(key);
+  if (!geo) {
+    geo = new THREE.CylinderGeometry(r, r, h, 6);
+    geo.rotateX(Math.PI / 2);
+    hexGeo.set(key, geo);
+  }
+  const inst = new THREE.InstancedMesh(geo, mat, Math.max(1, points.length));
+  const m = new THREE.Matrix4();
+  points.forEach((p, i) => inst.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)));
+  inst.count = points.length;
+  return inst;
+}
+
+/** Points every `pitch` along a segment, inset `end` from each end (bolt rows). */
+export function boltRow(a: THREE.Vector3, b: THREE.Vector3, pitch = inches(3), end = inches(0.75)): THREE.Vector3[] {
+  const len = a.distanceTo(b);
+  const usable = len - 2 * end;
+  if (usable <= 0) return [a.clone().lerp(b, 0.5)];
+  const n = Math.max(1, Math.round(usable / pitch));
+  return Array.from({ length: n + 1 }, (_, i) => a.clone().lerp(b, (end + (usable * i) / n) / len));
+}
+
+/**
+ * CNC-routed side plate (plate plane = local XY, thickness along Z): runs from x0 to x1, height h0 at x0
+ * tapering to h1 at x1 (bottom edge at y = 0), corners radiused. Pocketed with alternating triangles
+ * between a top and bottom web, and round holes at `bores` (bearing / shaft locations, radius each)
+ * with a solid boss around each one.
+ */
+export function cncPlate(
+  x0: number,
+  x1: number,
+  h0: number,
+  h1: number,
+  mat: THREE.Material,
+  opts: { t?: number; web?: number; bores?: [number, number, number][]; cells?: number } = {},
+): THREE.Mesh {
+  const t = opts.t ?? inches(0.19);
+  const web = opts.web ?? inches(0.45);
+  const bores = opts.bores ?? [];
+  const top = (x: number) => h0 + ((h1 - h0) * (x - x0)) / (x1 - x0);
+  const rc = Math.min(inches(0.4), (x1 - x0) * 0.1, Math.min(h0, h1) * 0.25);
+  const outline: P2[] = [];
+  const arc = (cx: number, cy: number, a0: number) => {
+    for (let k = 0; k <= 4; k++) outline.push([cx + Math.cos(a0 + (k / 4) * (Math.PI / 2)) * rc, cy + Math.sin(a0 + (k / 4) * (Math.PI / 2)) * rc]);
+  };
+  arc(x1 - rc, rc, -Math.PI / 2);
+  arc(x1 - rc, top(x1) - rc, 0);
+  arc(x0 + rc, top(x0) - rc, Math.PI / 2);
+  arc(x0 + rc, rc, Math.PI);
+  const holes: P2[][] = [];
+  const boss = (x: number, y: number) => bores.some(([bx, by, br]) => Math.hypot(x - bx, y - by) < br + web * 1.6);
+  const cells = opts.cells ?? Math.max(2, Math.round((x1 - x0) / (Math.min(h0, h1) * 0.9)));
+  const dx = (x1 - x0 - 2 * web) / cells;
+  for (let i = 0; i < cells; i++) {
+    const a = x0 + web + i * dx;
+    const b = a + dx;
+    const ya = top(a) - web;
+    const yb = top(b) - web;
+    // Two triangles per cell (one pointing up, one down), each inset by half a web.
+    const tris: P2[][] =
+      i % 2
+        ? [
+            [[a, web], [b, web], [a, ya]],
+            [[b, web], [b, yb], [a, ya]],
+          ]
+        : [
+            [[a, web], [b, web], [b, yb]],
+            [[a, web], [b, yb], [a, ya]],
+          ];
+    for (const tri of tris) {
+      const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3;
+      const cy = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
+      const shrink = tri.map(([x, y]) => {
+        const d = Math.hypot(x - cx, y - cy);
+        const k = Math.max(0, (d - web * 0.9) / d);
+        return [cx + (x - cx) * k, cy + (y - cy) * k] as P2;
+      });
+      const area = Math.abs((shrink[1][0] - shrink[0][0]) * (shrink[2][1] - shrink[0][1]) - (shrink[2][0] - shrink[0][0]) * (shrink[1][1] - shrink[0][1])) / 2;
+      if (area < inches(0.5) ** 2 || shrink.some(([x, y]) => boss(x, y)) || boss(cx, cy)) continue;
+      // Clockwise for a hole.
+      const cw = (shrink[1][0] - shrink[0][0]) * (shrink[2][1] - shrink[0][1]) - (shrink[2][0] - shrink[0][0]) * (shrink[1][1] - shrink[0][1]) > 0;
+      holes.push(cw ? [shrink[0], shrink[2], shrink[1]] : shrink);
+    }
+  }
+  for (const [bx, by, br] of bores) holes.push(circle(bx, by, br, 16));
+  return plate(outline, holes, t, mat);
+}
+
+export interface RollerAssemblyOpts {
+  /** Roller (tube or wheel stack) outer radius and length between the hubs. */
+  r: number;
+  len: number;
+  color: number;
+  /** Distance from roller center to each support plate's inner face (default len/2 + 1/4"). */
+  span?: number;
+  /** Compliant wheels instead of a sleeve (count). */
+  wheels?: number;
+  wheelColor?: number;
+  /** Drive side (+1 = +z end, -1 = -z end) and the motor position relative to the roller axis (x, y). */
+  drive?: { side: 1 | -1; at: P2; motorColor?: number };
+  /** Support plates (pocketed bearing plates) carrying the bearings, hanging from this height above the axle. */
+  plates?: { up: number; back: number; mat: THREE.Material };
+  shaft?: number;
+}
+
+/**
+ * Roller with its hardware: 1/2" hex shaft through the roller, flanged bearings in the support plates on
+ * both ends, a timing pulley + belt on the drive end to a motor on a mount plate. The roller axis is
+ * local Z. `spin` is the part that turns (register it with addRoller); `group` is the whole assembly.
+ */
+export function rollerAssembly(o: RollerAssemblyOpts): { group: THREE.Group; spin: THREE.Group } {
+  const group = new THREE.Group();
+  const spin = new THREE.Group();
+  group.add(spin);
+  const span = o.span ?? o.len / 2 + inches(0.25);
+  const hex = o.shaft ?? inches(0.25);
+  const steel = M.anodized(0x9aa1a9);
+  const dark = M.anodized(0x2b2e33);
+  // Hex shaft (6-sided cylinder) through everything, retaining collars outside the bearings.
+  spin.add(zCylinder(hex, 2 * span + inches(1), M.alu(), 6));
+  if (o.wheels && o.wheels > 0) {
+    for (let k = 0; k < o.wheels; k++) {
+      const w = zCylinder(o.r, inches(0.9), M.plastic(o.wheelColor ?? o.color, 0.8), 14);
+      w.position.z = o.wheels === 1 ? 0 : -o.len / 2 + inches(0.5) + (k * (o.len - inches(1))) / (o.wheels - 1);
+      spin.add(w);
+    }
+    spin.add(zCylinder(o.r * 0.45, o.len, M.plastic(o.color, 0.6), 12));
+  } else {
+    spin.add(zCylinder(o.r, o.len, M.plastic(o.color, 0.6), 22));
+    // End hubs, recessed a little, so the tube reads as a tube on hubs.
+    for (const s of [1, -1]) {
+      const hub = zCylinder(o.r * 0.92, inches(0.3), M.plastic(0x15171a, 0.6), 18);
+      hub.position.z = s * (o.len / 2 - inches(0.1));
+      spin.add(hub);
+    }
+  }
+  for (const s of [1, -1]) {
+    const collar = zCylinder(hex * 2.1, inches(0.35), dark, 14);
+    collar.position.z = s * (span + inches(0.45));
+    spin.add(collar);
+    // Flanged bearing pressed into the plate (does not spin with the shaft).
+    const brg = zCylinder(inches(0.56), inches(0.28), steel, 18);
+    brg.position.z = s * (span + inches(0.1));
+    group.add(brg);
+    const flange = zCylinder(inches(0.68), inches(0.06), steel, 18);
+    flange.position.z = s * (span - inches(0.03));
+    group.add(flange);
+  }
+  if (o.plates) {
+    const { up, back, mat } = o.plates;
+    for (const s of [1, -1]) {
+      const p = cncPlate(-back, inches(1), up + inches(1), inches(2), mat, { bores: [[0, inches(1), inches(0.56)]], cells: 2 });
+      p.position.set(0, -inches(1), s * (span + inches(0.12)));
+      group.add(p);
+    }
+  }
+  if (o.drive) {
+    const z = o.drive.side * (span + inches(0.75));
+    const [mx, my] = o.drive.at;
+    const pulley = new THREE.Group();
+    pulley.add(zCylinder(inches(0.7), inches(0.4), dark, 20));
+    for (const f of [-inches(0.22), inches(0.22)]) {
+      const fl = zCylinder(inches(0.82), inches(0.05), dark, 20);
+      fl.position.z = f;
+      pulley.add(fl);
+    }
+    pulley.position.z = z;
+    spin.add(pulley);
+    const mp = zCylinder(inches(0.45), inches(0.4), dark, 16);
+    mp.position.set(mx, my, z);
+    group.add(mp);
+    // Belt: two straight runs tangent to both pulleys.
+    const len = Math.hypot(mx, my);
+    const ang = Math.atan2(my, mx);
+    const ra = inches(0.72);
+    const rb = inches(0.47);
+    const tilt = Math.asin((ra - rb) / len);
+    for (const sgn of [1, -1]) {
+      const n = ang + sgn * (Math.PI / 2 - tilt);
+      const a = new THREE.Vector3(Math.cos(n) * ra, Math.sin(n) * ra, z);
+      const b = new THREE.Vector3(mx + Math.cos(n) * rb, my + Math.sin(n) * rb, z);
+      const run = new THREE.Mesh(new THREE.BoxGeometry(a.distanceTo(b), inches(0.08), inches(0.35)), M.rubber());
+      run.position.copy(a).lerp(b, 0.5);
+      run.rotation.z = Math.atan2(b.y - a.y, b.x - a.x);
+      group.add(run);
+    }
+    // Motor (NEO/Kraken-size can) on a mount plate, motor body inboard.
+    const mount = plate(roundedRect(0, 0, inches(2.6), inches(2.6), inches(0.3)), [circle(0, 0, inches(0.6), 16)], inches(0.19), M.anodized(0x1c1e22));
+    mount.position.set(mx, my, o.drive.side * (span + inches(0.12)));
+    group.add(mount);
+    const mot = motor(inches(1.1), inches(2.2), o.drive.motorColor ?? 0x16181b);
+    // motor() stands along +Y from its face: turn it so it runs inboard from the plate.
+    mot.rotation.x = -o.drive.side * (Math.PI / 2);
+    mot.position.set(mx, my, o.drive.side * span);
+    group.add(mot);
+    group.add(boltHeads([[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([u, v]) => new THREE.Vector3(mx + u * inches(1), my + v * inches(1), o.drive!.side * (span + inches(0.26))))));
+  }
+  return { group, spin };
+}
+
+/** Spur gear outline (CCW, meters): n teeth on pitch radius rp, addendum/dedendum. */
+export function spurGear(n: number, rp: number, add = rp * (2 / n), ded = rp * (2.5 / n)): P2[] {
+  const pts: P2[] = [];
+  const s = (2 * Math.PI) / n;
+  for (let i = 0; i < n; i++) {
+    const a = i * s;
+    for (const [f, r] of [[0, rp - ded], [0.16, rp - ded], [0.34, rp + add], [0.56, rp + add], [0.74, rp - ded]] as const)
+      pts.push([Math.cos(a + s * f) * r, Math.sin(a + s * f) * r]);
+  }
+  return pts;
+}
+
+/** Rope/cord along a polyline (closed or open), one tube mesh. */
+export function cord(points: THREE.Vector3[], r: number, mat: THREE.Material, closed = false): THREE.Mesh {
+  const path = new THREE.CurvePath<THREE.Vector3>();
+  const pts = closed ? [...points, points[0]] : points;
+  for (let i = 0; i < pts.length - 1; i++) path.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
+  const geo = new THREE.TubeGeometry(path, Math.max(1, pts.length - 1) * 6, r, 5, false);
   return new THREE.Mesh(geo, mat);
 }

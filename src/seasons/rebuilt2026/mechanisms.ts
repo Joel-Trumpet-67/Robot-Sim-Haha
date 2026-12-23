@@ -5,11 +5,34 @@ import type { RobotModel } from '../../robot/RobotModel';
 import { BowlHopper, type BowlHopperSpec } from '../../robot/mech/bowlHopper';
 import { capturePath, rollerAt, rollerGap, touchesRoller, type IntakeBar, type IntakeSpec } from '../../robot/mech/intake';
 import { aimTurret, arcPoints, Axis, Polyline } from '../../robot/mech/motion';
+import type { PileEnv } from '../../robot/mech/pile';
 import { carried, Feeder, Hopper, type Carried, type HopperSpec, type PieceStore, type Transit } from '../../robot/mech/storage';
 import type { Pose2d } from '../types';
 import { clamp, wrapAngle } from '../../util/math';
 import { G } from '../../util/units';
 import * as C from './constants';
+
+/** The velocity a ball has at arc length s of a path: along the path there, at the intake's speed (m/s). */
+function travelVelocity(path: Polyline, s: number, speed: number): THREE.Vector3 {
+  const v = path.at(s, new THREE.Vector3()).sub(path.at(Math.max(0, s - 0.02), new THREE.Vector3()));
+  return v.lengthSq() < 1e-12 ? v.set(0, 0, 0) : v.normalize().multiplyScalar(speed);
+}
+
+/**
+ * How far (m) a FUEL may start on top of a heap ball: a capture waits while a heap ball is closer than the ball
+ * spacing less this. A deeper overlap would shove that ball a whole spacing in one step.
+ */
+const CAPTURE_OVERLAP = 0.03;
+/** Pile mode: a ball on its way in stops while a heap ball still overlaps it by more than this after the heap was pushed (m). */
+const JAM_OVERLAP = 0.015;
+/** How long the intake queue must be held back before the hopper counts as full (s). */
+const JAM_TIME = 0.3;
+/** How far foam FUEL may be squeezed together (m of overlap) before a retracting intake stops against it. */
+const MAX_SQUEEZE = 0.035;
+/** Speed a reversed intake roller rolls FUEL back out of its mouth (m/s). */
+const MOUTH_EJECT = 0.8;
+/** A full intake runs its FUEL back out at this fraction of its intake speed. */
+const REVERSE = 0.5;
 import { hubCenter } from './rules';
 
 /*
@@ -33,6 +56,8 @@ export interface DrumShooter {
   drumR: number;
   /** Ball path (robot x, y; lane z added) from the hopper feed point up to the drum. */
   feedIn: [number, number][];
+  /** Firing-plane angle where the ball meets the drum and starts to wrap (default 1.25π). */
+  wrapFrom?: number;
 }
 
 /** Single-stream shooter on a turret. */
@@ -59,6 +84,10 @@ export interface TurretShooter {
 
 export interface ShooterBase {
   hood: HoodSpec;
+  /** Highest point of the hood (m above the carpet) at a hood angle: a raised hood makes the robot taller. */
+  hoodTop?: (angle: number) => number;
+  /** Preferred hood angle at a distance (m) to the HUB, for hoods with a narrow range (default map: steep up close, flatter far away). */
+  hoodMap?: (d: number) => number;
   /** Ball exit speed limit (m/s), flywheel spin-up time (s), max shooting distance (m). */
   maxSpeed: number;
   spinUp: number;
@@ -109,7 +138,7 @@ interface Aim {
 export class RebuiltMechanisms implements MechanismSystem {
   readonly assist: DriveAssist = { heading: null, target: null };
   readonly hopper: PieceStore;
-  /** The same hopper when it is a dye-rotor bowl with loose FUEL. */
+  /** The same hopper when it is a dye-rotor bowl whose scoop lifts the FUEL (4414). */
   private readonly bowl: BowlHopper | null;
   readonly feeder: Feeder;
   /** Intake deploy fractions (0 stowed … 1 deployed). */
@@ -125,20 +154,24 @@ export class RebuiltMechanisms implements MechanismSystem {
   readonly hoodUp = new Axis(0, 1, 4, 30, 0);
   /** FUEL riding the intake rollers into the robot. */
   readonly transits: Transit[] = [];
-  /** Diagnostics for tests: distance from ball center to roller axis at each capture, longest per-step move of a carried ball. */
-  readonly stats = { captures: 0, maxCaptureGap: 0, maxStep: 0, shots: 0, exitErr: 0 };
+  /**
+   * Diagnostics for tests: distance from ball center to roller axis at each capture, longest per-step move of a carried
+   * ball, and steps an intake spent stalled against a squeezed heap.
+   */
+  readonly stats = { captures: 0, maxCaptureGap: 0, maxStep: 0, shots: 0, exitErr: 0, stalls: 0 };
   private readonly holdT: number[];
   private latched: boolean[];
   private activeIntake = 0;
   private rotorAngle = 0;
   private rotorSpeed = 0;
+  /** Field velocity at the previous step (the physical pile feels the robot's acceleration). */
+  private prevV?: { x: number; y: number; omega: number };
   private feeding = false;
-  /** The rotor is loading the feeder while the shooter gets ready. */
+  /** The dye rotor is loading the feeder while the shooter gets ready. */
   private loading = false;
   private intaking = false;
   /** Intake rollers turning. */
   private rollers = false;
-  private lastVel: { x: number; y: number } | null = null;
   private evCd = 0;
   private shotCd = 0;
   private failCd = 0;
@@ -148,6 +181,8 @@ export class RebuiltMechanisms implements MechanismSystem {
   private climbing = false;
   hanging = 0;
   private passing = false;
+  /** Pile mode: how long the intake queue has been held back by a heap that cannot make room (s). */
+  private jamT = 0;
   private readonly values: Record<string, number> = {};
   private readonly tmp = new THREE.Vector3();
   private readonly tmp2 = new THREE.Vector3();
@@ -191,8 +226,14 @@ export class RebuiltMechanisms implements MechanismSystem {
     for (const c of this.hopper.items) top = Math.max(top, c.pos.y + C.FUEL_R);
     return top;
   }
+  /** Highest point of the adjustable hood right now (m above the carpet); 0 without one. */
+  get hoodTop() {
+    const sh = this.cfg.shooter;
+    return sh?.hoodTop && this.hood ? sh.hoodTop(this.hood.pos) : 0;
+  }
+  /** How far the robot grows above its stowed height: heaped FUEL, or a hood raised for a shot. */
   get extraHeight() {
-    return Math.max(0, this.heapTop + 0.01 - this.height);
+    return Math.max(0, Math.max(this.heapTop + 0.01, this.hoodTop) - this.height);
   }
   /** Deployed intake rollers push FUEL physically (and take it on contact while running). */
   readonly contacts: ContactBar[] = [];
@@ -203,7 +244,7 @@ export class RebuiltMechanisms implements MechanismSystem {
       // pressed into the carpet; or the intake's own bars (spec.bars, deployed positions).
       // Active once the intake is (nearly) all the way out, or the drop-down arm is down.
       const [rx, ry] = rollerAt(spec, 1);
-      const bars: IntakeBar[] = spec.bars ?? [{ at: [rx, Math.min(ry, C.FUEL_R)], r: spec.rollerR }];
+      const bars: IntakeBar[] = spec.bars ? spec.bars(1) : [{ at: [rx, Math.min(ry, C.FUEL_R)], r: spec.rollerR }];
       bars.forEach((b, k) => {
         const key = `${i}:${k}`;
         let c = this.barMap.get(key);
@@ -214,20 +255,89 @@ export class RebuiltMechanisms implements MechanismSystem {
         }
         c.on = (b.drop ? this.drops[i]!.pos > 0.97 : this.deploy[i].pos > 0.92) && this.climbLift < 0.01;
       });
+      // An intake with its own bars also gets a stop at its front edge: switched on while the roller is not taking
+      // FUEL (stopped, or the hopper is full), so loose FUEL is pushed ahead of the intake instead of sliding under
+      // the roller in between the side plates. It holds a ball on the carpet just ahead of the plates (or just
+      // touching the roller, if that is further out).
+      if (spec.bars) {
+        const key = `${i}:stop`;
+        let c = this.barMap.get(key);
+        if (!c) {
+          const r = C.FUEL_R;
+          const rb = spec.rollerR;
+          const reach = spec.rollerR + r;
+          const dy = ry - r;
+          const dx = Math.abs(dy) < reach ? Math.sqrt(reach * reach - dy * dy) : 0;
+          const hold = Math.max(dx, (spec.front ?? 0) + r); // ball center ahead of the roller axis
+          c = { x: spec.side * (rx + hold - r - rb), y: r, z: 0, halfLength: spec.width / 2 - rb, r: rb, on: false };
+          this.barMap.set(key, c);
+          this.contacts.push(c);
+          this.stops[i] = c;
+        }
+      }
     });
   }
-  /** Where intake i settles when it isn't used (deploy fraction): stowed, latched out, or held out by the FUEL aboard. */
-  restAt(i: number) {
-    const spec = this.cfg.intakes[i];
-    return spec.latch ? 1 : spec.rest?.(this.stored) ?? 0;
+  /**
+   * Push loose FUEL out of an intake's mouth (behind its stop, ahead of its bars) forward at MOUTH_EJECT; true if any
+   * was there.
+   */
+  private clearMouth(spec: IntakeSpec, st: ContactBar, ctx: MechContext) {
+    const pose = ctx.pose;
+    const bars = spec.bars!(1);
+    const back = Math.min(...bars.map((b) => b.at[0] - b.r)) - C.FUEL_R;
+    const front = spec.side * st.x + st.r + C.FUEL_R;
+    const c = Math.cos(pose.heading);
+    const s = Math.sin(pose.heading);
+    let any = false;
+    for (const p of ctx.pieces) {
+      if (!p.active || p.pinned || p.carried || p.type.id !== 'fuel') continue;
+      const f = p.fieldPos();
+      if (Math.abs(f.x - pose.x) > 1.3 || Math.abs(f.y - pose.y) > 1.3 || f.h > 0.4) continue;
+      const r = toRobotFrame(pose, f.x, f.y);
+      const xi = spec.side * r.x;
+      if (xi < back || xi > front || Math.abs(r.y) > spec.width / 2) continue;
+      any = true;
+      // Forward (out of the intake) in the field frame, as a world velocity, on top of the robot's own motion.
+      const fwd = spec.side * MOUTH_EJECT;
+      const a = ctx.frame.toWorld(f.x, f.y, 0);
+      const b = ctx.frame.toWorld(f.x + c * fwd + ctx.velocity.x, f.y + s * fwd + ctx.velocity.y, 0);
+      const v = p.body.linvel();
+      p.body.setLinvel({ x: b.x - a.x, y: v.y, z: b.z - a.z }, true);
+    }
+    return any;
   }
+
+  /** A FUEL rolled back out of the mouth: it leaves the robot at the roller, rolling forward. */
+  private spit(t: Transit, spec: IntakeSpec, ctx: MechContext) {
+    const E = this.toField(ctx.pose, t.c.pos);
+    const c = Math.cos(ctx.pose.heading);
+    const s = Math.sin(ctx.pose.heading);
+    const fwd = spec.side * MOUTH_EJECT;
+    const p = t.c.piece;
+    p.held = false;
+    p.launch(ctx.frame.toWorld(E.x, E.y, E.h, this.tmp2).clone(), new THREE.Vector3(c * fwd + ctx.velocity.x, 0, -(s * fwd + ctx.velocity.y)), 0.1);
+  }
+
+  /** Where intake i settles once it is brought in (deploy fraction): stowed, or held part-way out by the FUEL aboard. */
+  restAt(i: number) {
+    return this.cfg.intakes[i].rest?.(this.stored) ?? 0;
+  }
+
+  /** The roller stops (see updateContacts), per intake. */
+  private readonly stops: ContactBar[] = [];
   /** FUEL inside the robot (intake path + hopper + feeder). */
   get stored() {
     return this.transits.length + this.hopper.count + this.feeder.items.length;
   }
   /** FUEL the robot can hold: hopper slots plus one staged ball per feeder lane. */
   get capacity() {
+    // A physical pile has no set number: it holds what fits (the intake stops taking FUEL when the heap is jammed).
+    if (this.hopper.pile) return Infinity;
     return Math.min(this.cfg.hopper.capacity, this.hopper.capacity + this.cfg.feeder.lanes);
+  }
+  /** Pile mode: the heap cannot make room for the next ball from the intake. */
+  get jammed() {
+    return this.jamT > JAM_TIME;
   }
   get hoodAngle() {
     const h = this.cfg.shooter?.hood;
@@ -236,6 +346,27 @@ export class RebuiltMechanisms implements MechanismSystem {
   get shooterYaw() {
     const sh = this.cfg.shooter;
     return this.turret ? this.turret.pos : sh?.kind === 'drum' ? sh.yaw : 0;
+  }
+
+  /**
+   * Whether a carried ball can sit at p (robot frame) without touching another ball on its way in: the intake queue
+   * and the feeder. The heap never blocks it (a ball meeting the heap pushes it aside, and joins once above the
+   * floor), and the lattice never blocks, so the other robots keep their behaviour.
+   */
+  private roomAt(p: THREE.Vector3, self?: Carried) {
+    if (!this.hopper.pile) return true;
+    return this.hopper.pile.apart(p, this.queue(), self);
+  }
+
+  /** Whether a FUEL may start its path at p: no heap ball is closer than the ball spacing less CAPTURE_OVERLAP (pile mode). */
+  private startClear(p: THREE.Vector3) {
+    const pile = this.hopper.pile;
+    return !pile || pile.apart(p, this.hopper.items, undefined, CAPTURE_OVERLAP);
+  }
+
+  private *queue(): Generator<Carried> {
+    for (const t of this.transits) yield t.c;
+    for (const t of this.feeder.items) yield t.c;
   }
 
   private *all(): Generator<Carried> {
@@ -263,13 +394,13 @@ export class RebuiltMechanisms implements MechanismSystem {
     this.hoodUp.reset(0);
     this.expandAxis.reset(this.cfg.expand ? 0 : 1);
     this.rotorAngle = this.rotorSpeed = 0;
+    this.prevV = undefined;
     this.climbing = false;
     this.climbLift = 0;
     this.hanging = 0;
     this.climbTarget = 0;
     this.assist.heading = this.assist.target = null;
     this.feeding = this.loading = this.intaking = this.rollers = false;
-    this.lastVel = null;
     this.updateLayout();
   }
 
@@ -277,9 +408,8 @@ export class RebuiltMechanisms implements MechanismSystem {
     if (this.stored >= this.capacity || this.hopper.full) return false;
     piece.carry();
     this.updateLayout();
-    const c = carried(piece, this.hopper.slotPos(this.hopper.count));
-    this.hopper.add(c);
-    return true;
+    const c = carried(piece, this.hopper.spawnPoint(this.hopper.count));
+    return this.hopper.settle(c, this.values);
   }
 
   private updateLayout() {
@@ -333,8 +463,9 @@ export class RebuiltMechanisms implements MechanismSystem {
     }
     // The ball wraps clockwise over the wheel (in the firing plane) and leaves tangent to it.
     const a1 = Math.PI / 2 + elev;
-    return arcPoints(0, cy, 0, rr, Math.PI * 1.25, a1, 6).map((p, i, all) => {
-      // Under the hood the ball is pressed onto the wheel (in over the first third of the arc).
+    const a0 = sh.kind === 'drum' ? sh.wrapFrom ?? Math.PI * 1.25 : Math.PI * 1.25;
+    return arcPoints(0, cy, 0, rr, a0, a1, 6).map((p, i, all) => {
+      // Under a squeezing hood the ball is pressed onto the wheel (in over the first third of the arc).
       const k = 1 - (squeeze / rr) * Math.min(1, (3 * i) / (all.length - 1));
       const u = p.x * k;
       return new THREE.Vector3(cx + ux * u, cy + (p.y - cy) * k, cz + uz * u);
@@ -386,7 +517,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     let cands: number[];
     if (fixed !== null) cands = [fixed];
     else {
-      const pref = clamp(pass ? 0.8 : 1.38 - (d - 1.2) * 0.085, range!.min, range!.max);
+      const pref = clamp(pass ? 0.8 : sh.hoodMap ? sh.hoodMap(d) : 1.38 - (d - 1.2) * 0.085, range!.min, range!.max);
       cands = [pref];
       for (let k = 1; k <= 8; k++) cands.push(pref - k * 0.045, pref + k * 0.045);
       cands = cands.filter((a) => a >= range!.min - 1e-6 && a <= range!.max + 1e-6);
@@ -438,6 +569,26 @@ export class RebuiltMechanisms implements MechanismSystem {
   }
 
   // ---- Step -------------------------------------------------------------------------------------
+
+  /** What the hopper feels this step: the robot's acceleration and turn, from the change in its field velocity. */
+  private pileEnv(dt: number, ctx: MechContext): PileEnv {
+    const v = ctx.velocity;
+    const c = Math.cos(ctx.pose.heading);
+    const s = Math.sin(ctx.pose.heading);
+    const p = this.prevV;
+    let ax = 0;
+    let az = 0;
+    let alpha = 0;
+    if (p && dt > 0) {
+      const fx = clamp((v.x - p.x) / dt, -30, 30);
+      const fy = clamp((v.y - p.y) / dt, -30, 30);
+      ax = fx * c + fy * s; // forward
+      az = fx * s - fy * c; // right (z = −left)
+      alpha = clamp((v.omega - p.omega) / dt, -60, 60);
+    }
+    this.prevV = { x: v.x, y: v.y, omega: v.omega };
+    return { values: this.values, rotorW: this.rotorSpeed, belt: this.feeding || this.intaking ? 1 : this.stored ? 0.3 : 0, ax, az, omega: v.omega, alpha };
+  }
 
   update(dt: number, input: MechInput, ctx: MechContext): MechEvent[] {
     const ev: MechEvent[] = [];
@@ -502,11 +653,17 @@ export class RebuiltMechanisms implements MechanismSystem {
       const ax = this.deploy[i];
       const mine = i === this.activeIntake;
       if (spec.latch && en && !climbBusy) this.latched[i] = true;
+      if (spec.stayOut && wantIntake && mine) this.latched[i] = true;
       if (wantIntake && mine) this.holdT[i] = spec.holdTime ?? 0.35;
       else this.holdT[i] = Math.max(0, this.holdT[i] - dt);
+      // The driver's stow input brings a stay-out intake in (a match-latched one stays down).
+      if (input.stow && !spec.latch && !(wantIntake && mine)) {
+        this.latched[i] = false;
+        this.holdT[i] = 0;
+      }
       let want = this.latched[i] || this.holdT[i] > 0 ? 1 : 0;
       if (cfg.retractToShoot && wantShoot && !wantIntake && !spec.latch) want = 0;
-      want = Math.max(want, spec.rest?.(this.stored) ?? 0);
+      want = Math.max(want, this.restAt(i));
       const drop = this.drops[i];
       if (drop) {
         if (en) drop.set(1);
@@ -514,6 +671,13 @@ export class RebuiltMechanisms implements MechanismSystem {
         if (drop.pos < spec.drop!.clear) want = 0;
       }
       if (climbBusy) want = 0;
+      // A stay-out intake slides back against the loose FUEL: once the heap is squeezed as far as foam goes, it
+      // stops where it is (it cannot crush the FUEL); it comes in as the hopper empties.
+      if (want < ax.pos && this.hopper.pile && !spec.latch && this.hopper.pile.squeeze(this.hopper.items) > MAX_SQUEEZE) {
+        ax.reset(ax.pos); // stalls against the FUEL
+        this.stats.stalls++;
+        return;
+      }
       ax.set(want);
       ax.step(dt);
     });
@@ -522,7 +686,17 @@ export class RebuiltMechanisms implements MechanismSystem {
     this.expandAxis.step(dt);
     this.intaking = wantIntake;
     const room = this.capacity - this.stored;
-    if (wantIntake && room > 0) {
+    cfg.intakes.forEach((spec, i) => {
+      const st = this.stops[i];
+      if (!st) return;
+      const out = this.deploy[i].pos > 0.92 && this.climbLift < 0.01;
+      const taking = wantIntake && i === this.activeIntake && room > 0 && !this.jammed;
+      // FUEL left in the mouth (between the scoop bars and the stop) when the roller stops taking it is rolled back
+      // out (the roller runs outward, as a team reverses a full intake); the stop closes once the mouth is clear.
+      const inMouth = out && !taking ? this.clearMouth(spec, st, ctx) : false;
+      st.on = out && !taking && !inMouth;
+    });
+    if (wantIntake && room > 0 && !this.jammed) {
       const spec = cfg.intakes[this.activeIntake];
       const u = this.deploy[this.activeIntake].pos;
       if (u > 0.88) {
@@ -535,6 +709,8 @@ export class RebuiltMechanisms implements MechanismSystem {
           const r = toRobotFrame(pose, f.x, f.y);
           const local = this.tmp.set(r.x, f.h - this.climbLift, -r.y);
           if (!touchesRoller(spec, u, local, C.FUEL_R)) continue;
+          // The queue ahead must have room, and no heap ball may sit right at the roller's start: otherwise the FUEL waits a moment.
+          if (!this.roomAt(local) || !this.startClear(local)) continue;
           // Record how far the ball was from the roller surface when taken (it must be touching).
           this.stats.maxCaptureGap = Math.max(this.stats.maxCaptureGap, rollerGap(spec, u, local, C.FUEL_R));
           this.stats.captures++;
@@ -551,18 +727,63 @@ export class RebuiltMechanisms implements MechanismSystem {
       }
     }
 
-    // Balls riding the intake rollers into the hopper.
-    for (let i = 0; i < this.transits.length; i++) {
-      const t = this.transits[i];
+    // Balls riding the intake rollers into the hopper. A FUEL that touches the running intake is carried along its path and
+    // joins the loose FUEL once it is inside the hopper and above its floor (the path passes under the floor's front edge
+    // first). It joins from where it is, and the heap carries it on for that step, so it moves one step's worth. Nothing is
+    // placed inside a surface, so nothing jumps. The queue ahead makes a ball wait; a full hopper holds it at the mouth.
+    // Front-most first.
+    this.transits.sort((a, b) => a.path!.length - a.s - (b.path!.length - b.s));
+    let held = false;
+    let heapSqueeze = -1;
+    // Full (the heap has held the queue back): the intake runs outward and the FUEL on its path rolls back out of
+    // the mouth onto the carpet (nothing stays stuck in the intake). It tries again once the queue has cleared.
+    if (this.hopper.pile && this.jammed) {
+      held = this.transits.length > 0;
       const spec = cfg.intakes[this.activeIntake] ?? cfg.intakes[0];
-      t.s = Math.min(t.s + spec.speed * dt, t.path!.length);
-      t.path!.at(t.s, t.c.pos);
-      // Into the hopper (if its slots are momentarily full, the ball waits at the entry).
-      if (t.s >= t.path!.length && this.hopper.add(t.c)) {
+      for (let i = 0; i < this.transits.length; i++) {
+        const t = this.transits[i];
+        t.s = Math.max(0, t.s - spec.speed * REVERSE * dt);
+        t.path!.at(t.s, t.c.pos);
+        if (t.s > 0) continue;
+        this.spit(t, spec, ctx);
         this.transits.splice(i, 1);
         i--;
       }
     }
+    for (let i = 0; i < this.transits.length && !(this.hopper.pile && this.jammed); i++) {
+      const t = this.transits[i];
+      const spec = cfg.intakes[this.activeIntake] ?? cfg.intakes[0];
+      const pile = this.hopper.pile;
+      // The heap is pushed aside by the incoming ball (it is an obstacle in the pile step). Where the heap cannot
+      // move out of its way (jammed against the walls and net), the ball stops: the hopper is physically full.
+      const atHeap = pile && (t.s >= t.path!.length || this.hopper.joinable(t.c.pos, this.values));
+      // ...and while the heap is already squeezed as far as foam goes, nothing more joins it.
+      if (atHeap && heapSqueeze < 0) heapSqueeze = pile!.squeeze(this.hopper.items);
+      if (atHeap && (heapSqueeze > MAX_SQUEEZE || !pile!.apart(t.c.pos, this.hopper.items, undefined, JAM_OVERLAP))) {
+        held = true;
+        continue;
+      }
+      if (atHeap) {
+        if (this.hopper.enter(t.c, t.c.pos, this.values, travelVelocity(t.path!, t.s, spec.speed))) {
+          this.transits.splice(i, 1);
+          i--;
+          continue;
+        }
+      }
+      const next = Math.min(t.s + spec.speed * dt, t.path!.length);
+      t.path!.at(next, this.tmp2);
+      if (!this.roomAt(this.tmp2, t.c)) continue; // another ball is in the way for a moment: wait a step
+      if (pile && this.hopper.full && this.hopper.joinable(this.tmp2, this.values)) continue; // full: hold it at the mouth
+      t.s = next;
+      t.c.pos.copy(this.tmp2);
+      // Lattice: into the hopper at the path's end (a full lattice holds the ball here).
+      if (!pile && t.s >= t.path!.length && this.hopper.enter(t.c, t.c.pos, this.values, travelVelocity(t.path!, t.s, spec.speed))) {
+        this.transits.splice(i, 1);
+        i--;
+      }
+    }
+
+    this.jamT = held ? Math.min(2 * JAM_TIME, this.jamT + dt) : Math.max(0, this.jamT - dt);
 
     // ---- Shooter ------------------------------------------------------------------------
     this.passing = wantShoot && input.alt && !input.score;
@@ -621,23 +842,24 @@ export class RebuiltMechanisms implements MechanismSystem {
     this.flywheel.step(dt);
     this.feeding = ready;
     const stage = cfg.feeder.stage ?? 1;
-    // A dye rotor only lifts FUEL while it turns forward: load the feeder once there is a shot to take.
+    // A dye rotor with a scoop only lifts FUEL while it turns forward: load the feeder once there is a shot to take.
     this.loading = !!this.bowl && aimed && !ready && this.feeder.inLane(0) < stage;
     this.rollers = this.intaking || (!!this.bowl && this.stored > 0 && (this.feeding || this.deploy[0].vel < -0.01));
 
     // ---- Hopper → feeder lanes → shooter exit ----------------------------------------------
     this.updateLayout();
-    if (this.bowl) {
-      this.bowl.rolling = this.rollers;
-      this.feelMotion(this.bowl.accel, ctx, dt);
-    }
-    this.hopper.step(dt, this.transits.map((t) => t.c));
+    if (this.bowl) this.bowl.rolling = this.rollers;
+    // (The bowl's rotor holds the balls in the feeder clear of the heap.)
+    const outside = this.bowl ? this.transits : [...this.transits, ...this.feeder.items];
+    this.hopper.step(dt, this.pileEnv(dt, ctx), outside.map((t) => t.c.pos));
     for (let lane = 0; lane < cfg.feeder.lanes; lane++) {
       if (!this.hopper.count) break;
-      // Feed continuously while firing; otherwise stage a ball or more per lane.
-      if (!this.feeder.laneFree(lane) || (!ready && this.feeder.inLane(lane) >= stage)) continue;
-      const c = this.hopper.take();
-      if (c) this.feeder.add(c, lane);
+      // Feed continuously while firing; otherwise stage a ball (or more) per lane. (A physical pile gives
+      // up a ball only when one is at its inlet.)
+      if (this.feeder.laneFree(lane) && (ready || this.feeder.inLane(lane) < stage)) {
+        const b = this.hopper.take(this.laneZ(lane));
+        if (b) this.feeder.add(b, lane);
+      }
     }
     if (sh) this.feeder.step(
       dt,
@@ -666,23 +888,10 @@ export class RebuiltMechanisms implements MechanismSystem {
 
     if (!this.action) {
       if (!this.capacity) this.action = this.intaking ? 'Intake out · rollers running (no hopper on this build yet)' : 'Space: run the intake';
-      else if (this.intaking) this.action = this.stored >= this.capacity ? 'Hopper full' : `Intaking FUEL · ${this.stored}/${this.capacity}`;
+      else if (this.intaking) this.action = this.stored >= this.capacity || this.jammed ? `Hopper full · ${this.stored}` : Number.isFinite(this.capacity) ? `Intaking FUEL · ${this.stored}/${this.capacity}` : `Intaking FUEL · ${this.stored}`;
       else this.action = this.stored ? `K: shoot ${this.stored} FUEL into your HUB` : 'Space: intake FUEL';
     }
     return ev;
-  }
-
-  /** Robot-frame acceleration, smoothed over a few steps and capped (a crash shouldn't fling the load about). */
-  private feelMotion(out: THREE.Vector3, ctx: MechContext, dt: number) {
-    const v = ctx.velocity;
-    const last = this.lastVel ?? v;
-    const ax = (v.x - last.x) / dt;
-    const ay = (v.y - last.y) / dt;
-    this.lastVel = { x: v.x, y: v.y };
-    const c = Math.cos(ctx.pose.heading);
-    const s = Math.sin(ctx.pose.heading);
-    this.tmp.set(ax * c + ay * s, 0, ax * s - ay * c).clampLength(0, 6);
-    out.lerp(this.tmp, 1 - Math.exp(-dt / 0.05));
   }
 
   animate(model: RobotModel, dt: number, alpha = 1) {

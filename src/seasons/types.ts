@@ -71,6 +71,12 @@ export interface SeasonDefinition {
   startPoses: Record<Alliance, Pose2d[]>;
   /** An open spot on the field where the menu shows off the robot. */
   showcasePose: Pose2d;
+  /**
+   * Where the menu camera looks from: field direction from the robot to the camera (rad, CCW from +x)
+   * and how far it sways either side. Pick a view whose sway stays in open field (no field element
+   * between the camera and the robot).
+   */
+  showcaseView: { yaw: number; sweep: number };
   buildField(builder: FieldBuilder): void;
   initialPieces(): PieceSpawn[];
   /** Extra pooled pieces the engine pre-allocates (for human player feeding etc.). */

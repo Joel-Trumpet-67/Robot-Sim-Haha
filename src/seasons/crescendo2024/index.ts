@@ -121,7 +121,10 @@ export const crescendo2024: SeasonDefinition = {
       { x: C.mirrorX(1.3), y: 6.9, heading: Math.PI },
     ],
   },
-  showcasePose: { x: 4.1, y: 1.75, heading: 0.6 },
+  // Open carpet between the wing line and the center line; the camera sways in from the center-line
+  // NOTES with the blue STAGE and alliance wall behind the robot.
+  showcasePose: { x: 6.6, y: 1.6, heading: 0.6 },
+  showcaseView: { yaw: 0, sweep: 0.5 },
   buildField: buildCrescendoField,
   poolSize: 8,
   preload: { type: 'note', count: 1 },

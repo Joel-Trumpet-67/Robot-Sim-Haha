@@ -1,5 +1,6 @@
 export type DriveMode = 'field' | 'robot' | 'camera';
 export type ShadowQuality = 'off' | 'medium' | 'high';
+export type EffectsQuality = 'on' | 'off';
 
 export interface SimSettings {
   /** Fraction of the robot's top speed the sticks map to. */
@@ -16,6 +17,8 @@ export interface SimSettings {
   commandSlew: number;
   driveMode: DriveMode;
   shadows: ShadowQuality;
+  /** Ambient occlusion + bloom post-processing. */
+  effects: EffectsQuality;
   fov: number;
   showModuleOverlay: boolean;
   volume: number;
@@ -30,7 +33,8 @@ export const DEFAULT_SETTINGS: SimSettings = {
   commandSlew: 0,
   driveMode: 'field',
   shadows: 'high',
-  fov: 60,
+  effects: 'on',
+  fov: 40,
   showModuleOverlay: true,
   volume: 0.6,
 };

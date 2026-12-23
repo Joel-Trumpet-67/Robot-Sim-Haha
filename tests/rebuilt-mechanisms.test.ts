@@ -2,10 +2,14 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { capturePath, rollerAt, rollerGap, touchesRoller } from '../src/robot/mech/intake';
 import { Axis, aimTurret, Polyline } from '../src/robot/mech/motion';
+import { BowlHopper } from '../src/robot/mech/bowlHopper';
 import { Hopper } from '../src/robot/mech/storage';
 import { rebuilt2026 } from '../src/seasons/rebuilt2026';
-import { FUEL_R } from '../src/seasons/rebuilt2026/constants';
-import type { RebuiltMech } from '../src/seasons/rebuilt2026/mechanisms';
+import { FUEL_R, TRENCH_CLEAR } from '../src/seasons/rebuilt2026/constants';
+import { RebuiltMechanisms, type RebuiltMech } from '../src/seasons/rebuilt2026/mechanisms';
+import { loadModels } from './fixtures/models';
+
+await loadModels();
 
 /*
  * Geometry checks for every REBUILT robot's mechanism spec: the intake really reaches the carpet
@@ -41,16 +45,64 @@ describe('mechanism primitives', () => {
   });
 });
 
+describe('HighTide intake scoop (shared, here on 1323): drops against the bumper and pushes FUEL into the roller', () => {
+  const def = rebuilt2026.robots.find((r) => r.teamNumber === '1323')!;
+  const spec = (def.mech as RebuiltMech).intakes[0];
+  const face = def.frameLength / 2 + def.bumperThickness;
+  it('rests against the bumper face, low, when the slide is out', () => {
+    const bars = spec.bars!(1);
+    const gap = Math.min(...bars.map((b) => b.at[0] - b.r - face));
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThan(0.005);
+    for (const b of bars) expect(b.at[1] + b.r).toBeLessThan(def.bumperTop);
+  });
+  it('a FUEL coming in under the roller is pushed up into it', () => {
+    // The ball (on the carpet) stops on the first bar it meets.
+    const hits = spec.bars!(1).map((b) => ({ b, x: b.at[0] + Math.sqrt((FUEL_R + b.r) ** 2 - (FUEL_R - b.at[1]) ** 2) }));
+    const first = hits.reduce((p, q) => (q.x > p.x ? q : p));
+    expect(first.b.at[1], 'bar below the ball center: pushes it up').toBeLessThan(FUEL_R);
+    expect(rollerGap(spec, 1, new THREE.Vector3(first.x, FUEL_R, 0), FUEL_R), 'ball against the roller').toBeLessThan(0.006);
+  });
+  it('is folded up above the bumper when the slide is in', () => {
+    for (const b of spec.bars!(0)) expect(b.at[1] - b.r).toBeGreaterThan(def.bumperTop);
+  });
+});
+
+describe('4414 hood: raised for a shot, the robot is taller than the TRENCH arm', () => {
+  const def = rebuilt2026.robots.find((r) => r.teamNumber === '4414')!;
+  const m = def.mech as RebuiltMech;
+  const hood = m.shooter!.hood as { min: number; stow?: number };
+  const mech = new RebuiltMechanisms(m, def.frameLength / 2 + def.bumperThickness + 0.02, def.height);
+  const top = (angle: number) => {
+    mech.hood!.reset(angle);
+    return def.height + mech.extraHeight;
+  };
+  it('stowed, the robot still drives under the TRENCH', () => {
+    expect(top(hood.stow ?? hood.min)).toBeLessThan(TRENCH_CLEAR);
+  });
+  it('at the lowest shooting angle, the hood reaches into the TRENCH arm', () => {
+    console.log(`4414 hood top: stowed ${(top(hood.stow ?? hood.min) * 1000).toFixed(0)} mm, shooting ${(top(hood.min) * 1000).toFixed(0)} mm, TRENCH ${(TRENCH_CLEAR * 1000).toFixed(0)} mm`);
+    expect(top(hood.min)).toBeGreaterThan(TRENCH_CLEAR);
+  });
+  it('the robot grows smoothly as the hood rises', () => {
+    let prev = top(hood.stow ?? hood.min);
+    for (let a = hood.stow ?? hood.min; a >= hood.min; a -= 0.02) {
+      const t = top(a);
+      expect(t).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = t;
+    }
+  });
+});
+
 describe('REBUILT robots', () => {
   for (const def of rebuilt2026.robots) {
     const m = def.mech as RebuiltMech;
-    const face = def.frameLength / 2 + def.bumperThickness;
+    const face = def.frameLength / 2 + (def.bumperFront ?? def.bumperThickness);
     describe(`${def.teamNumber} ${def.robotName}`, () => {
-      const lattice = 'bins' in m.hopper ? m.hopper : null;
-      it.skipIf(!lattice)('hopper lattice holds the stated capacity', () => {
-        const h = new Hopper(lattice!, FUEL_R);
-        expect(h.slots.length + m.feeder.lanes, `${def.teamNumber} slots + staged`).toBeGreaterThanOrEqual(m.hopper.capacity);
-        console.log(`${def.teamNumber}: ${h.slots.length} slots for capacity ${m.hopper.capacity}`);
+      it('hopper holds the stated capacity (lattice slots, or a physical pile)', () => {
+        const h = 'bowl' in m.hopper ? new BowlHopper(m.hopper, FUEL_R) : new Hopper(m.hopper, FUEL_R);
+        expect(h.capacity + m.feeder.lanes, `${def.teamNumber} capacity + staged`).toBeGreaterThanOrEqual(m.hopper.capacity);
+        console.log(`${def.teamNumber}: ${h.capacity} ${'bowl' in m.hopper || m.hopper.pile ? 'physical' : 'lattice'} slots for capacity ${m.hopper.capacity}`);
       });
       for (const spec of m.intakes) {
         it(`intake (${spec.side > 0 ? 'front' : 'back'}, ${spec.motion.kind}) deploys over the bumper to the carpet`, () => {
@@ -60,6 +112,21 @@ describe('REBUILT robots', () => {
           expect(ry - spec.rollerR, 'roller low enough to meet a FUEL').toBeLessThan(FUEL_R * 2);
           expect(ry - spec.rollerR, 'roller above the carpet').toBeGreaterThan(0);
         });
+        if (spec.bars) {
+          it("the intake's bars never pass through the bumper", () => {
+            // Side view (intake frame): the bumper is the box frame edge → face, bottom → top.
+            let minClear = Infinity;
+            for (let k = 0; k <= 400; k++) {
+              for (const b of spec.bars!(k / 400)) {
+                const dx = Math.max(def.frameLength / 2 - b.at[0], 0, b.at[0] - face);
+                const dy = Math.max(def.bumperBottom - b.at[1], 0, b.at[1] - def.bumperTop);
+                minClear = Math.min(minClear, Math.hypot(dx, dy) - b.r);
+              }
+            }
+            expect(minClear, 'bar clearance from the bumper').toBeGreaterThan(0);
+            console.log(`${def.teamNumber}: intake bars stay ${(minClear * 1000).toFixed(1)} mm clear of the bumper`);
+          });
+        }
         it('intake stows inside the robot', () => {
           const [sx, sy] = rollerAt(spec, 0);
           expect(sx, 'stowed roller inside the bumpers').toBeLessThan(face);
@@ -67,13 +134,15 @@ describe('REBUILT robots', () => {
         });
         it.skipIf(m.hopper.capacity === 0)('a FUEL in front of the deployed roller is captured and carried inside', () => {
           const [rx, ry] = rollerAt(spec, 1);
-          // On the carpet, 5 mm short of a roller whose axle may be higher than the ball's center.
-          const reach = Math.sqrt((spec.rollerR + FUEL_R) ** 2 - Math.max(0, ry - FUEL_R) ** 2);
-          const ball = new THREE.Vector3(spec.side * (rx + reach + 0.005), FUEL_R, 0);
+          // A FUEL on the carpet just touching the roller (a compression roller sits above it).
+          const reach = spec.rollerR + FUEL_R + 0.005;
+          const dy = Math.min(reach * 0.95, Math.max(0, ry - FUEL_R));
+          const ball = new THREE.Vector3(spec.side * (rx + Math.sqrt(reach * reach - dy * dy)), FUEL_R, 0);
           expect(touchesRoller(spec, 1, ball, FUEL_R)).toBe(true);
           expect(rollerGap(spec, 1, ball, FUEL_R)).toBeLessThan(0.02);
           // Not when stowed.
           expect(touchesRoller(spec, 0, ball, FUEL_R)).toBe(false);
+          void ry;
           const path = capturePath(spec, 1, ball, FUEL_R);
           const end = path[path.length - 1];
           // The ball is pulled over the roller into the robot side (an extending hopper may sit

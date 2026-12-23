@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LB } from '../../../util/units';
 import { RobotModel } from '../../../robot/RobotModel';
-import { M, plate, roundedRect } from '../../../robot/parts';
+import { boltHeads, M, plate, roundedRect } from '../../../robot/parts';
 import { bumpers, electronics, frame, swerveConfig, swerveModules } from '../../../robot/kit';
 import type { Alliance } from '../../types';
 import type { DrumShooter, RebuiltMech, ShooterBase } from '../mechanisms';
@@ -11,6 +11,7 @@ import {
   BUMPER_TOP,
   boxEdges,
   def2026,
+  rail,
   drumShooterModel,
   IN,
   intakeModel,
@@ -39,6 +40,7 @@ const L = IN(27.5);
 const W = IN(27);
 const HL = L / 2;
 const SILVER = 0xc4c9cf;
+const HOP_FRAME = 0x2c2f34;
 const COLORS = { primary: 0x1f6a3a, accent: 0x2fd05a, frame: SILVER };
 const drivetrain = swerveConfig(L, W, { driveRatio: 7.03 });
 
@@ -208,12 +210,29 @@ function buildModel(alliance: Alliance): RobotModel {
   ch.rotation.set(-Math.PI / 2, Math.PI / 4, 0, 'YXZ');
   ch.position.set(hx1 - chamfer / 2, hy1 - chamfer / 2, 0);
   hop.add(ch);
-  boxEdges(hop, hx0, hx1, hy0, hy1 - chamfer, -hz, hz, SILVER, IN(0.6), false);
+  // Framing (binder CAD renders and the Einstein photo): dark flat bar bolted along every panel edge,
+  // the chamfer and the back of the side panels included. Assumed: 0.6" bar, bolts about every 2".
+  boxEdges(hop, hx0, hx1, hy0, hy1 - chamfer, -hz, hz, HOP_FRAME, IN(0.6), false);
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   for (const z of [hz, -hz]) {
-    const r1 = new THREE.Mesh(new THREE.BoxGeometry(hx1 - chamfer - hx0, IN(0.6), IN(0.6)), M.tube(SILVER));
+    const r1 = new THREE.Mesh(new THREE.BoxGeometry(hx1 - chamfer - hx0, IN(0.6), IN(0.6)), M.tube(HOP_FRAME));
     r1.position.set((hx0 + hx1 - chamfer) / 2, hy1, z);
     hop.add(r1);
+    rail(hop, V(hx1, hy1 - chamfer, z), V(hx1 - chamfer, hy1, z), HOP_FRAME, IN(0.6), IN(0.6));
+    rail(hop, V(hx0, hy1 - chamfer, z), V(hx0, hy1, z), HOP_FRAME, IN(0.6), IN(0.6));
   }
+  rail(hop, V(hx1 - chamfer, hy1, -hz), V(hx1 - chamfer, hy1, hz), HOP_FRAME, IN(0.6), IN(0.6));
+  const outline: [number, number][] = [[hx0, hy0], [hx1, hy0], [hx1, hy1 - chamfer], [hx1 - chamfer, hy1], [hx0, hy1]];
+  const bolts: THREE.Vector3[] = [];
+  outline.forEach(([ax, ay], i) => {
+    const [bx, by] = outline[(i + 1) % outline.length];
+    const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / IN(2)));
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n;
+      for (const z of [hz, -hz]) bolts.push(V(ax + (bx - ax) * t, ay + (by - ay) * t, z + Math.sign(z) * IN(0.34)));
+    }
+  });
+  hop.add(boltHeads(bolts, IN(0.12), IN(0.08), M.anodized(0x18191c)));
   const slide = mech.expand ? HL + IN(11) - hx1 : 0;
   m.addDriver('expand', (e) => (hop.position.x = e * slide));
 

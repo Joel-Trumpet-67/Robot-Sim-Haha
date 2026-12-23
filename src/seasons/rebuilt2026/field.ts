@@ -6,6 +6,7 @@ import { markerTexture } from '../../render/decals';
 import { inches } from '../../util/units';
 import type { Alliance } from '../types';
 import * as C from './constants';
+import { fuelGeometry, fuelMaterial } from './pieces';
 
 /*
  * REBUILT field, modeled on the 2026 game manual figures (section 5). The signature read is a
@@ -552,8 +553,8 @@ function buildDepot(b: FieldBuilder, a: Alliance) {
     b.beam(p, q, 0, bh, bw, M.coat[a], vis);
 }
 
-const fuelMat = new THREE.MeshStandardMaterial({ color: 0xffd21a, roughness: 0.75 });
-const fuelGeo = new THREE.SphereGeometry(C.FUEL_R, 14, 10);
+const fuelMat = fuelMaterial;
+const fuelGeo = fuelGeometry;
 
 /** OUTPOST (5.9): corner assembly with the 15° CHUTE, its door, and the CORRAL slot. */
 function buildOutpost(b: FieldBuilder, a: Alliance) {

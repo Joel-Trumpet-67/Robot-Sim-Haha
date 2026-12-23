@@ -52,13 +52,29 @@ export interface IntakeSpec {
   speed: number;
   /** Ball-center path over the roller into the robot, as offsets from the deployed roller center. */
   entry: P2[];
+  /**
+   * The roller rides on top of the FUEL and squeezes it underneath (compression) instead of
+   * pulling it over the top: the captured path runs under the roller, then along `entry`.
+   */
+  under?: boolean;
   /** Deploys once at the start of the match and stays latched down (e.g. 4414). */
   latch?: boolean;
+  /**
+   * Stays out once deployed (the intake button deploys it) until the driver brings it in with the
+   * separate stow input (e.g. 4414's rack slides, which are held where they stop).
+   */
+  stayOut?: boolean;
   /** Seconds the intake stays out after the button is released. */
   holdTime?: number;
   /**
+   * Physical bars that push game pieces (e.g. a scoop's bars), in the intake frame at deploy
+   * fraction u, so parts that swing as the intake moves are described once for the model, the
+   * colliders (u = 1) and the tests. Default: the deployed main roller at ball height.
+   */
+  bars?: (u: number) => IntakeBar[];
+  /**
    * Ball-center path (intake frame, deployed) for a roller that pulls FUEL in UNDERNEATH it, from the
-   * first contact on the carpet into the robot. Replaces the default path over the roller + `entry`.
+   * first contact on the carpet into the robot. Replaces the path round the roller + `entry`.
    */
   route?: P2[];
   /**
@@ -68,8 +84,13 @@ export interface IntakeSpec {
   drop?: DropRoller;
   /** How far out (0..1) the resting intake stays with this many FUEL aboard (an extending hopper). */
   rest?: (stored: number) => number;
-  /** Parts of the deployed intake that push game pieces. Default: the main roller at ball height. */
-  bars?: IntakeBar[];
+  /** How far the intake's front edge (its side plates) reaches ahead of the roller axis (m): FUEL the roller is not taking is held ahead of it. */
+  front?: number;
+  /**
+   * Half-width of the hopper the path ends in (m), when it is narrower than the roller (e.g. 5000's front
+   * intake is wider than its hopper): the entry points steer the ball in to it.
+   */
+  pathHalfW?: number;
 }
 
 export interface DropRoller {
@@ -85,7 +106,6 @@ export interface DropRoller {
   clear: number;
 }
 
-/** A bar across the deployed intake, in the intake frame. */
 export interface IntakeBar {
   at: P2;
   r: number;
@@ -155,8 +175,8 @@ export function rollerGap(spec: IntakeSpec, u: number, p: THREE.Vector3, r: numb
 
 /**
  * Robot-frame path a captured FUEL follows: from where it touched the roller, around the top of
- * the roller (it is pulled over it), then along the intake's entry guides into the robot. An
- * under-roller intake (`route`) pulls it in below the roller instead.
+ * the roller (it is pulled over it), then along the intake's entry guides into the robot. An intake
+ * with a measured `route` follows that instead.
  */
 export function capturePath(spec: IntakeSpec, u: number, p: THREE.Vector3, r: number): THREE.Vector3[] {
   const [rx, ry] = rollerAt(spec, u);
@@ -171,9 +191,14 @@ export function capturePath(spec: IntakeSpec, u: number, p: THREE.Vector3, r: nu
     return pts.map((q) => intakeToRobot(spec, q.x, q.y, q.z, q));
   }
   const rr = spec.rollerR + r;
-  const a0 = Math.max(-0.4, Math.atan2(p.y - ry, xi - rx));
-  // Start exactly where the ball is (no jump), then ride the roller toward the intake's center.
-  const pts = [new THREE.Vector3(xi, p.y, spec.side * p.z), ...arcPoints(rx, ry, zi, rr, a0, Math.max(a0, Math.PI * 0.62), 5)];
-  for (const [ex, ey] of spec.entry) pts.push(new THREE.Vector3(rx + ex, ry + ey, zi));
+  const at = Math.atan2(p.y - ry, xi - rx);
+  const a0 = Math.max(-0.4, at);
+  // Start exactly where the ball is (no jump), then ride the roller toward the intake's center:
+  // over its top, or (compression intakes) squeezed under it.
+  const arc = spec.under ? arcPoints(rx, ry, zi, rr, at, Math.min(at, -Math.PI * 0.75), 6) : arcPoints(rx, ry, zi, rr, a0, Math.max(a0, Math.PI * 0.62), 5);
+  const pts = [new THREE.Vector3(xi, p.y, spec.side * p.z), ...arc];
+  const hw = spec.pathHalfW;
+  const ze = hw === undefined ? zi : Math.max(-hw + r, Math.min(hw - r, zi));
+  for (const [ex, ey] of spec.entry) pts.push(new THREE.Vector3(rx + ex, ry + ey, ze));
   return pts.map((q) => intakeToRobot(spec, q.x, q.y, q.z, q));
 }
