@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import type { ContactBar, DriveAssist, MechanismSystem, MechContext, MechEvent, MechHud, MechInput } from '../../robot/mechanism';
 import { toRobotFrame } from '../../robot/mechanism';
 import type { RobotModel } from '../../robot/RobotModel';
-import { capturePath, rollerAt, rollerGap, touchesRoller, type IntakeSpec } from '../../robot/mech/intake';
+import { BowlHopper, type BowlHopperSpec } from '../../robot/mech/bowlHopper';
+import { capturePath, rollerAt, rollerGap, touchesRoller, type IntakeBar, type IntakeSpec } from '../../robot/mech/intake';
 import { aimTurret, arcPoints, Axis, Polyline } from '../../robot/mech/motion';
-import { carried, Feeder, Hopper, type Carried, type HopperSpec, type Transit } from '../../robot/mech/storage';
+import { carried, Feeder, Hopper, type Carried, type HopperSpec, type PieceStore, type Transit } from '../../robot/mech/storage';
 import type { Pose2d } from '../types';
 import { clamp, wrapAngle } from '../../util/math';
 import { G } from '../../util/units';
@@ -46,6 +47,14 @@ export interface TurretShooter {
   feedIn: [number, number, number][];
   /** Height where the ball reaches the top of the turret column. */
   columnTop: number;
+  /**
+   * Dye rotor that lifts the FUEL itself (instead of feedIn + columnTop): ball path from the scoop's
+   * mouth up through the tower, turning with the rotor (rotor frame x, y, z), then up the turret's
+   * neck, turning with the turret (distance along its yaw, y).
+   */
+  rotorFeed?: { scoop: [number, number, number][]; neck: [number, number][] };
+  /** How far the hood squeezes the ball onto the wheel (m). */
+  squeeze?: number;
 }
 
 export interface ShooterBase {
@@ -61,13 +70,19 @@ export type ShooterSpec = (DrumShooter | TurretShooter) & ShooterBase;
 /** Per-robot REBUILT mechanisms (all geometry in the robot frame, meters/radians). */
 export interface RebuiltMech {
   intakes: IntakeSpec[];
-  hopper: HopperSpec;
-  /** Balls side by side through the feeder, lateral spacing, total feed rate (balls/s). */
-  feeder: { lanes: number; laneSpacing: number; bps: number };
+  hopper: HopperSpec | BowlHopperSpec;
+  /**
+   * Balls side by side through the feeder, lateral spacing, total feed rate (balls/s); balls staged
+   * per lane while not firing (default 1) and how far short of the exit the first one waits (m).
+   */
+  feeder: { lanes: number; laneSpacing: number; bps: number; stage?: number; stageBack?: number };
   /** Absent while a robot is being rebuilt subsystem by subsystem (e.g. drivetrain + intake only). */
   shooter?: ShooterSpec;
-  /** Dye rotor / spindexer spin (rad/s) idle and while feeding. */
-  rotor?: { idle: number; feed: number };
+  /**
+   * Dye rotor / spindexer spin (rad/s) idle and while feeding, its acceleration (rad/s², default 12),
+   * and how far out the hopper's front must be for the rotor to turn (deploy fraction).
+   */
+  rotor?: { idle: number; feed: number; accel?: number; open?: number };
   /** Hopper expansion released by the first intake deploy and latched (seconds to deploy). */
   expand?: number;
   /** Intake retracts while shooting to push the last FUEL into the shooter (and lifts a linked floor). */
@@ -93,10 +108,14 @@ interface Aim {
 
 export class RebuiltMechanisms implements MechanismSystem {
   readonly assist: DriveAssist = { heading: null, target: null };
-  readonly hopper: Hopper;
+  readonly hopper: PieceStore;
+  /** The same hopper when it is a dye-rotor bowl with loose FUEL. */
+  private readonly bowl: BowlHopper | null;
   readonly feeder: Feeder;
   /** Intake deploy fractions (0 stowed … 1 deployed). */
   readonly deploy: Axis[];
+  /** Drop-down rollers (0 stowed … 1 down), for intakes that have one. */
+  readonly drops: (Axis | null)[];
   readonly turret: Axis | null;
   readonly hood: Axis | null;
   /** Flywheel surface speed as ball exit speed (m/s). */
@@ -114,7 +133,12 @@ export class RebuiltMechanisms implements MechanismSystem {
   private rotorAngle = 0;
   private rotorSpeed = 0;
   private feeding = false;
+  /** The rotor is loading the feeder while the shooter gets ready. */
+  private loading = false;
   private intaking = false;
+  /** Intake rollers turning. */
+  private rollers = false;
+  private lastVel: { x: number; y: number } | null = null;
   private evCd = 0;
   private shotCd = 0;
   private failCd = 0;
@@ -134,10 +158,12 @@ export class RebuiltMechanisms implements MechanismSystem {
     /** Robot stowed height: FUEL heaped above it (in a net) makes the robot taller. */
     private readonly height = Infinity,
   ) {
-    this.hopper = new Hopper(cfg.hopper, C.FUEL_R);
+    this.bowl = 'bowl' in cfg.hopper ? new BowlHopper(cfg.hopper, C.FUEL_R) : null;
+    this.hopper = this.bowl ?? new Hopper(cfg.hopper as HopperSpec, C.FUEL_R);
     const gap = 2 * C.FUEL_R + 0.01;
-    this.feeder = new Feeder(cfg.feeder.lanes, gap, cfg.feeder.lanes ? (cfg.feeder.bps / cfg.feeder.lanes) * gap : 0, 0.09);
+    this.feeder = new Feeder(cfg.feeder.lanes, gap, cfg.feeder.lanes ? (cfg.feeder.bps / cfg.feeder.lanes) * gap : 0, cfg.feeder.stageBack ?? 0.09);
     this.deploy = cfg.intakes.map((s) => new Axis(0, 1, 1 / s.deployTime, 6 / s.deployTime));
+    this.drops = cfg.intakes.map((s) => (s.drop ? new Axis(0, 1, 1 / s.drop.time, 12 / s.drop.time) : null));
     this.holdT = cfg.intakes.map(() => 0);
     this.latched = cfg.intakes.map(() => false);
     const sh = cfg.shooter;
@@ -175,20 +201,25 @@ export class RebuiltMechanisms implements MechanismSystem {
     this.cfg.intakes.forEach((spec, i) => {
       // The deployed roller, pushing at the FUEL's equator so a ball is shoved along rather than
       // pressed into the carpet; or the intake's own bars (spec.bars, deployed positions).
-      // Active once the intake is (nearly) all the way out.
+      // Active once the intake is (nearly) all the way out, or the drop-down arm is down.
       const [rx, ry] = rollerAt(spec, 1);
-      const bars = spec.bars ? spec.bars(1) : [{ at: [rx, Math.min(ry, C.FUEL_R)] as [number, number], r: spec.rollerR }];
+      const bars: IntakeBar[] = spec.bars ?? [{ at: [rx, Math.min(ry, C.FUEL_R)], r: spec.rollerR }];
       bars.forEach((b, k) => {
         const key = `${i}:${k}`;
         let c = this.barMap.get(key);
         if (!c) {
-          c = { x: spec.side * b.at[0], y: b.at[1], z: 0, halfLength: spec.width / 2 - b.r, r: b.r, on: false };
+          c = { x: spec.side * b.at[0], y: b.at[1], z: 0, halfLength: b.half ?? spec.width / 2 - b.r, r: b.r, on: false };
           this.barMap.set(key, c);
           this.contacts.push(c);
         }
-        c.on = this.deploy[i].pos > 0.92 && this.climbLift < 0.01;
+        c.on = (b.drop ? this.drops[i]!.pos > 0.97 : this.deploy[i].pos > 0.92) && this.climbLift < 0.01;
       });
     });
+  }
+  /** Where intake i settles when it isn't used (deploy fraction): stowed, latched out, or held out by the FUEL aboard. */
+  restAt(i: number) {
+    const spec = this.cfg.intakes[i];
+    return spec.latch ? 1 : spec.rest?.(this.stored) ?? 0;
   }
   /** FUEL inside the robot (intake path + hopper + feeder). */
   get stored() {
@@ -196,7 +227,7 @@ export class RebuiltMechanisms implements MechanismSystem {
   }
   /** FUEL the robot can hold: hopper slots plus one staged ball per feeder lane. */
   get capacity() {
-    return Math.min(this.cfg.hopper.capacity, this.hopper.slots.length + this.cfg.feeder.lanes);
+    return Math.min(this.cfg.hopper.capacity, this.hopper.capacity + this.cfg.feeder.lanes);
   }
   get hoodAngle() {
     const h = this.cfg.shooter?.hood;
@@ -222,6 +253,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     this.hopper.clear();
     this.feeder.clear();
     this.deploy.forEach((a) => a.reset(0));
+    this.drops.forEach((a) => a?.reset(0));
     this.holdT.fill(0);
     this.latched = this.cfg.intakes.map(() => false);
     if (this.turret) this.turret.reset((this.cfg.shooter as TurretShooter).turret.home);
@@ -236,7 +268,8 @@ export class RebuiltMechanisms implements MechanismSystem {
     this.hanging = 0;
     this.climbTarget = 0;
     this.assist.heading = this.assist.target = null;
-    this.feeding = this.intaking = false;
+    this.feeding = this.loading = this.intaking = this.rollers = false;
+    this.lastVel = null;
     this.updateLayout();
   }
 
@@ -283,6 +316,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     const sh = this.cfg.shooter!;
     const elev = this.hoodAngle;
     const rr = (sh.kind === 'drum' ? sh.drumR : sh.wheelR) + C.FUEL_R;
+    const squeeze = sh.kind === 'turret' ? sh.squeeze ?? 0 : 0;
     let cx: number, cy: number, cz: number, ux: number, uz: number;
     if (sh.kind === 'drum') {
       [cx, cy] = sh.drum;
@@ -299,18 +333,30 @@ export class RebuiltMechanisms implements MechanismSystem {
     }
     // The ball wraps clockwise over the wheel (in the firing plane) and leaves tangent to it.
     const a1 = Math.PI / 2 + elev;
-    return arcPoints(0, cy, 0, rr, Math.PI * 1.25, a1, 6).map((p) => {
-      const u = p.x;
-      return new THREE.Vector3(cx + ux * u, p.y, cz + uz * u);
+    return arcPoints(0, cy, 0, rr, Math.PI * 1.25, a1, 6).map((p, i, all) => {
+      // Under the hood the ball is pressed onto the wheel (in over the first third of the arc).
+      const k = 1 - (squeeze / rr) * Math.min(1, (3 * i) / (all.length - 1));
+      const u = p.x * k;
+      return new THREE.Vector3(cx + ux * u, cy + (p.y - cy) * k, cz + uz * u);
     });
   }
 
-  private feedPath(start: THREE.Vector3, lane: number): Polyline {
+  /** Ball path from the hopper to the shooter's exit for the current rotor, turret and hood positions. */
+  feedPath(start: THREE.Vector3, lane: number): Polyline {
     const sh = this.cfg.shooter!;
     const pts = [start];
     if (sh.kind === 'drum') {
       const z = this.laneZ(lane);
       for (const [x, y] of sh.feedIn) pts.push(new THREE.Vector3(x, y, z));
+    } else if (sh.rotorFeed) {
+      const { x, z } = sh.turret;
+      const c = Math.cos(this.rotorAngle);
+      const s = Math.sin(this.rotorAngle);
+      // The scoop's mouth turns with the rotor, and so does the ball in it.
+      pts.length = 0;
+      for (const [px, py, pz] of sh.rotorFeed.scoop) pts.push(new THREE.Vector3(x + px * c - pz * s, py, z + px * s + pz * c));
+      const yaw = this.turret!.pos;
+      for (const [u, py] of sh.rotorFeed.neck) pts.push(new THREE.Vector3(x + Math.cos(yaw) * u, py, z - Math.sin(yaw) * u));
     } else {
       for (const [x, y, z] of sh.feedIn) pts.push(new THREE.Vector3(x, y, z));
       pts.push(new THREE.Vector3(sh.turret.x, sh.columnTop, sh.turret.z));
@@ -460,6 +506,13 @@ export class RebuiltMechanisms implements MechanismSystem {
       else this.holdT[i] = Math.max(0, this.holdT[i] - dt);
       let want = this.latched[i] || this.holdT[i] > 0 ? 1 : 0;
       if (cfg.retractToShoot && wantShoot && !wantIntake && !spec.latch) want = 0;
+      want = Math.max(want, spec.rest?.(this.stored) ?? 0);
+      const drop = this.drops[i];
+      if (drop) {
+        if (en) drop.set(1);
+        drop.step(dt);
+        if (drop.pos < spec.drop!.clear) want = 0;
+      }
       if (climbBusy) want = 0;
       ax.set(want);
       ax.step(dt);
@@ -515,6 +568,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     this.passing = wantShoot && input.alt && !input.score;
     const sh = cfg.shooter;
     let ready = false;
+    let aimed = false;
     if (!sh) {
       if (en && (input.score || input.alt) && !climbBusy) fail('No shooter on this build yet');
     } else if (wantShoot) {
@@ -533,6 +587,7 @@ export class RebuiltMechanisms implements MechanismSystem {
           else if (sh.kind === 'drum') this.assist.heading = wrapAngle(bearing - sh.yaw);
           fail(this.passing ? 'Pass out of reach' : 'No shot from here: move closer or farther');
         } else {
+          aimed = true;
           let yawErr: number;
           if (this.turret) {
             const reach = aimTurret(this.turret, wrapAngle(aim.yaw - pose.heading));
@@ -565,14 +620,24 @@ export class RebuiltMechanisms implements MechanismSystem {
     this.hood?.step(dt);
     this.flywheel.step(dt);
     this.feeding = ready;
+    const stage = cfg.feeder.stage ?? 1;
+    // A dye rotor only lifts FUEL while it turns forward: load the feeder once there is a shot to take.
+    this.loading = !!this.bowl && aimed && !ready && this.feeder.inLane(0) < stage;
+    this.rollers = this.intaking || (!!this.bowl && this.stored > 0 && (this.feeding || this.deploy[0].vel < -0.01));
 
     // ---- Hopper → feeder lanes → shooter exit ----------------------------------------------
     this.updateLayout();
-    this.hopper.step(dt);
+    if (this.bowl) {
+      this.bowl.rolling = this.rollers;
+      this.feelMotion(this.bowl.accel, ctx, dt);
+    }
+    this.hopper.step(dt, this.transits.map((t) => t.c));
     for (let lane = 0; lane < cfg.feeder.lanes; lane++) {
       if (!this.hopper.count) break;
-      // Feed continuously while firing; otherwise stage one ball per lane.
-      if (this.feeder.laneFree(lane) && (ready || this.feeder.inLane(lane) === 0)) this.feeder.add(this.hopper.take()!, lane);
+      // Feed continuously while firing; otherwise stage a ball or more per lane.
+      if (!this.feeder.laneFree(lane) || (!ready && this.feeder.inLane(lane) >= stage)) continue;
+      const c = this.hopper.take();
+      if (c) this.feeder.add(c, lane);
     }
     if (sh) this.feeder.step(
       dt,
@@ -589,8 +654,10 @@ export class RebuiltMechanisms implements MechanismSystem {
 
     // Dye rotor / spindexer
     if (cfg.rotor) {
-      const want = this.feeding ? cfg.rotor.feed : this.stored ? cfg.rotor.idle : 0;
-      this.rotorSpeed += clamp(want - this.rotorSpeed, -12 * dt, 12 * dt);
+      const free = this.deploy[0].pos >= (cfg.rotor.open ?? 0);
+      const want = !free ? 0 : this.feeding || this.loading ? cfg.rotor.feed : this.stored ? cfg.rotor.idle : 0;
+      const step = (cfg.rotor.accel ?? 12) * dt;
+      this.rotorSpeed += clamp(want - this.rotorSpeed, -step, step);
       this.rotorAngle += this.rotorSpeed * dt;
     }
 
@@ -605,9 +672,23 @@ export class RebuiltMechanisms implements MechanismSystem {
     return ev;
   }
 
+  /** Robot-frame acceleration, smoothed over a few steps and capped (a crash shouldn't fling the load about). */
+  private feelMotion(out: THREE.Vector3, ctx: MechContext, dt: number) {
+    const v = ctx.velocity;
+    const last = this.lastVel ?? v;
+    const ax = (v.x - last.x) / dt;
+    const ay = (v.y - last.y) / dt;
+    this.lastVel = { x: v.x, y: v.y };
+    const c = Math.cos(ctx.pose.heading);
+    const s = Math.sin(ctx.pose.heading);
+    this.tmp.set(ax * c + ay * s, 0, ax * s - ay * c).clampLength(0, 6);
+    out.lerp(this.tmp, 1 - Math.exp(-dt / 0.05));
+  }
+
   animate(model: RobotModel, dt: number, alpha = 1) {
     const cfg = this.cfg;
     cfg.intakes.forEach((_, i) => model.drive(`intake${i}`, this.deploy[i].pos));
+    this.drops.forEach((d, i) => d && model.drive(`drop${i}`, d.pos));
     model.drive('expand', this.expandAxis.pos);
     model.drive('lift', this.values.lift ?? 0);
     const h = cfg.shooter?.hood;
@@ -616,9 +697,9 @@ export class RebuiltMechanisms implements MechanismSystem {
     else if (h) model.drive('hoodUp', this.hoodUp.pos);
     model.drive('rotor', this.rotorAngle);
     model.drive('heap', this.heapTop);
-    model.spin('intake', this.intaking ? 70 : 0, dt);
+    model.spin('intake', this.rollers ? 70 : 0, dt);
     model.spin('floor', this.feeding || this.intaking ? 26 : this.stored ? 3 : 0, dt);
-    model.spin('feeder', this.feeding ? 34 : 0, dt);
+    model.spin('feeder', this.feeding || this.loading ? 34 : 0, dt);
     model.spin('flywheel', this.flywheel.pos * 30, dt);
     model.spin('drum', this.flywheel.pos * 22, dt);
     model.spin('hoodRoller', -this.flywheel.pos * 30, dt);

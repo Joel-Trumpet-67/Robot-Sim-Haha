@@ -325,8 +325,9 @@ export class BowlHopper implements PieceStore {
       p.x += (ex / l) * (br + r - l);
       p.y += (ey / l) * (br + r - l);
       touch = true;
-      // Running, the roller's back side moves up and carries the ball with it.
-      if (i === 0 && roll > 0 && ex < 0 && ey < 0.7 * l) {
+      // Running, the roller's back side moves up and carries a low ball over the bumper with it. (Any
+      // higher on the roller it would push the ball forward again and hold it out of the bowl.)
+      if (i === 0 && roll > 0 && ex < 0 && ey < 0.45 * l) {
         p.x += (ey / l) * LIFT * roll;
         p.y += (-ex / l) * LIFT * roll;
       }

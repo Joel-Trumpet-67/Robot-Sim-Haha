@@ -7,14 +7,15 @@ Evidence manifest: docs/ROBOT_REFERENCES.md (2026 section). Checks: `scripts/che
 `tests/rebuilt-mechanisms.test.ts` (geometry). CRESCENDO/REEFSCAPE were intentionally left as they
 were (owner: no extra work beyond the ten robots).
 
-**In progress: 4414 RIPCURRENT is being rebuilt from the team CAD, one subsystem at a time**
-(owner's request; the owner supplies a dimensioned drawing per subsystem). Done: drivetrain +
-intake (`src/seasons/rebuilt2026/robots/ripcurrent4414.ts`: the drawing's numbers are constants at
-the top, measured edges vs. assumed supports are separated). It has no hopper or shooter yet
-(capacity 0, `shooter` omitted), so its scoop pushes FUEL but takes none and the scoring autos
-are hidden for it. Next, when the owner sends the next drawing: the hopper (extending, latched),
-then the dye rotor, then the turret + shooter. For each, set `hopper.capacity`, `feeder` and
-`shooter` back, and give the intake's `entry` path into the new hopper.
+**In progress: 4414 RIPCURRENT now runs on the owner's model** (`ripcurrent4414.glb`, branch
+`claude/zen-knuth-18wkh8`). It drives, intakes, stores loose FUEL, feeds through the dye rotor and shoots
+from the turret in a quick look at the game. The owner said testing can wait, so still to do, before
+deploying to GitHub Pages:
+1. Run `npm test`, then `npm run build && npm run smoke`. Nothing has run since the swap except the
+   typecheck. Watch TRENCH clearance (22.14" tall under 22.25"), autos, and BUMP crossing.
+2. Tune the hopper: a full load drained at about 11 FUEL/s in a bench run, below the 14/s target.
+3. Add unit tests that compare the numbers in `ripcurrent4414.ts` with the model's nodes and check
+   that the FUEL path stays clear of its parts.
 
 Suggested next work (only when the owner asks):
 1. Same physical piece handling for CRESCENDO NOTEs and REEFSCAPE CORAL/ALGAE (the components in

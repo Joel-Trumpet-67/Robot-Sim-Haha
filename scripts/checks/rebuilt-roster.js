@@ -69,13 +69,13 @@
         worst = Math.min(worst, barGap());
       }
       check(M().stored === 0 && !S.pieces.some((p) => p.carried), `${tag}: no hopper yet, so no FUEL is taken`);
-      check(M().contacts.length === m.intakes[0].bars(1).length && M().contacts.every((c) => c.on), `${tag}: deployed scoop bars are physical (${M().contacts.length} colliders)`);
+      check(M().contacts.length === m.intakes[0].bars.length && M().contacts.every((c) => c.on), `${tag}: deployed scoop bars are physical (${M().contacts.length} colliders)`);
       check(worst > -0.02, `${tag}: deployed scoop pushes FUEL without overlapping it (closest ${(worst * 1000).toFixed(0)} mm)`);
     }
     // Released: the intake stays out for its hold time, then retracts over its deploy time.
     run(Math.max(1.3, (m.intakes[0].holdTime ?? 0.35) + m.intakes[0].deployTime + 0.2));
-    const latch = m.intakes[0].latch;
-    check(latch ? M().deploy[0].pos > 0.99 : M().deploy[0].pos < 0.05, `${tag}: intake ${latch ? 'stays latched out' : 'retracts when released'}`);
+    const rest = M().restAt(0);
+    check(Math.abs(M().deploy[0].pos - rest) < 0.05, `${tag}: intake ${rest === 1 ? 'stays out' : rest ? `rests ${Math.round(rest * 100)}% out on its FUEL` : 'retracts'} when released`);
     if (!m.shooter) {
       S.robot.reset({ x: 2.6, y: CY + 1.0, heading: Math.PI / 2 });
       run(0.5, { shoot: true });

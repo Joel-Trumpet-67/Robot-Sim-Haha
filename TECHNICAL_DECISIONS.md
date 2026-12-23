@@ -32,7 +32,8 @@
 | Hopper storage = close-packed slots that flow toward the feed; nets dome over heaped FUEL and the robot collider grows with the heap | Visible, believable storage at the teams' published capacities; a heaped robot can't use the TRENCH (as 4414's binder notes). |
 | Shot solve compensates robot translation, not rotation | Feeding the robot's own spin back into the aim fought the heading controller (oscillation). The launch still inherits the real spin. |
 | A REBUILT robot may have no shooter and a capacity-0 hopper (`shooter?`, guarded feeder; autos `requires: shoots`) | Lets a robot be rebuilt one subsystem at a time (4414 from its CAD) and stay drivable, with the HUD stating what is missing instead of faking it. |
-| `IntakeSpec.bars(u)`: an intake's physical push bars as a function of the deploy fraction (e.g. 4414's swinging scoop bars), used as contact capsules at u = 1 | A scoop pushes FUEL with the parts that really touch it; one function drives the model, the colliders and the test that the bars never pass through the bumper. 4414's scoop rest angle is solved from bumper contact once and tabulated. |
+| Robots may come from a `.glb` (`src/robot/glb.ts`, `RobotDefinition.preload`), loaded with their season | Owner-supplied models (4414) are used as they are. Mechanism numbers are read off the model's own nodes. |
+| Loose FUEL in 4414's hopper: position-based dynamics in the robot frame, resting on a height map of the drawn parts (`mech/bowlHopper.ts`, `mech/surface.ts`) | A round bowl with a rotor and a moving front has no useful slot lattice; FUEL piles, sloshes and drops into the rotor on its own. Rapier bodies inside a moving robot would be slower and could escape. |
 | Frame/bumper kit supports chamfered rear corners (`chamferRect`; bumper bevel clamped to 30 % of the ring thickness) | 4414's frame and structural bumper have chamfered rear corners; a thin backing ring with the old fixed bevel inverted into a solid slab. |
 
 ## Dependencies
@@ -40,7 +41,8 @@ three 0.187, @dimforge/rapier3d-compat 0.19.3, vite 7, typescript 5.9, vitest 4.
 `legacy-peer-deps` (vitest optional peer resolution bug in npm 10).
 
 ## Asset sources
-All geometry, textures and sounds are procedural (generated in code). No third-party models.
+Geometry, textures and sounds are procedural (generated in code), except 4414 RIPCURRENT (2026): the owner's model,
+`src/seasons/rebuilt2026/robots/ripcurrent4414.glb`.
 
 ## Modeling conventions
 See CLAUDE.md "Robot visual quality rules". Parts: `src/robot/parts.ts`. Shared materials are

@@ -51,8 +51,6 @@ version modeled, the sources used, what is **confirmed** by a source, and what i
 (nothing is marked confirmed because it merely looks plausible). Every robot handles FUEL
 physically: a ball is taken only when it touches the deployed intake roller, rides the intake
 path into the hopper, flows to the feeder and leaves the shooter's real exit as a physics body.
-(Exception: 4414 is being rebuilt from its CAD and has only its drivetrain and intake so far. Its
-scoop pushes FUEL but takes none.)
 
 Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc2026-rebuilt-dashboard/)
 (index of CAD/binders/BtB transcripts; used to find primary sources), Statbotics 2026 EPA
@@ -67,63 +65,21 @@ Shared sources: [REBUILT robot study dashboard](https://dmeglan.github.io/frc202
 - *7769 "2.75-inch shooter path"*: the release post says "a 2.75 width shooter" — 2.75 FUEL wide
   (a 2.75" path could not pass a 5.91" ball). Modeled as one wide chamber, two streams.
 
-### 1. 4414 HighTide — RIPCURRENT (Championship winner) — REBUILD IN PROGRESS
-- **Status:** being rebuilt one subsystem at a time from the team CAD (owner's request, after the
-  first model did not resemble the robot). **Built so far: drivetrain + intake only.** The hopper,
-  dye rotor, turret and shooter were removed and come back as their own steps.
-- **Sources:** the owner's side-view drawing measured from the team CAD (intake fully out, mm,
-  robot frame with x toward the intake), the [interactive tech binder](https://2026.team4414.com/)
-  "Intake." page, [reveal](https://www.youtube.com/watch?v=9VpVZiApRFw), [BtB](https://www.youtube.com/watch?v=XM7l9Z1HiDs), [TBA](https://www.thebluealliance.com/team/4414/2026).
-- **Confirmed (drawing + binder):**
-  - *Drivetrain:* 25" (intake axis) x 32" frame on WCP X2-based swerve, chamfered rear corners.
-  - *Structural bumper:* backing from the frame (317.5 mm) to 342 mm, fabric face at 438 mm, top
-    156 mm, bottom 41 mm.
-  - *Intake rack arms:* per side, two 1/4" polycarbonate 10DP racks laminated together (they act
-    as leaf springs), one Kraken X44 per side at the pinion, 2 x Kraken X60 on the roller. The
-    racks are tilted 5° nose-down (stroke 306.1 mm). Drawing edges: tooth tips y = 156.2 at
-    x = 500, strip top 258.4, head top 279.9 at x = 530; teeth end at x = 459.5; head 514 → 643.5;
-    a 12.6 mm guide slot; a clearance notch at (617, 203); an X60 bore at (586.6, 238.1) with a
-    25.4 mm bolt circle; ten head holes.
-  - *Roller and scoop:* the roller (588, 175) is 2.25" diameter. An L-shaped 1/4" scoop plate per
-    side (17.5 mm wide, full-round ends, mount holes at (502, 170.1) and (514.4, 167.3)) carries a
-    1/2" low bar at (620.6, 148.5) and a 1/2" high bar at (637.2, 189.7).
-- **Modeled:**
-  - *Parts:* the drawing's rack outline (teeth, strip, step, head, notch, slot, all holes), the
-    scoop plate and both bars, a clear roller with printed hubs, a belt drive from the X60, and the
-    structural backing plus the fabric bumper with chamfered rear corners. A side-view render
-    overlaid on the drawing matches its edges.
-  - *Slide motion:* the slide moves along the 5° path (306.1 mm).
-  - *Scoop drop (owner's correction):* the scoop hangs on its front mount hole (the only one that
-    lines up with the rack arm) and drops until it rests on the bumper. While the slide is in, it
-    lies on the bumper top. Going out, it tips over the front edge and swings down until its
-    corner rests against the bumper face (about 83 mm up). Its bars then sit low under the back of
-    the roller and push FUEL up into it. Coming in, the face lifts it back up. The rest angle is
-    computed from the bumper contact over the whole stroke; the bars stay ≥ 2 mm off the bumper
-    (unit-tested).
-  - *Mounting:* fixed teal gearbox plates on the frame hold the racks for the whole stroke (pinion
-    under the teeth, guide pin in the slot), so the intake never floats.
-  - *Physics:* the dropped scoop's two bars are physical colliders. FUEL coming in under the roller
-    stops against them, snug under the roller. The spinning roller is not a pusher: it pulls FUEL
-    under itself.
-  - *Not yet:* there is no hopper, so no FUEL is taken (the HUD says so), and the scoring autos
-    are hidden until it has a shooter.
-- **Assumed:**
-  - *Slide support:* rack length behind the teeth, the pinion and guide-pin positions (chosen so
-    the pinion stays in the teeth and the pin stays in the slot over the full stroke), the slot
-    length, and the gearbox plate and X44 gearbox shapes.
-  - *Roller drive:* the belt on the outside of the head and the roller hub details.
-  - *Scoop placement:* the scoop plate on the racks' outer face (the bars cross the rack plane
-    through the notch and under the rounded corner).
-  - *Scoop drop:* what holds it against the bumper face past hanging straight down (a spring, or
-    the binder's steel latches: its bottom roller "deploys at the beginning of the match between
-    ~1.3" wide bumper gaps and stays down"). The plates rest on the bumper; the bumper gaps they
-    would pass through are not modeled.
-  - *Other:* swerve module positions, electronics layout, colors (black racks, gray scoop, teal
-    gearbox plates).
-- **Binder facts kept for the next steps:** the extending hopper deploys between ~1.3" bumper gaps
-  and latches; the "dye rotor" bowl spins slowly the opposite way; the single turret (55.7:1)
-  carries a 3" copper flywheel, a hood on dual GT2 belts plus a hood roller, and a Limelight; the
-  robot holds 85+ FUEL under the trench and 100+ with the net. No climber is documented.
+### 1. 4414 HighTide — RIPCURRENT (Championship winner)
+- **Status:** playable, built on the owner's model. Not tested or tuned yet (see NEXT_STEPS.md).
+- **Sources:** the owner's `ripcurrent4414.glb` (geometry, joints and their ranges), the
+  [interactive tech binder](https://2026.team4414.com/), [reveal](https://www.youtube.com/watch?v=9VpVZiApRFw), [BtB](https://www.youtube.com/watch?v=XM7l9Z1HiDs), [TBA](https://www.thebluealliance.com/team/4414/2026).
+- **Confirmed (model + binder):** 25" x 32" swerve on WCP X2-based modules, 7.67:1, chamfered rear
+  corners; structural bumpers; hopper front on rack-driven slides (0.301 m out, 0.057 m down) carrying
+  the 3" main roller; bottom roller that drops through gaps in the bumper at the start and latches;
+  85+ FUEL under the TRENCH; dye rotor that scoops FUEL up the center and agitates slowly in reverse;
+  single-stream turret (±180°), 3" flywheel, 1" hood roller, hood 40–90°. No climber documented.
+- **Modeled:** FUEL goes under the main roller and over the bumper into the bowl, lies there or
+  piles up loose on the model's own surfaces, and leaves only through the scoop, tower, turret neck and
+  hood. The path clears the model's parts except for about 1 cm of foam squeeze.
+- **Assumed:** 14 FUEL/s feed; rotor, turret, hood and slide speeds; the turret resting forward; the
+  slide coming back in after intaking, but staying partly out while there is FUEL aboard (fully stowed,
+  its roller would block the bowl).
 
 ### 2. 254 The Cheesy Poofs — Overload (Curie champion)
 - **Sources:** [team254.com/frc/2026](https://www.team254.com/frc/2026/) (spec list + official image), [reveal thread](https://www.chiefdelphi.com/t/team-254-presents-overload/516252), BtB transcript via the dashboard.

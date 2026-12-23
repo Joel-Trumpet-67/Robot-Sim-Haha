@@ -41,6 +41,7 @@ and commit after every meaningful milestone (never leave large uncommitted work)
 ## Robot visual quality rules (owner's top priority)
 - Keep the established modeling style: procedural parts from `src/robot/parts.ts` (drilled
   2x1 tube, pocketed plates, rounded fabric bumpers, lathed tires, motors, rollers).
+- Exception: a robot whose model the owner supplies as a `.glb` (4414 RIPCURRENT 2026) uses that model as it is.
 - Same geometry density as the CRESCENDO roster (e.g. 254 Vortex). Do NOT simplify into primitive
   boxes, do NOT go hyper-real/CAD-like. Incremental improvement only.
 - Each robot must be a distinct engineering design (frame, drivetrain, intake, scorer,

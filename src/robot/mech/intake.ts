@@ -57,16 +57,42 @@ export interface IntakeSpec {
   /** Seconds the intake stays out after the button is released. */
   holdTime?: number;
   /**
-   * Physical bars that push game pieces (e.g. a scoop's bars), in the intake frame at deploy
-   * fraction u, so parts that swing as the intake moves are described once for the model, the
-   * colliders (u = 1) and the tests. Default: the deployed main roller at ball height.
+   * Ball-center path (intake frame, deployed) for a roller that pulls FUEL in UNDERNEATH it, from the
+   * first contact on the carpet into the robot. Replaces the default path over the roller + `entry`.
    */
-  bars?: (u: number) => IntakeBar[];
+  route?: P2[];
+  /**
+   * Second roller on its own swinging arm (4414's bottom roller). It drops in front of the bumper
+   * once, when the robot is first enabled, and stays down; the intake waits until it is clear.
+   */
+  drop?: DropRoller;
+  /** How far out (0..1) the resting intake stays with this many FUEL aboard (an extending hopper). */
+  rest?: (stored: number) => number;
+  /** Parts of the deployed intake that push game pieces. Default: the main roller at ball height. */
+  bars?: IntakeBar[];
 }
 
+export interface DropRoller {
+  pivot: P2;
+  /** Roller center in the arm frame when down, its radius and length. */
+  roller: P2;
+  rollerR: number;
+  width: number;
+  /** Arm angle when stowed (rad, 0 = down), and the seconds it takes to drop. */
+  stow: number;
+  time: number;
+  /** Fraction of the drop after which the intake may move out. */
+  clear: number;
+}
+
+/** A bar across the deployed intake, in the intake frame. */
 export interface IntakeBar {
   at: P2;
   r: number;
+  /** Half its length (default: the main roller's). */
+  half?: number;
+  /** Belongs to the drop-down arm, so it is there whenever the arm is down. */
+  drop?: boolean;
 }
 
 /** Arm/link angle at deploy fraction u (pivot and four-bar intakes). */
@@ -87,6 +113,14 @@ export function rollerAt(spec: IntakeSpec, u: number): P2 {
   if (m.kind === 'slide') return [m.roller[0] + Math.cos(m.dir) * m.travel * u, m.roller[1] + Math.sin(m.dir) * m.travel * u];
   const a = intakeAngle(spec, u);
   return [m.a[0] + Math.cos(a) * m.link + m.roller[0], m.a[1] + Math.sin(a) * m.link + m.roller[1]];
+}
+
+/** Drop-down roller center (intake frame) at drop fraction v (0 stowed, 1 down). */
+export function dropRollerAt(d: DropRoller, v: number): P2 {
+  const a = d.stow * (1 - v);
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return [d.pivot[0] + c * d.roller[0] - s * d.roller[1], d.pivot[1] + s * d.roller[0] + c * d.roller[1]];
 }
 
 /** Slide offset (intake frame) at deploy fraction u: what an intake-mounted hopper wall rides on. */
@@ -121,12 +155,21 @@ export function rollerGap(spec: IntakeSpec, u: number, p: THREE.Vector3, r: numb
 
 /**
  * Robot-frame path a captured FUEL follows: from where it touched the roller, around the top of
- * the roller (it is pulled over it), then along the intake's entry guides into the robot.
+ * the roller (it is pulled over it), then along the intake's entry guides into the robot. An
+ * under-roller intake (`route`) pulls it in below the roller instead.
  */
 export function capturePath(spec: IntakeSpec, u: number, p: THREE.Vector3, r: number): THREE.Vector3[] {
   const [rx, ry] = rollerAt(spec, u);
   const xi = spec.side * p.x;
   const zi = Math.max(-spec.width / 2 + r, Math.min(spec.width / 2 - r, spec.side * p.z));
+  if (spec.route) {
+    // Join the route at the first point still ahead of the ball, easing it off the side plates.
+    const z0 = spec.side * p.z;
+    const first = spec.route.findIndex(([x]) => x < xi - 0.004);
+    const rest = first < 0 ? spec.route.slice(-1) : spec.route.slice(first);
+    const pts = [new THREE.Vector3(xi, p.y, z0), ...rest.map(([x, y], k) => new THREE.Vector3(x, y, z0 + (zi - z0) * Math.min(1, (k + 1) / 3)))];
+    return pts.map((q) => intakeToRobot(spec, q.x, q.y, q.z, q));
+  }
   const rr = spec.rollerR + r;
   const a0 = Math.max(-0.4, Math.atan2(p.y - ry, xi - rx));
   // Start exactly where the ball is (no jump), then ride the roller toward the intake's center.
