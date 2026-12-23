@@ -47,9 +47,18 @@ export const SEASONS: SeasonInfo[] = [
 ];
 
 const cache = new Map<string, Promise<SeasonDefinition>>();
+/** Load a season and everything its robots need. A failed load (e.g. offline) can be tried again. */
 export function loadSeason(id: string): Promise<SeasonDefinition> {
   const info = SEASONS.find((s) => s.id === id) ?? SEASONS[0];
-  if (!cache.has(info.id)) cache.set(info.id, info.load());
-  return cache.get(info.id)!;
+  const cached = cache.get(info.id);
+  if (cached) return cached;
+  const load = (async () => {
+    const season = await info.load();
+    await Promise.all(season.robots.map((r) => r.preload?.()));
+    return season;
+  })();
+  cache.set(info.id, load);
+  load.catch(() => cache.delete(info.id));
+  return load;
 }
 export const seasonInfo = (id: string) => SEASONS.find((s) => s.id === id) ?? SEASONS[0];

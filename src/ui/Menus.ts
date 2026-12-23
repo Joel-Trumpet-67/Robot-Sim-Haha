@@ -263,6 +263,7 @@ export class Menus {
             this.show('robot');
           } finally {
             this.busy = false;
+            b.classList.remove('loading');
           }
         }),
     );

@@ -37,6 +37,8 @@ export interface RobotDefinition<Mech = unknown> {
   frameLength: number;
   frameWidth: number;
   bumperThickness: number;
+  /** Bumper thickness on the front (intake) side when it differs from the other sides (m). */
+  bumperFront?: number;
   /** Bumper bottom/top heights above carpet (m). */
   bumperBottom: number;
   bumperTop: number;
@@ -45,6 +47,8 @@ export interface RobotDefinition<Mech = unknown> {
   /** Total mass including bumpers and battery (kg). */
   mass: number;
   colors: { primary: number; accent: number; frame: number };
+  /** Load what buildModel needs (e.g. a .glb file); awaited once while the season loads. */
+  preload?(): Promise<void>;
   buildModel(alliance: Alliance): RobotModel;
   mech: Mech;
 }

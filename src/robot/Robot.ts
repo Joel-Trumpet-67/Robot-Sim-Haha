@@ -44,7 +44,8 @@ export class Robot {
     readonly mech: MechanismSystem,
   ) {
     this.drivetrain = def.drivetrain.kind === 'tank' ? new TankDrivetrain(def.drivetrain) : new SwerveDrivetrain(def.drivetrain);
-    const outerL = def.frameLength + 2 * def.bumperThickness;
+    const front = def.bumperFront ?? def.bumperThickness;
+    const outerL = def.frameLength + def.bumperThickness + front;
     const outerW = def.frameWidth + 2 * def.bumperThickness;
     // Yaw inertia of a uniform plate the size of the frame-plus-bumpers (FRC robots: 4–7 kg m²).
     this.inertia = (def.mass * (outerL * outerL + outerW * outerW)) / 12;
@@ -68,7 +69,7 @@ export class Robot {
       );
     // Rounded corners (like real bumpers) let the robot slide off posts and walls instead of jamming.
     const r = 0.07;
-    collide(RAPIER.ColliderDesc.roundCuboid(outerL / 2 - r, def.bumperTop / 2 - r + 0.002, outerW / 2 - r, r).setTranslation(0, def.bumperTop / 2, 0));
+    collide(RAPIER.ColliderDesc.roundCuboid(outerL / 2 - r, def.bumperTop / 2 - r + 0.002, outerW / 2 - r, r).setTranslation((front - def.bumperThickness) / 2, def.bumperTop / 2, 0));
     const upperH = def.height - def.bumperTop;
     this.upperH = upperH;
     this.upper = collide(

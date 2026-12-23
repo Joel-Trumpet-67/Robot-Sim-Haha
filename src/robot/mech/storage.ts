@@ -14,6 +14,25 @@ export function carried(piece: GamePiece, pos: THREE.Vector3): Carried {
   return { piece, pos: pos.clone(), prev: pos.clone() };
 }
 
+/** Where a robot keeps its game pieces: every one of them stays a visible object with a position. */
+export interface PieceStore {
+  readonly items: Carried[];
+  readonly count: number;
+  readonly full: boolean;
+  /** How many pieces fit. */
+  readonly capacity: number;
+  /** Take over the mechanism positions for this step. */
+  layout(values: Record<string, number>, rotorAngle?: number): void;
+  /** Place of the k-th piece when preloading. */
+  slotPos(k: number): THREE.Vector3;
+  add(c: Carried): boolean;
+  /** The next piece for the feeder, if one is within its reach. */
+  take(): Carried | undefined;
+  /** `incoming`: pieces the intake is moving in. */
+  step(dt: number, incoming?: Iterable<Carried>): void;
+  clear(): void;
+}
+
 /**
  * Hopper volume as boxes (with optional sloped floors) and rotating rings (dye rotors). Balls
  * stack in a close-packed lattice of slots that fills from the floor up, nearest the feed first.
@@ -74,7 +93,7 @@ interface Slot {
  * feed shifts every other ball one slot forward, so the whole load visibly flows toward the
  * shooter the way a roller floor or dye rotor moves it.
  */
-export class Hopper {
+export class Hopper implements PieceStore {
   readonly slots: Slot[] = [];
   readonly items: Carried[] = [];
   readonly capacity: number;

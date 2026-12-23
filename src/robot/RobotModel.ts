@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import type { WheelTelemetry } from './drivetrain/Drivetrain';
 import type { Alliance } from '../seasons/types';
 
+interface Roller {
+  obj: THREE.Object3D;
+  axis: 'x' | 'y' | 'z';
+  ratio: number;
+}
+
 interface Slide {
   obj: THREE.Object3D;
   base: THREE.Vector3;
@@ -21,7 +27,7 @@ export class RobotModel {
   /** Drive wheels: pivot (azimuth; null for fixed wheels) and spinning wheel node. */
   readonly modules: { pivot: THREE.Object3D | null; wheel: THREE.Object3D }[] = [];
   private bumperMaterials: THREE.MeshStandardMaterial[] = [];
-  private readonly rollers = new Map<string, THREE.Object3D[]>();
+  private readonly rollers = new Map<string, Roller[]>();
   private readonly pivots = new Map<string, { obj: THREE.Object3D; axis: 'x' | 'y' | 'z'; sign: number; offset: number }>();
   private readonly slides = new Map<string, Slide[]>();
   private readonly held = new Map<string, THREE.Object3D[]>();
@@ -39,10 +45,13 @@ export class RobotModel {
     for (const m of this.bumperMaterials) m.color.set(alliance === 'blue' ? 0x1d4fbf : 0xc8202a);
   }
 
-  /** Spinning parts (axle along local Z of the object). */
-  addRoller(group: string, obj: THREE.Object3D) {
+  /**
+   * Spinning parts: axle along the object's local Z unless `axis` says otherwise; `ratio` scales the
+   * group's speed (parts of one mechanism geared differently, negative = the other way).
+   */
+  addRoller(group: string, obj: THREE.Object3D, { axis = 'z', ratio = 1 }: Partial<Omit<Roller, 'obj'>> = {}) {
     if (!this.rollers.has(group)) this.rollers.set(group, []);
-    this.rollers.get(group)!.push(obj);
+    this.rollers.get(group)!.push({ obj, axis, ratio });
   }
 
   /** Rotating joint: angle applied about `axis` as sign * angle + offset. */
@@ -91,7 +100,7 @@ export class RobotModel {
 
   spin(group: string, speed: number, dt: number) {
     const list = this.rollers.get(group);
-    if (list) for (const r of list) r.rotation.z += speed * dt;
+    if (list) for (const r of list) r.obj.rotation[r.axis] += speed * r.ratio * dt;
   }
 
   setPivot(name: string, angle: number) {
