@@ -253,7 +253,7 @@ export class Hopper implements PieceStore {
   /** Where the k-th ball of a preload starts: its lattice slot, or the pile's spawn point. */
   spawnPoint(k: number): THREE.Vector3 {
     if (this.pile) {
-      const [x, y, z] = this.pile.spec.spawn;
+      const [x, y, z] = this.pile.spec.rows?.[k] ?? this.pile.spec.spawn;
       return new THREE.Vector3(x, y, z);
     }
     return this.slotPos(k).clone();
@@ -357,8 +357,8 @@ export class Feeder {
     readonly lanes: number,
     readonly gap: number,
     readonly speed: number,
-    /** Distance short of the exit where a staged ball waits. */
-    readonly stageBack: number,
+    /** Distance short of the exit where a staged ball waits (a function where the path's last part changes length). */
+    readonly stageBack: number | (() => number),
   ) {}
 
   laneFree(lane: number) {
@@ -384,10 +384,11 @@ export class Feeder {
     // Front-most first so followers respect the spacing to the ball ahead.
     this.items.sort((a, b) => b.s - a.s);
     const lead = new Map<number, number>();
+    const back = typeof this.stageBack === 'number' ? this.stageBack : this.stageBack();
     for (let i = 0; i < this.items.length; i++) {
       const it = this.items[i];
       const path = pathFor(it.start, it.lane);
-      const limit = run ? path.length : Math.max(0, path.length - this.stageBack);
+      const limit = run ? path.length : Math.max(0, path.length - back);
       const ahead = lead.get(it.lane);
       let next = Math.min(it.s + this.speed * dt, limit);
       if (ahead !== undefined) next = Math.min(next, Math.max(it.s, ahead - this.gap));

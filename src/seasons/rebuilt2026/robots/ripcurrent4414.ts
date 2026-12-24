@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { DEG, LB } from '../../../util/units';
 import { clamp } from '../../../util/math';
 import { GlbModel } from '../../../robot/glb';
@@ -122,28 +121,11 @@ const hopper: BowlHopperSpec = {
 
 /** Hood travel (launch angle); at the steepest it lies level with the robot's top. */
 const HOOD = { min: 40 * DEG, max: 90 * DEG };
-let hoodTops: number[] | null = null;
+let hoodTops: ((f: number) => number) | null = null;
 /** Highest point of the model's hood at a launch angle: raised for a flatter shot, the robot is taller. */
 function hoodTop(angle: number) {
-  if (!hoodTops) {
-    const g = RIPCURRENT_MODEL.instance();
-    const hood = g.node('hood');
-    const at = new THREE.Vector3();
-    hoodTops = [];
-    for (let k = 0; k <= 10; k++) {
-      hood.rotation.z = -(1 - k / 10) * (HOOD.max - HOOD.min);
-      g.root.updateMatrixWorld(true);
-      let top = 0;
-      hood.traverse((o) => {
-        const pos = (o as THREE.Mesh).geometry?.getAttribute('position');
-        for (let i = 0; i < (pos?.count ?? 0); i++) top = Math.max(top, at.fromBufferAttribute(pos!, i).applyMatrix4(o.matrixWorld).y);
-      });
-      hoodTops.push(top);
-    }
-  }
-  const f = clamp((angle - HOOD.min) / (HOOD.max - HOOD.min), 0, 1) * 10;
-  const k = Math.min(9, Math.floor(f));
-  return hoodTops[k] + (hoodTops[k + 1] - hoodTops[k]) * (f - k);
+  hoodTops ??= RIPCURRENT_MODEL.instance().topOf('hood', (hood, f) => (hood.rotation.z = -(1 - f) * (HOOD.max - HOOD.min)));
+  return hoodTops((angle - HOOD.min) / (HOOD.max - HOOD.min));
 }
 
 const SHOOTER: TurretShooter & ShooterBase = {

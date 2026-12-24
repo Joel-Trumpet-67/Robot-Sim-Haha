@@ -29,6 +29,9 @@ const JAM_OVERLAP = 0.015;
 const JAM_TIME = 0.3;
 /** How far foam FUEL may be squeezed together (m of overlap) before a retracting intake stops against it. */
 const MAX_SQUEEZE = 0.035;
+/** The same while an intake pushes FUEL into the feeder without jamming it, and how long the feeder may starve before it backs off (s). */
+const JOG_SQUEEZE = 0.018;
+const JOG_TIME = 0.08;
 /** Speed a reversed intake roller rolls FUEL back out of its mouth (m/s). */
 const MOUTH_EJECT = 0.8;
 /** A full intake runs its FUEL back out at this fraction of its intake speed. */
@@ -54,8 +57,10 @@ export interface DrumShooter {
   /** Drum axis (x, y), radius. Balls wrap over the drum under the hood. */
   drum: [number, number];
   drumR: number;
-  /** Ball path (robot x, y; lane z added) from the hopper feed point up to the drum. */
-  feedIn: [number, number][];
+  /** Ball path (robot x, y; lane z added) from the hopper feed point up to the drum; a function where it moves with a mechanism (a pivoting floor). */
+  feedIn: [number, number][] | ((values: Record<string, number>) => [number, number][]);
+  /** How far the feeder and hood rollers squeeze the ball onto the drum (m). */
+  squeeze?: number;
   /** Firing-plane angle where the ball meets the drum and starts to wrap (default 1.25π). */
   wrapFrom?: number;
 }
@@ -102,9 +107,10 @@ export interface RebuiltMech {
   hopper: HopperSpec | BowlHopperSpec;
   /**
    * Balls side by side through the feeder, lateral spacing, total feed rate (balls/s); balls staged
-   * per lane while not firing (default 1) and how far short of the exit the first one waits (m).
+   * per lane while not firing (default 1) and how far short of the exit the first one waits (m; 'drum': just before
+   * it touches the drum, wherever the hood is).
    */
-  feeder: { lanes: number; laneSpacing: number; bps: number; stage?: number; stageBack?: number };
+  feeder: { lanes: number; laneSpacing: number; bps: number; stage?: number; stageBack?: number | 'drum' };
   /** Absent while a robot is being rebuilt subsystem by subsystem (e.g. drivetrain + intake only). */
   shooter?: ShooterSpec;
   /**
@@ -114,8 +120,14 @@ export interface RebuiltMech {
   rotor?: { idle: number; feed: number; accel?: number; open?: number };
   /** Hopper expansion released by the first intake deploy and latched (seconds to deploy). */
   expand?: number;
-  /** Intake retracts while shooting to push the last FUEL into the shooter (and lifts a linked floor). */
-  retractToShoot?: boolean;
+  /**
+   * Intake retracts while shooting to push the last FUEL into the shooter (and lifts a linked floor).
+   * 'jog': only as the FUEL makes room, and back out a little whenever nothing reaches the feeder, so a full heap
+   * is not jammed against it.
+   */
+  retractToShoot?: boolean | 'jog';
+  /** The intake rollers also run while shooting, to push FUEL off them into the hopper. */
+  intakeFeeds?: boolean;
   /** Highest TOWER level (0 = no climber) and seconds per level. */
   climb: number;
   climbTime: number;
@@ -183,6 +195,8 @@ export class RebuiltMechanisms implements MechanismSystem {
   private passing = false;
   /** Pile mode: how long the intake queue has been held back by a heap that cannot make room (s). */
   private jamT = 0;
+  /** How long the running feeder has got nothing from a hopper that has FUEL (s). */
+  private starveT = 0;
   private readonly values: Record<string, number> = {};
   private readonly tmp = new THREE.Vector3();
   private readonly tmp2 = new THREE.Vector3();
@@ -196,7 +210,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     this.bowl = 'bowl' in cfg.hopper ? new BowlHopper(cfg.hopper, C.FUEL_R) : null;
     this.hopper = this.bowl ?? new Hopper(cfg.hopper as HopperSpec, C.FUEL_R);
     const gap = 2 * C.FUEL_R + 0.01;
-    this.feeder = new Feeder(cfg.feeder.lanes, gap, cfg.feeder.lanes ? (cfg.feeder.bps / cfg.feeder.lanes) * gap : 0, cfg.feeder.stageBack ?? 0.09);
+    this.feeder = new Feeder(cfg.feeder.lanes, gap, cfg.feeder.lanes ? (cfg.feeder.bps / cfg.feeder.lanes) * gap : 0, cfg.feeder.stageBack === 'drum' ? () => this.drumWrap() + 0.01 : cfg.feeder.stageBack ?? 0.09);
     this.deploy = cfg.intakes.map((s) => new Axis(0, 1, 1 / s.deployTime, 6 / s.deployTime));
     this.drops = cfg.intakes.map((s) => (s.drop ? new Axis(0, 1, 1 / s.drop.time, 12 / s.drop.time) : null));
     this.holdT = cfg.intakes.map(() => 0);
@@ -395,6 +409,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     this.expandAxis.reset(this.cfg.expand ? 0 : 1);
     this.rotorAngle = this.rotorSpeed = 0;
     this.prevV = undefined;
+    this.starveT = 0;
     this.climbing = false;
     this.climbLift = 0;
     this.hanging = 0;
@@ -441,12 +456,17 @@ export class RebuiltMechanisms implements MechanismSystem {
     return (lane - (this.cfg.feeder.lanes - 1) / 2) * this.cfg.feeder.laneSpacing;
   }
 
+  /** Length of the ball's path round the drum at the current hood angle. */
+  private drumWrap() {
+    return new Polyline(this.shooterArc(0)).length;
+  }
+
   /** Ball path around the drum / shooter wheel, from its entry to the exit. */
   private shooterArc(lane: number): THREE.Vector3[] {
     const sh = this.cfg.shooter!;
     const elev = this.hoodAngle;
     const rr = (sh.kind === 'drum' ? sh.drumR : sh.wheelR) + C.FUEL_R;
-    const squeeze = sh.kind === 'turret' ? sh.squeeze ?? 0 : 0;
+    const squeeze = sh.squeeze ?? 0;
     let cx: number, cy: number, cz: number, ux: number, uz: number;
     if (sh.kind === 'drum') {
       [cx, cy] = sh.drum;
@@ -478,7 +498,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     const pts = [start];
     if (sh.kind === 'drum') {
       const z = this.laneZ(lane);
-      for (const [x, y] of sh.feedIn) pts.push(new THREE.Vector3(x, y, z));
+      for (const [x, y] of typeof sh.feedIn === 'function' ? sh.feedIn(this.values) : sh.feedIn) pts.push(new THREE.Vector3(x, y, z));
     } else if (sh.rotorFeed) {
       const { x, z } = sh.turret;
       const c = Math.cos(this.rotorAngle);
@@ -662,7 +682,7 @@ export class RebuiltMechanisms implements MechanismSystem {
         this.holdT[i] = 0;
       }
       let want = this.latched[i] || this.holdT[i] > 0 ? 1 : 0;
-      if (cfg.retractToShoot && wantShoot && !wantIntake && !spec.latch) want = 0;
+      if (cfg.retractToShoot && wantShoot && !wantIntake && !spec.latch) want = cfg.retractToShoot === 'jog' && this.starveT > JOG_TIME ? 1 : 0;
       want = Math.max(want, this.restAt(i));
       const drop = this.drops[i];
       if (drop) {
@@ -673,7 +693,7 @@ export class RebuiltMechanisms implements MechanismSystem {
       if (climbBusy) want = 0;
       // A stay-out intake slides back against the loose FUEL: once the heap is squeezed as far as foam goes, it
       // stops where it is (it cannot crush the FUEL); it comes in as the hopper empties.
-      if (want < ax.pos && this.hopper.pile && !spec.latch && this.hopper.pile.squeeze(this.hopper.items) > MAX_SQUEEZE) {
+      if (want < ax.pos && this.hopper.pile && !spec.latch && this.hopper.pile.squeeze(this.hopper.items) > (cfg.retractToShoot === 'jog' && wantShoot ? JOG_SQUEEZE : MAX_SQUEEZE)) {
         ax.reset(ax.pos); // stalls against the FUEL
         this.stats.stalls++;
         return;
@@ -844,7 +864,7 @@ export class RebuiltMechanisms implements MechanismSystem {
     const stage = cfg.feeder.stage ?? 1;
     // A dye rotor with a scoop only lifts FUEL while it turns forward: load the feeder once there is a shot to take.
     this.loading = !!this.bowl && aimed && !ready && this.feeder.inLane(0) < stage;
-    this.rollers = this.intaking || (!!this.bowl && this.stored > 0 && (this.feeding || this.deploy[0].vel < -0.01));
+    this.rollers = this.intaking || (!!cfg.intakeFeeds && this.feeding && this.stored > 0) || (!!this.bowl && this.stored > 0 && (this.feeding || this.deploy[0].vel < -0.01));
 
     // ---- Hopper → feeder lanes → shooter exit ----------------------------------------------
     this.updateLayout();
@@ -852,13 +872,17 @@ export class RebuiltMechanisms implements MechanismSystem {
     // (The bowl's rotor holds the balls in the feeder clear of the heap.)
     const outside = this.bowl ? this.transits : [...this.transits, ...this.feeder.items];
     this.hopper.step(dt, this.pileEnv(dt, ctx), outside.map((t) => t.c.pos));
+    this.starveT = this.feeding && this.hopper.count ? this.starveT + dt : 0;
     for (let lane = 0; lane < cfg.feeder.lanes; lane++) {
       if (!this.hopper.count) break;
       // Feed continuously while firing; otherwise stage a ball (or more) per lane. (A physical pile gives
       // up a ball only when one is at its inlet.)
       if (this.feeder.laneFree(lane) && (ready || this.feeder.inLane(lane) < stage)) {
         const b = this.hopper.take(this.laneZ(lane));
-        if (b) this.feeder.add(b, lane);
+        if (b) {
+          this.feeder.add(b, lane);
+          this.starveT = 0;
+        }
       }
     }
     if (sh) this.feeder.step(

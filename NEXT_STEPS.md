@@ -65,7 +65,7 @@ FUEL in the other pile hoppers is physical (`src/robot/mech/pile.ts`, opted into
 settle, roll onto the feed, and slosh when the robot accelerates or turns. FUEL that touches the running intake goes
 into the hopper until the heap is physically jammed (owner: no set number).
 
-**HighTide intake on the roster (owner):** 254, 7769, 1323, 2056, 1690 and 5000 now use 4414's intake
+**HighTide intake on the roster (owner):** 7769, 1323, 2056, 1690 and 5000 use 4414's intake (254 did until its own model)
 (`src/seasons/rebuilt2026/robots/hightideIntake.ts`, one module shared with 4414, placed on each robot's
 bumper face). 1678, 2910 and 6329 keep their own intakes (owner). Fitted per robot (assumed, in the
 manifest): rack spacing, stroke (254: 220 mm, the rest 4414's 306 mm), the ball path's end in the hopper, and
@@ -74,18 +74,15 @@ inside the racks (`BoxBin.keepOut`), so their capacities went down (254 65, 7769
 1690 42, 5000 32). Open: whether to give those six robots physical piles like 4414 and grow their hoppers
 back to the teams' numbers.
 
-**254 rebuild, step by step like 4414 (owner):** chassis + HighTide intake + black polycarbonate
-side panels + black front and side panels on the intake (ride on the slide) + roller floor (battery
-flat under it, `ElectronicsSpec.batteryFlat`) + drum shooter high at the back fed by a 70° roller
-ramp, shooting away from the hopper, with an articulating hood (46-66°, `hoodTop`, per-robot
-`ShooterBase.hoodMap`; `DrumShooter.wrapFrom` sets where FUEL meets the drum). Hopper + shooter are
-simulated again (owner: to test the shooter). Its hopper is now physical loose FUEL (`pile.ts`, the
-same physics as 4414; owner: "the physics is wrong") on a roller-floor conveyor (`PileSpec.conveyor`)
-with a roof slab under the hood (`roofs`), a 4-wide line inlet at the ramp foot (`inlet.halfW`, each
-lane takes the ball nearest it), the stowed roller as a ledge and its motors solid (`ledges`, `blocks`,
-`hightideBlocks`). No set capacity on pile hoppers (owner): FUEL joins only where the heap can make room; full, the intake rolls its queue back out and a stay-out intake stops against the heap (254 about 50-55, team 70+). Loose FUEL can no longer sit under a stopped/full roller (a stop at the head front). 4414: FUEL rests
-on the bumper top and the intake roller instead of inside them (owner). Preloads settle as they drop in.
-Waiting on the owner.
+**254 Overload is the owner's model** (`src/seasons/rebuilt2026/robots/overload254.glb` + `.ts`; it replaced the
+hand-built one, HighTide intake included). Working: two-roller intake with the kicker, belt floor that lifts as the intake
+comes in, 4-wide feeder, drum and hood. Unit tests (`tests/overload254.test.ts` ties the numbers to the model) and
+the REBUILT roster check pass; the full smoke has not been run. Open:
+1. It holds about 50 FUEL (team: 70+, with a net; the model has none).
+2. A full hopper leaves in 3-4 s, about 15 FUEL/s against the team's 25-28.
+3. Not deployed yet: ask the owner.
+On pile hoppers in general: no set capacity (owner). FUEL joins only where the heap can make room; when full, the intake
+rolls its queue back out and a stay-out intake stops against the heap.
 
 **Rebuilding the rest from public research (owner: "research, and try to your best judgement to build the
 rest"):** one robot at a time, each with a physical pile hopper (no set number), real feeder and shooter,

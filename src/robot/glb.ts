@@ -57,6 +57,31 @@ export class GlbInstance {
     return n;
   }
 
+  /**
+   * Highest point of a moving part over its travel, as a function of the travel (0..1): `pose` puts the part
+   * there. Measured on the model's own vertices.
+   */
+  topOf(name: string, pose: (part: THREE.Object3D, f: number) => void, steps = 10): (f: number) => number {
+    const part = this.node(name);
+    const at = new THREE.Vector3();
+    const tops: number[] = [];
+    for (let k = 0; k <= steps; k++) {
+      pose(part, k / steps);
+      this.root.updateMatrixWorld(true);
+      let top = 0;
+      part.traverse((o) => {
+        const pos = (o as THREE.Mesh).geometry?.getAttribute('position');
+        for (let i = 0; i < (pos?.count ?? 0); i++) top = Math.max(top, at.fromBufferAttribute(pos!, i).applyMatrix4(o.matrixWorld).y);
+      });
+      tops.push(top);
+    }
+    return (f) => {
+      const x = Math.min(1, Math.max(0, f)) * steps;
+      const k = Math.min(steps - 1, Math.floor(x));
+      return tops[k] + (tops[k + 1] - tops[k]) * (x - k);
+    };
+  }
+
   meshes(material: string): THREE.Mesh[] {
     const out: THREE.Mesh[] = [];
     this.root.traverse((o) => {

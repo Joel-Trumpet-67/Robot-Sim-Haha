@@ -42,7 +42,7 @@ and commit after every meaningful milestone (never leave large uncommitted work)
 ## Robot visual quality rules (owner's top priority)
 - Keep the established modeling style: procedural parts from `src/robot/parts.ts` (drilled
   2x1 tube, pocketed plates, rounded fabric bumpers, lathed tires, motors, rollers).
-- Exception: a robot whose model the owner supplies as a `.glb` (4414 RIPCURRENT 2026) uses that model as it is.
+- Exception: a robot whose model the owner supplies as a `.glb` (4414 RIPCURRENT and 254 Overload, 2026) uses that model as it is.
 - Same geometry density as the CRESCENDO roster (e.g. 254 Vortex). Do NOT simplify into primitive
   boxes. Incremental improvement only.
 - **The bar is FRSim** (owner, Dec 2026: "with this knowledge it better be better"). FRSim's robots look

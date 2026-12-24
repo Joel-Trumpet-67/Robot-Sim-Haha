@@ -51,6 +51,9 @@ export interface PileConveyor {
   alongZ?: boolean;
 }
 
+/** A round-ended bar across the hopper, in side view: from (ax, ay) to (bx, by), radius r. A roller is one with both ends equal. */
+export type PileBar = [ax: number, ay: number, bx: number, by: number, r: number];
+
 export interface PileSpec {
   /** Back wall x and front wall x (the front moves: x + dx · the value of `frontRide.key`), robot frame. */
   back: number;
@@ -86,6 +89,13 @@ export interface PileSpec {
     /** A ledge at the back (a back-facing intake): given in the mirrored frame (x → −x). */
     back?: boolean;
   }[];
+  /**
+   * The whole floor as moving parts that span the hopper (a pivoting belt floor, intake rollers), at the current
+   * mechanism values. A ball rests on the upper outline of all of them. Replaces deck, disc, ramps, floor and ledges.
+   */
+  profile?: (values: Record<string, number>) => PileBar[];
+  /** Fixed rollers and rods across the hopper that balls press against from any side. */
+  rods?: { x: number; y: number; r: number }[];
   /** Solid boxes inside the hopper (e.g. intake motors), optionally moving with a mechanism value. */
   blocks?: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; ride?: { key: string; dx: number; dy?: number } }[];
   /** Lower ceilings over parts of the hopper (e.g. under a shooter hood): from x0 to x1 the ceiling is y. */
@@ -98,11 +108,14 @@ export interface PileSpec {
   columns: PileColumn[];
   /**
    * The feeder's inlet: a ball on the floor within (inlet radius + ball radius) of (x, z) can be taken.
-   * With halfW it is a line across the hopper (z from −halfW to +halfW), e.g. a wide drum's feed.
+   * With halfW it is a line across the hopper (z from −halfW to +halfW), e.g. a wide drum's feed. `xAt` replaces x
+   * where it moves with the mechanism.
    */
-  inlet: { x: number; z: number; r: number; halfW?: number };
+  inlet: { x: number; xAt?: (values: Record<string, number>) => number; z: number; r: number; halfW?: number };
   /** Where preloaded FUEL starts (robot frame); it settles at the nearest free spot at or above this point. */
   spawn: [number, number, number];
+  /** Exact places for the first preloaded FUEL, used while they are free (instead of `spawn`). */
+  rows?: [number, number, number][];
   /** Contact spacing as a fraction of the diameter (< 1: foam FUEL squeezes together). */
   pack?: number;
 }
@@ -192,6 +205,11 @@ export class Pile {
 
   /** The blocks and roof slabs. */
   private readonly solids: NonNullable<PileSpec['blocks']>;
+  private get hasSolids() {
+    return this.solids.length > 0 || !!this.spec.rods?.length;
+  }
+  /** The floor's moving parts at the mechanism values last seen (see PileSpec.profile). */
+  private bars: PileBar[] = [];
 
   /** Ball positions at the start of the current step (speed cap). */
   private start: THREE.Vector3[] = [];
@@ -200,6 +218,7 @@ export class Pile {
 
   frontX(values: Record<string, number>) {
     this.vals = values;
+    if (this.spec.profile) this.bars = this.spec.profile(values);
     const f = this.spec.frontRide;
     return this.spec.front + (f ? f.dx * (values[f.key] ?? 0) : 0);
   }
@@ -217,9 +236,26 @@ export class Pile {
     return { x0: k.x0 + ox, x1: k.x1 + ox, y0: k.y0 + oy, y1: k.y1 + oy, z0: k.z0, z1: k.z1 };
   }
 
-  /** Push a ball center at p (with velocity v, may be null) out of the blocks; true if it touched one. */
+  /** Push a ball center at p (with velocity v, may be null) out of the blocks and rods; true if it touched one. */
   private offBlocks(p: THREE.Vector3, v: THREE.Vector3 | null) {
     let hit = false;
+    for (const k of this.spec.rods ?? []) {
+      const dx = p.x - k.x;
+      const dy = p.y - k.y;
+      const d = Math.hypot(dx, dy);
+      const reach = this.r + k.r;
+      if (d >= reach) continue;
+      hit = true;
+      const nx = d > 1e-9 ? dx / d : 1;
+      const ny = d > 1e-9 ? dy / d : 0;
+      p.x += nx * (reach - d);
+      p.y += ny * (reach - d);
+      const vn = v ? v.x * nx + v.y * ny : 0;
+      if (v && vn < 0) {
+        v.x -= (1 + E_WALL) * vn * nx;
+        v.y -= (1 + E_WALL) * vn * ny;
+      }
+    }
     for (const k of this.solids) {
       const b = this.blockAt(k);
       const cx = Math.min(Math.max(p.x, b.x0), b.x1);
@@ -276,6 +312,7 @@ export class Pile {
   private surface(x: number, z: number): Support {
     const s = this.spec;
     const o = this.sup;
+    if (s.profile) return this.outline(x);
     const f = s.floor;
     let h = s.deck;
     let gx = 0;
@@ -347,6 +384,44 @@ export class Pile {
     return o;
   }
 
+  /**
+   * The upper outline of the floor's moving parts under x. It is the height a ball's CENTER has when it touches them
+   * (each part grown by the ball), given as the plane under that ball: every caller measures along the slope.
+   */
+  private outline(x: number): Support {
+    const o = this.sup;
+    let y = this.spec.deck + this.r;
+    let g = 0;
+    const round = (cx: number, cy: number, reach: number) => {
+      const dx = x - cx;
+      if (Math.abs(dx) >= reach * 0.98) return;
+      const up = Math.sqrt(reach * reach - dx * dx);
+      if (cy + up <= y) return;
+      y = cy + up;
+      g = -dx / up;
+    };
+    for (const [ax, ay, bx, by, br] of this.bars) {
+      const reach = br + this.r;
+      round(ax, ay, reach);
+      const len = Math.hypot(bx - ax, by - ay);
+      if (len < 1e-9) continue;
+      round(bx, by, reach);
+      // The straight run between the ends, moved out by the ball (parts run toward +x).
+      const c = (bx - ax) / len;
+      const s = (by - ay) / len;
+      const t = (x - (ax - s * reach)) / c;
+      if (t < 0 || t > len) continue;
+      const h = ay + c * reach + s * t;
+      if (h <= y) continue;
+      y = h;
+      g = s / c;
+    }
+    o.h = y - this.r * Math.hypot(1, g);
+    o.gx = g;
+    o.gz = 0;
+    return o;
+  }
+
   /** Height of the surface under (x, z): the floor, the rotor disc or a funnel. */
   floorAt(x: number, z: number) {
     return this.surface(x, z).h;
@@ -369,7 +444,7 @@ export class Pile {
     const sf = this.surface(p.x, p.z);
     if ((p.y - sf.h) / Math.hypot(1, sf.gx, sf.gz) < r) return false;
     for (const c of s.columns) if (this.columnDist(p, c) < r) return false;
-    if (this.solids.length && this.offBlocks(p.clone(), null)) return false;
+    if (this.hasSolids && this.offBlocks(p.clone(), null)) return false;
     return this.apart(p, balls);
   }
 
@@ -386,7 +461,7 @@ export class Pile {
     const sf = this.surface(p.x, p.z);
     if ((p.y - sf.h) / Math.hypot(1, sf.gx, sf.gz) < r) return false;
     for (const c of s.columns) if (this.columnDist(p, c) < r) return false;
-    if (this.solids.length && this.offBlocks(p.clone(), null)) return false;
+    if (this.hasSolids && this.offBlocks(p.clone(), null)) return false;
     return true;
   }
 
@@ -442,6 +517,7 @@ export class Pile {
    */
   place(at: THREE.Vector3, balls: Carried[], values: Record<string, number>): THREE.Vector3 | null {
     const front = this.frontX(values);
+    if (this.spec.rows && this.free(at, balls, front)) return at.clone();
     const top = this.spec.top - this.r;
     const hs = 2 * this.rc;
     const vs = this.rc / 2;
@@ -470,14 +546,15 @@ export class Pile {
   /** Index of the ball the feeder can take now (the one nearest the inlet, if it is at the inlet), or −1. */
   inletIndex(balls: Carried[], nearZ?: number) {
     const s = this.spec;
+    const inletX = s.inlet.xAt?.(this.vals) ?? s.inlet.x;
     const reach = s.inlet.r + this.r + 0.03;
-    const top = (s.disc?.y ?? s.deck) + 2 * this.r + 0.03;
+    const top = (s.profile ? this.floorAt(inletX, s.inlet.z) : s.disc?.y ?? s.deck) + 2 * this.r + 0.03;
     let best = -1;
     let bestD = reach;
     balls.forEach((b, i) => {
       const dz = s.inlet.halfW !== undefined ? Math.max(0, Math.abs(b.pos.z - s.inlet.z) - s.inlet.halfW) : b.pos.z - s.inlet.z;
       // A line inlet prefers the ball nearest `nearZ` (the lane asking for it).
-      const d = Math.hypot(b.pos.x - s.inlet.x, dz) + (nearZ !== undefined ? Math.abs(b.pos.z - nearZ) * 0.01 : 0);
+      const d = Math.hypot(b.pos.x - inletX, dz) + (nearZ !== undefined ? Math.abs(b.pos.z - nearZ) * 0.01 : 0);
       if (d < bestD && b.pos.y <= top) {
         bestD = d;
         best = i;
@@ -515,7 +592,16 @@ export class Pile {
         for (const b of balls) {
           if (b.pos.x < cv.x0 || b.pos.x > cv.x1) continue;
           if ((cv.z0 !== undefined && b.pos.z < cv.z0) || (cv.z1 !== undefined && b.pos.z > cv.z1)) continue;
-          if (b.pos.y - this.r > this.surface(b.pos.x, b.pos.z).h + 0.006) continue;
+          const sf = this.surface(b.pos.x, b.pos.z);
+          if (this.spec.profile) {
+            // Driven along the slope it lies on.
+            const n = Math.hypot(1, sf.gx);
+            if ((b.pos.y - sf.h) / n > this.r + 0.006) continue;
+            b.vel!.x += (want / n - b.vel!.x) * k;
+            b.vel!.y += ((want * sf.gx) / n - b.vel!.y) * k;
+            continue;
+          }
+          if (b.pos.y - this.r > sf.h + 0.006) continue;
           if (cv.alongZ) b.vel!.z += (want - b.vel!.z) * k;
           else b.vel!.x += (want - b.vel!.x) * k;
         }
@@ -684,7 +770,7 @@ export class Pile {
         p.y = ct;
         if (v.y > 0) v.y = -E_WALL * v.y;
       }
-      if (this.solids.length) this.offBlocks(p, v);
+      if (this.hasSolids) this.offBlocks(p, v);
       // Surfaces: floor, rotor disc and funnels. The push is along the surface normal, so a ball on a
       // funnel is pushed off it and slides down it (the downhill part of gravity stays in v).
       const sf = this.surface(p.x, p.z);

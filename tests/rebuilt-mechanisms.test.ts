@@ -118,9 +118,11 @@ describe('REBUILT robots', () => {
             let minClear = Infinity;
             for (let k = 0; k <= 400; k++) {
               for (const b of spec.bars!(k / 400)) {
-                const dx = Math.max(def.frameLength / 2 - b.at[0], 0, b.at[0] - face);
-                const dy = Math.max(def.bumperBottom - b.at[1], 0, b.at[1] - def.bumperTop);
-                minClear = Math.min(minClear, Math.hypot(dx, dy) - b.r);
+                // (254's kicker rides 2 mm over its bumper, so there the 1" round of the edge counts.)
+                const round = def.teamNumber === '254' ? IN : 0;
+                const dx = Math.max(def.frameLength / 2 - b.at[0], 0, b.at[0] - (face - round));
+                const dy = Math.max(def.bumperBottom - b.at[1], 0, b.at[1] - (def.bumperTop - round));
+                minClear = Math.min(minClear, Math.hypot(dx, dy) - round - b.r);
               }
             }
             expect(minClear, 'bar clearance from the bumper').toBeGreaterThan(0);

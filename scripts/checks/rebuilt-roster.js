@@ -128,6 +128,20 @@
     run(5.2, { shoot: true });
     run(2);
     check(loaded >= 8 && M().stats.shots - shots0 >= loaded && fuel() - f0 >= loaded - 2, `${tag}: FUEL leaves the shooter and scores (${fuel() - f0}/${M().stats.shots - shots0} of ${loaded} loaded)`);
+    if (m.retractToShoot === 'jog') {
+      // A full hopper must empty too: the intake pushing in may not wedge the heap against the feeder.
+      // (A strip of the NEUTRAL ZONE that the intake check has not cleared.)
+      S.robot.reset({ x: 8.27 - 1.7, y: CY - 1.2, heading: 0 });
+      run(3, { x: 0.35, intake: true });
+      const full = M().stored;
+      const mech = M();
+      const reset = mech.reset;
+      mech.reset = () => {}; // moved with its FUEL aboard
+      S.robot.reset({ x: 2.6, y: CY + 1.0, heading: Math.PI / 2 });
+      mech.reset = reset;
+      run(8, { shoot: true });
+      check(full >= 25 && mech.stored === 0, `${tag}: a full hopper empties while the intake comes in (${full} FUEL, ${mech.stored} left)`);
+    }
     // Hood: adjustable hoods change with distance; 7769's static hood rises to shoot.
     if ('fixed' in m.shooter.hood) {
       S.robot.reset({ x: 2.6, y: CY + 1.0, heading: 0 });

@@ -241,7 +241,21 @@ Kept because other robots still use its parts: the HighTide intake (six robots) 
   robot holds 85+ FUEL under the trench and 100+ with the net. No climber is documented.
 
 ### 2. 254 The Cheesy Poofs — Overload (Curie champion)
-- **Sources:** [team254.com/frc/2026](https://www.team254.com/frc/2026/) (spec list + official image), [reveal thread](https://www.chiefdelphi.com/t/team-254-presents-overload/516252), BtB transcript via the dashboard.
+- **Status:** playable, built on the owner's model. Unit tests and the roster check pass; the full smoke has not been run on it.
+- **Sources:** the owner's `overload254.glb` (geometry, joints, their ranges and link tables), [team254.com/frc/2026](https://www.team254.com/frc/2026/) (spec list + official image), [reveal thread](https://www.chiefdelphi.com/t/team-254-presents-overload/516252), BtB transcript via the dashboard.
+- **Confirmed (model + team):** 25" x 28.5" frame, MK5n swerve; hopper front on rack-driven slides (0.279 m out, 0.020 m
+  down) with a 3.1" main roller, a 2" upper roller and a kicker that swings over the bumper; belt floor linked to the
+  intake, tipping up 24° as it comes in; clear ramp with three feeder rollers; full-width 3.2" shooter roller geared
+  3.71:1 from the flywheel; two-roller hood with 48.5° of travel; 4-wide dump out the back; no turret, no climber.
+- **Modeled:** FUEL goes under the main roller, up the kicker, between the upper roller and the floor onto the belts, lies there
+  loose, and leaves under the bottom feeder roller, up the ramp and round the drum. Shooting pulls the intake in, which
+  lifts the floor. The launch angle (35-83°) is square to the hood's upper roller. A raised hood counts toward the height.
+- **Assumed:** belt, slide, hood and feed speeds; the distance map (66° at 1.2 m to 46° at 5.5 m); that FUEL (150 mm)
+  squeezes through the model's gaps (120 mm under the bottom feeder roller, 83 mm with the floor fully up); deploy shaft and
+  hood gear ratios; the intake staying out until V / L3 (as on 4414); no net (the model has none), so about 50 FUEL.
+
+#### The hand-built 254 before the owner's model
+- **Sources then:** [team254.com/frc/2026](https://www.team254.com/frc/2026/) (spec list + official image), [reveal thread](https://www.chiefdelphi.com/t/team-254-presents-overload/516252), BtB transcript via the dashboard.
 - **Confirmed:** MK5n swerve; full-width linearly deploying (rack-and-pinion) intake; net hopper 70+ with a pivoting belt-driven floor linked to the intake ("pulling the intake in while shooting lifts the floor"; the intake stows under the floor); full-width drum shooter with an adjustable (articulating) hood; triangle of compression (drum, bottom feeder roller, top hood roller); "bumper hopper" 8" polycarbonate walls on the bumpers + carbon hoop + net; ~25-28 BPS; does not shoot on the move.
 - **Modeled:** all of the above; the floor pivots with the intake ('lift' = 1 − intake deploy); intake retracts while shooting; 4 lanes; robot turns to dump out the shooter end.
 - **Assumed:** exact dimensions (28" x 26.5"), hood range 49-79°, drum diameter. No climber.
