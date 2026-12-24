@@ -3,7 +3,7 @@ import { RAPIER, GROUP, groups } from '../physics/Physics';
 import { FieldFrame, type FieldDims } from '../util/coords';
 import { createFieldMaterials, type FieldMaterials } from './Materials';
 import { trussGeometry } from './truss';
-import { carpetBumpTexture } from '../render/textures';
+import { CARPET_TILE, carpetDetailTexture } from '../render/textures';
 
 type P2 = [number, number];
 
@@ -58,13 +58,43 @@ export class FieldBuilder {
     canvas.width = Math.round((L + 2 * margin) * pxPerM);
     canvas.height = Math.round((W + 2 * margin) * pxPerM);
     const ctx = canvas.getContext('2d')!;
-    // Charcoal carpet with fiber noise and light/dark flecks (speckled competition carpet).
+    // Charcoal competition carpet. This map carries the field-scale look: the carpet is laid in 12 ft rolls along the
+    // field, each a shade off its neighbour (nap direction), with faint seams, and soft traffic mottling. The loop pile
+    // itself is the tiled detail map below (the old 8 mm light/dark flecks read as salt up close).
     ctx.fillStyle = '#3d4149';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const roll = 3.6576;
+    const shade = [0.022, -0.022, 0.01, -0.012];
+    const yToPx = (y: number) => canvas.height - (y + margin) * pxPerM;
+    for (let k = 0, y0 = -margin; y0 < W + margin; k++, y0 = k * roll) {
+      const y1 = Math.min((k + 1) * roll, W + margin);
+      const a = shade[k % shade.length];
+      ctx.fillStyle = a > 0 ? `rgba(255,255,255,${a * 2.2})` : `rgba(0,0,0,${-a * 2.2})`;
+      ctx.fillRect(0, yToPx(y1), canvas.width, yToPx(Math.max(y0, -margin)) - yToPx(y1));
+      if (k > 0) {
+        ctx.fillStyle = 'rgba(0,0,0,0.07)';
+        ctx.fillRect(0, yToPx(y0) - 1, canvas.width, 1);
+      }
+    }
+    // Traffic mottling: broad, faint light and dark patches.
+    let seed = 0x5eed;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    for (let i = 0; i < 70; i++) {
+      const x = rnd() * canvas.width;
+      const y = rnd() * canvas.height;
+      const r = (0.5 + rnd() * 1.4) * pxPerM;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      const light = rnd() < 0.5;
+      g.addColorStop(0, light ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    // Centimeter grain (8 mm pixels): even noise with no outliers, so the carpet keeps a texture at driving distance
+    // where the loop pile has mipmapped away, without the old flecks' salt look.
     const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
     for (let i = 0; i < img.data.length; i += 4) {
-      const r = Math.random();
-      const n = (Math.random() - 0.5) * 16 + (r > 0.99 ? 38 : r < 0.01 ? -22 : 0);
+      const n = (Math.random() - 0.5) * 13;
       img.data[i] += n;
       img.data[i + 1] += n;
       img.data[i + 2] += n;
@@ -81,9 +111,32 @@ export class FieldBuilder {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     const geo = new THREE.PlaneGeometry(L + 2 * margin, W + 2 * margin);
-    const bump = carpetBumpTexture();
-    bump.repeat.set((L + 2 * margin) * 3, (W + 2 * margin) * 3);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0, bumpMap: bump, bumpScale: 0.6 }));
+    // Loop pile: the detail tile multiplied into the color (at 2x: its mean is 0.5) and used as the bump map, and a
+    // soft sheen, the fuzzy glow fabric has at grazing angles.
+    const detail = carpetDetailTexture().clone();
+    detail.anisotropy = tex.anisotropy;
+    const rep = new THREE.Vector2((L + 2 * margin) / CARPET_TILE, (W + 2 * margin) / CARPET_TILE);
+    detail.repeat.copy(rep);
+    detail.needsUpdate = true;
+    const mat = new THREE.MeshPhysicalMaterial({
+      map: tex,
+      roughness: 0.95,
+      metalness: 0,
+      bumpMap: detail,
+      bumpScale: 0.35,
+      sheen: 0.25,
+      sheenRoughness: 0.85,
+      sheenColor: new THREE.Color(0x4a4f58),
+    });
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.carpetDetail = { value: detail };
+      sh.uniforms.carpetRepeat = { value: rep };
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D carpetDetail;\nuniform vec2 carpetRepeat;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\n\tdiffuseColor.rgb *= 2.0 * texture2D( carpetDetail, vMapUv * carpetRepeat ).rgb;');
+    };
+    mat.customProgramCacheKey = () => 'carpet-detail';
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.rotation.x = -Math.PI / 2;
     mesh.receiveShadow = true;
     mesh.name = 'carpet';

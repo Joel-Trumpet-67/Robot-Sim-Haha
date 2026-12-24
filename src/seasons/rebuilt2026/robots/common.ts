@@ -102,6 +102,150 @@ export function trussPlate(x0: number, x1: number, y0: number, y1: number, mat: 
   return plate([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], holes, IN(0.12), mat, 0);
 }
 
+/** Triangle shrunk so every edge moves `d` inward (scaled about its incenter); empty when too small to keep. */
+function insetTri(t: P2[], d: number): P2[] {
+  const [A, B, C] = t;
+  const a = Math.hypot(B[0] - C[0], B[1] - C[1]);
+  const b = Math.hypot(C[0] - A[0], C[1] - A[1]);
+  const c = Math.hypot(A[0] - B[0], A[1] - B[1]);
+  const p = a + b + c;
+  const area = Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1])) / 2;
+  const r = (2 * area) / p;
+  if (r < d * 2.2) return [];
+  const ix = (a * A[0] + b * B[0] + c * C[0]) / p;
+  const iy = (a * A[1] + b * B[1] + c * C[1]) / p;
+  const k = (r - d) / r;
+  return t.map(([x, y]) => [ix + (x - ix) * k, iy + (y - iy) * k] as P2);
+}
+
+/**
+ * Lattice plate in X-braced bays (1690's black hopper plates, from its CAD-release render): a border web, a post
+ * between bays and an X across each bay leave four triangular pockets per bay, with bolt holes along the border.
+ * In the x/y plane, extruded `t` along z (as `plate`).
+ */
+export function xLatticePlate(x0: number, x1: number, y0: number, y1: number, mat: THREE.Material, bays = 0, web = IN(0.45), t = IN(0.125), boltPitch = IN(1.6)): THREE.Mesh {
+  const n = bays || Math.max(1, Math.round((x1 - x0) / (y1 - y0)));
+  const holes: P2[][] = [];
+  const lo = y0 + web / 2;
+  const hi = y1 - web / 2;
+  const a0 = x0 + web / 2;
+  const bw = (x1 - web / 2 - a0) / n;
+  for (let i = 0; i < n; i++) {
+    const a = a0 + i * bw;
+    const b = a + bw;
+    const c: P2 = [(a + b) / 2, (lo + hi) / 2];
+    const tris: P2[][] = [
+      [[a, hi], c, [b, hi]],
+      [[a, lo], [b, lo], c],
+      [[a, lo], c, [a, hi]],
+      [[b, lo], [b, hi], c],
+    ];
+    for (const tri of tris) {
+      const h = insetTri(tri, web / 2);
+      if (h.length) holes.push(h);
+    }
+  }
+  // Bolt holes on the border's centerline (the plates bolt to each other and to the frame along every edge).
+  const e = web * 0.45;
+  const row = (ax: number, ay: number, bx: number, by: number) => {
+    const len = Math.hypot(bx - ax, by - ay);
+    const k = Math.max(1, Math.round(len / boltPitch));
+    for (let j = 0; j <= k; j++) holes.push(circle(ax + ((bx - ax) * j) / k, ay + ((by - ay) * j) / k, IN(0.08), 8));
+  };
+  row(x0 + e + IN(0.4), y0 + e, x1 - e - IN(0.4), y0 + e);
+  row(x0 + e + IN(0.4), y1 - e, x1 - e - IN(0.4), y1 - e);
+  return plate([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], holes, t, mat, IN(0.02));
+}
+
+/** Clip a polygon to the rectangle [x0, x1] x [y0, y1] (Sutherland-Hodgman). */
+function clipRect(poly: P2[], x0: number, x1: number, y0: number, y1: number): P2[] {
+  const edges: [(p: P2) => boolean, (a: P2, b: P2) => P2][] = [
+    [(p) => p[0] >= x0, (a, b) => [x0, a[1] + ((b[1] - a[1]) * (x0 - a[0])) / (b[0] - a[0])]],
+    [(p) => p[0] <= x1, (a, b) => [x1, a[1] + ((b[1] - a[1]) * (x1 - a[0])) / (b[0] - a[0])]],
+    [(p) => p[1] >= y0, (a, b) => [a[0] + ((b[0] - a[0]) * (y0 - a[1])) / (b[1] - a[1]), y0]],
+    [(p) => p[1] <= y1, (a, b) => [a[0] + ((b[0] - a[0]) * (y1 - a[1])) / (b[1] - a[1]), y1]],
+  ];
+  let out = poly;
+  for (const [inside, cut] of edges) {
+    const src = out;
+    out = [];
+    for (let i = 0; i < src.length; i++) {
+      const cur = src[i];
+      const prev = src[(i + src.length - 1) % src.length];
+      if (inside(cur)) {
+        if (!inside(prev)) out.push(cut(prev, cur));
+        out.push(cur);
+      } else if (inside(prev)) out.push(cut(prev, cur));
+    }
+    if (!out.length) break;
+  }
+  return out;
+}
+
+/**
+ * Top plate cut round a turret in a corner (1690's gray top plate, from its CAD-release render): the rectangle
+ * [x0, x1] x [y0, y1] less a circle of radius `rc` about `c` (and the corner behind it), pocketed in a polar lattice
+ * of spokes from the circle's center and rings round it, every pocket kept a web from the edges. In the x/y plane,
+ * extruded `t` along z (as `plate`). The corner cut is the (x0, y0) corner beside `c`: in a plate laid flat with
+ * rotation.x = -PI/2 (local y = -robot z) that is the back-right corner, where 1690's turret sits. The circle must
+ * cross both the x0 and the y0 edge.
+ */
+export function turretTopPlate(x0: number, x1: number, y0: number, y1: number, c: P2, rc: number, mat: THREE.Material, rings: number[], spokeStep = 0.32, web = IN(0.5), t = IN(0.125)): THREE.Mesh {
+  const [cx, cy] = c;
+  // Outline: from where the circle leaves the y0 edge, round the far corners to where it meets the x0 edge, then the
+  // arc back (the corner between the two crossings is cut away with the circle).
+  const dy = Math.sqrt(Math.max(0, rc * rc - (cy - y0) ** 2));
+  const dx = Math.sqrt(Math.max(0, rc * rc - (cx - x0) ** 2));
+  const pA: P2 = [cx + dy, y0]; // circle meets the y0 edge
+  const pB: P2 = [x0, cy + dx]; // circle meets the x0 edge
+  const aA = Math.atan2(pA[1] - cy, pA[0] - cx);
+  let aB = Math.atan2(pB[1] - cy, pB[0] - cx);
+  if (aB < aA) aB += 2 * Math.PI;
+  const outline: P2[] = [pA, [x1, y0], [x1, y1], [x0, y1], pB];
+  const arcN = 28;
+  for (let i = 1; i < arcN; i++) {
+    const a = aB - ((aB - aA) * i) / arcN;
+    outline.push([cx + Math.cos(a) * rc, cy + Math.sin(a) * rc]);
+  }
+  // Polar pockets between spokes (every ~spokeStep rad across the plate's sweep) and rings.
+  const holes: P2[][] = [];
+  const nS = Math.max(2, Math.round((aB - aA) / spokeStep));
+  const radii = [rc, ...rings];
+  for (let k = 0; k < radii.length - 1; k++) {
+    const r0 = radii[k] + web / 2 + (k === 0 ? web / 2 : 0);
+    const r1 = radii[k + 1] - web / 2;
+    if (r1 - r0 < web) continue;
+    for (let j = 0; j < nS; j++) {
+      const s0 = aA + ((aB - aA) * j) / nS;
+      const s1 = aA + ((aB - aA) * (j + 1)) / nS;
+      const cell: P2[] = [];
+      const m = 6;
+      for (let i = 0; i <= m; i++) {
+        const a = s0 + (web / 2) / r1 + ((s1 - s0 - web / r1) * i) / m;
+        cell.push([cx + Math.cos(a) * r1, cy + Math.sin(a) * r1]);
+      }
+      for (let i = m; i >= 0; i--) {
+        const a = s0 + (web / 2) / r0 + ((s1 - s0 - web / r0) * i) / m;
+        cell.push([cx + Math.cos(a) * r0, cy + Math.sin(a) * r0]);
+      }
+      const clipped = clipRect(cell, x0 + web, x1 - web, y0 + web, y1 - web);
+      if (clipped.length < 3) continue;
+      let area = 0;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let i = 0; i < clipped.length; i++) {
+        const [ax, ay] = clipped[i];
+        const [bx, by] = clipped[(i + 1) % clipped.length];
+        area += ax * by - bx * ay;
+        minX = Math.min(minX, ax); maxX = Math.max(maxX, ax); minY = Math.min(minY, ay); maxY = Math.max(maxY, ay);
+      }
+      // Keep pockets with some body (a sliver at a clipped corner would be a knife edge).
+      if (Math.abs(area) / 2 < IN(1.2) ** 2 || Math.min(maxX - minX, maxY - minY) < IN(0.9)) continue;
+      holes.push(clipped);
+    }
+  }
+  return plate(outline, holes, t, mat, IN(0.02));
+}
+
 /** Voronoi-style pocketed plate (irregular triangles), for 2056/5000-like side plates. */
 export function voronoiPlate(outline: P2[], mat: THREE.Material, seed = 3, t = IN(0.19), cells = 9): THREE.Mesh {
   let s = seed * 9301 + 49297;

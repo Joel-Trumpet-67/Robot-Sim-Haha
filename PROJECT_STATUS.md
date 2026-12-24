@@ -1,16 +1,16 @@
 # Project status
 
 **Live:** https://joel-trumpet-67.github.io/Robot-Sim-Haha/
-**Health:** green. Typecheck clean, 92 unit/geometry tests, REBUILT roster 178/178 after the HighTide intake went onto the roster, and a 443-check three-season smoke test (last full run, before that change; menu flow,
-driving, every roster robot and its autos, REBUILT per-robot mechanism checks, rules, full match,
-results). Deployed to GitHub Pages.
+**Health:** typecheck clean, 102 unit/geometry tests pass, and all ten REBUILT robots intake and shoot in a scripted
+drive (Dec 24). The REBUILT roster check (184/184) and the 456-check three-season smoke test last passed on Dec 8, before
+4414 switched to the owner's model; they have not been run since (owner: testing can wait). Deployed to GitHub Pages Dec 24.
 
 ## Seasons
 CRESCENDO 2024, REEFSCAPE 2025 and REBUILT 2026 are all playable and complete for single-robot play
 (see SEASON_STATUS.md). Real Championship robots only: 11 (2024) and 12 (2025) modeled from public
 photos, and the owner's ten 2026 reference robots rebuilt from team CAD/binders/photos with their
 real mechanisms and physical FUEL handling (evidence manifest in docs/ROBOT_REFERENCES.md).
-4414 RIPCURRENT (2026) is the owner's `.glb` model with all its mechanisms working. The unit tests pass; the roster check and the smoke test have not been run since that swap (owner: testing can wait).
+4414 RIPCURRENT (2026) is the owner's `.glb` model with all its mechanisms working.
 Every REBUILT robot except 1678, 2910 and 6329 uses 4414's HighTide intake (owner), shared as one module and fitted to each robot's bumper, frame and shooter.
 REEFSCAPE and REBUILT fields rebuilt from the official manual figures (docs/VISUAL_AUDIT.md).
 

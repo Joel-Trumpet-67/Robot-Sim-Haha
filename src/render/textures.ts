@@ -90,18 +90,58 @@ export function diamondPlateTexture(): THREE.CanvasTexture {
   });
 }
 
-/** Carpet fiber noise used as a roughness/bump map. */
-export function carpetBumpTexture(): THREE.CanvasTexture {
+/** Size of one carpet detail tile (m): 512 px, about 0.5 mm per pixel. */
+export const CARPET_TILE = 0.25;
+
+/**
+ * Loop-pile competition carpet at about 0.5 mm per pixel (one 512 px tile is CARPET_TILE): staggered rows of loops
+ * on a 2.5 mm gauge, each loop a soft blob of one fiber tone (charcoal tweed: mostly mid, some dark, a few light
+ * fibers), brightest at its top and dark in the gaps between loops where the backing is in shadow, plus a faint
+ * centimeter-scale mottle. Data texture normalized to a mean of 0.5: the carpet shader multiplies it in at 2x (so the
+ * average color stays the carpet color), and it is also the bump map, so the loops catch the light. Mipmapped, it
+ * averages out to flat grey with distance instead of sparkling.
+ */
+export function carpetDetailTexture(): THREE.CanvasTexture {
   return canvasTex(
-    'carpet',
-    256,
-    256,
+    'carpet-detail',
+    512,
+    512,
     (c) => {
-      const img = c.createImageData(256, 256);
-      for (let i = 0; i < img.data.length; i += 4) {
-        const v = 110 + Math.random() * 120;
-        img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
-        img.data[i + 3] = 255;
+      const N = 512;
+      const rows = 100; // 2.5 mm gauge
+      const gauge = N / rows;
+      let seed = 0x2c1b;
+      const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+      const v = new Float32Array(N * N).fill(0.5);
+      for (let j = 0; j < rows; j++)
+        for (let i = 0; i < rows; i++) {
+          const t = rnd();
+          const tone = t < 0.24 ? 0.74 : t > 0.92 ? 1.25 : 0.97 + (rnd() - 0.5) * 0.12;
+          const cx = (i + 0.5 + (j % 2) * 0.5 + (rnd() - 0.5) * 0.45) * gauge;
+          const cy = (j + 0.5 + (rnd() - 0.5) * 0.35) * gauge;
+          const rx = gauge * (0.52 + rnd() * 0.14);
+          const ry = gauge * (0.44 + rnd() * 0.12);
+          for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++)
+            for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+              const dx = (x + 0.5 - cx) / rx;
+              const dy = (y + 0.5 - cy) / ry;
+              const d2 = dx * dx + dy * dy;
+              if (d2 >= 1) continue;
+              const k = ((y + N) % N) * N + ((x + N) % N);
+              v[k] = Math.max(v[k], tone * (1 - 0.32 * d2));
+            }
+        }
+      const mottle = valueNoise(N, N, 24, 11);
+      let mean = 0;
+      for (let k = 0; k < N * N; k++) {
+        v[k] *= (0.94 + 0.12 * mottle[k]) * (0.96 + 0.08 * rnd());
+        mean += v[k];
+      }
+      mean /= N * N;
+      const img = c.createImageData(N, N);
+      for (let k = 0; k < N * N; k++) {
+        img.data[4 * k] = img.data[4 * k + 1] = img.data[4 * k + 2] = Math.round(Math.min(1, (0.5 * v[k]) / mean) * 255);
+        img.data[4 * k + 3] = 255;
       }
       c.putImageData(img, 0, 0);
     },
