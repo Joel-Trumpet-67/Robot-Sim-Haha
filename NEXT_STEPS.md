@@ -77,10 +77,9 @@ back to the teams' numbers.
 **254 Overload is the owner's model** (`src/seasons/rebuilt2026/robots/overload254.glb` + `.ts`; it replaced the
 hand-built one, HighTide intake included). Working: two-roller intake with the kicker, belt floor that lifts as the intake
 comes in, 4-wide feeder, drum and hood. Unit tests (`tests/overload254.test.ts` ties the numbers to the model) and
-the REBUILT roster check pass; the full smoke has not been run. Open:
+the REBUILT roster check pass; the full smoke has not been run. Deployed Dec 24. Open:
 1. It holds about 50 FUEL (team: 70+, with a net; the model has none).
 2. A full hopper leaves in 3-4 s, about 15 FUEL/s against the team's 25-28.
-3. Not deployed yet: ask the owner.
 On pile hoppers in general: no set capacity (owner). FUEL joins only where the heap can make room; when full, the intake
 rolls its queue back out and a stay-out intake stops against the heap.
 

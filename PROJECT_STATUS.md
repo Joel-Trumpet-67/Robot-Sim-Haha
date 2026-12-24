@@ -3,7 +3,7 @@
 **Live:** https://joel-trumpet-67.github.io/Robot-Sim-Haha/
 **Health:** typecheck clean, 111 unit/geometry tests and the REBUILT roster check for all ten robots pass (Dec 24, with 4414 and 254 on the
 owner's models). The 456-check three-season smoke test last passed on Dec 8 and has not been run since (owner: testing can
-wait). Deployed to GitHub Pages Dec 24, without 254's new model.
+wait). Deployed to GitHub Pages Dec 24, with both models.
 
 ## Seasons
 CRESCENDO 2024, REEFSCAPE 2025 and REBUILT 2026 are all playable and complete for single-robot play
@@ -11,7 +11,6 @@ CRESCENDO 2024, REEFSCAPE 2025 and REBUILT 2026 are all playable and complete fo
 photos, and the owner's ten 2026 reference robots rebuilt from team CAD/binders/photos with their
 real mechanisms and physical FUEL handling (evidence manifest in docs/ROBOT_REFERENCES.md).
 4414 RIPCURRENT and 254 Overload (2026) are the owner's `.glb` models with all their mechanisms working.
-254's is on its branch and not deployed yet.
 Every REBUILT robot except 254, 1678, 2910 and 6329 uses 4414's HighTide intake (owner), shared as one module and fitted to each robot's bumper, frame and shooter.
 REEFSCAPE and REBUILT fields rebuilt from the official manual figures (docs/VISUAL_AUDIT.md).
 
